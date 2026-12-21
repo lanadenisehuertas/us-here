@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-theme="paper" data-accent="duo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fbf5ef">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Us, Here">
+  <title>Us, Here</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./config.js"></script>
+  <script defer src="./music-links.js"></script>
+  <script defer src="./promises.js"></script>
+  <script defer src="./art.js"></script>
+  <script defer src="./preview.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="brand">
+      <a href="#" id="home-link" aria-label="Us, Here home"><span class="pair-mark"></span>Us, Here</a>
+      <button id="help" data-icon="lock">Just us</button>
+    </header>
+
+    <section id="gate" class="card">
+      <div class="landscape"></div><h1 id="gate-title">Welcome back</h1>
+      <p id="gate-message" role="status">Opening your gallery.</p>
+      <form id="login" hidden>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary">Sign in</button>
+      </form>
+      <button class="primary" hidden id="demo">Explore the preview</button>
+    </section>
+
+    <section id="workspace" hidden>
+      <p id="demo-note" hidden>Preview · Sample data resets on reload</p><nav aria-label="Main views">
+        <button type="button" data-view="today" aria-pressed="true">Today</button>
+        <button type="button" data-view="promises" aria-pressed="false">Promises</button>
+        <button type="button" data-view="gallery" aria-pressed="false">Gallery</button>
+        <button type="button" data-view="map" aria-pressed="false">Map</button>
+        <button type="button" data-view="style" aria-pressed="false">Style</button>
+      </nav>
+      <p id="app-message" class="feedback" role="status"></p>
+
+      <section id="today-view" class="view">
+        <div class="column">
+        <div class="landscape today-head">
+          <p id="daily-date"></p>
+          <h1>Today, together</h1>
+        </div>
+        <div class="section-header"><h2>Our daily pair</h2><span id="pair-count">0 of 2</span></div>
+        <div class="paired-photos">
+          <figure class="daily-tile">
+            <button type="button" id="daily-mine" class="daily-image"></button>
+            <figcaption><i></i>You</figcaption>
+          </figure>
+          <figure class="daily-tile">
+            <button type="button" id="daily-theirs" class="daily-image"></button>
+            <figcaption><i></i>Partner</figcaption>
+          </figure>
+        </div>
+        <div class="actions daily-actions">
+          <button id="take-daily" data-icon="camera" class="primary" type="button"><span id="take-label">Take my photo</span></button>
+          <button id="pick-daily" data-icon="image" type="button">Choose a photo</button>
+        </div>
+        <input id="daily-camera" type="file" accept="image/*" capture="user" hidden>
+        <input id="daily-file" type="file" accept="image/*,.heic,.heif" hidden>
+        <img alt="Photo being sent" id="upload-preview" hidden><p id="daily-message" class="feedback" role="status"></p>
+
+        <button id="retry-daily" hidden>Retry photo</button>
+        <div id="archive" class="card" hidden>
+          <label id="song-choice">Song for this day<select id="archive-song"></select></label>
+          <button class="primary" id="save-day" data-icon="gallery">Save this day</button>
+          <p role="status" id="archive-message" class="feedback"></p>
+        </div>
+        </div>
+        <div class="column">
+        <section class="card music">
+          <div class="record" aria-hidden="true"></div>
+          <h2>Send a song</h2>
+          <p class="quiet">Spotify, Apple Music or YouTube Music</p>
+          <form id="music-form">
+            <label>Music link
+              <input id="music-link" type="text" inputmode="url" autocomplete="off" required
+                placeholder="Paste a music link">
+            </label>
+            <label>Title or note (optional)
+              <input id="music-label" maxlength="100" placeholder="Heard this and thought of you">
+            </label>
+            <div class="actions">
+              <button id="paste-music" type="button">Paste link</button>
+              <button data-icon="send" id="send-music" class="primary" type="submit">Send</button>
+            </div>
+          </form>
+          <p id="music-message" class="feedback" role="status"></p>
+        </section>
+        <section class="recent"><h2>Recently shared</h2>
+          <ul id="music-list" class="music-list"></ul>
+        </section></div>
+      </section>
+
+      <section id="promises-view" class="view" hidden>
+        <div class="section-header">
+          <h1>Our promises</h1>
+          <button id="new-promise" type="button" class="primary" aria-controls="promise-form" aria-expanded="false">+ Add a promise</button>
+        </div>
+        <form id="promise-form" class="card promise-editor" hidden>
+          <label>What did we promise?
+            <textarea id="promise-body" maxlength="500" rows="3" required placeholder="Try a new café together every month"></textarea>
+          </label>
+          <label>Who made it?
+            <select id="promise-who">
+              <option value="both">Both of us</option>
+              <option value="self">I promised</option>
+              <option value="partner">My partner promised</option>
+            </select>
+          </label>
+          <label>Target date (optional) <input id="promise-date" type="date"></label>
+          <div class="actions">
+            <button id="save-promise" class="primary" type="submit">Save promise</button>
+            <button id="cancel-promise" type="button">Cancel</button>
+          </div>
+        </form>
+        <p id="promise-message" class="feedback" role="status"></p>
+        <div class="actions promise-filter" role="group" aria-label="Show promises">
+          <button id="open-promises" type="button" aria-pressed="true">Open</button>
+          <button id="kept-promises" type="button" aria-pressed="false">Kept</button>
+        </div>
+        <ul id="promise-list" class="promise-list"></ul>
+        <button id="more-promises" type="button" hidden>Show more</button>
+      </section>
+
+      <section id="gallery-view" class="view" hidden>
+        <div class="section-header">
+          <h1>Our dates</h1>
+          <button id="new-memory" class="primary" type="button">+ Add a date</button>
+        </div>
+        <div id="gallery" class="gallery"></div>
+      </section>
+
+      <section id="map-view" class="view" hidden>
+        <div class="section-header"><h1>Our map</h1></div>
+        <p id="map-summary" class="quiet"></p>
+        <div id="map" class="map" aria-label="Map of dates"></div><div id="places"></div>
+      </section>
+
+      <section id="style-view" class="view" hidden>
+        <h1>Make it yours</h1>
+        <p class="quiet">Style is saved on this device.</p>
+        <div class="card"><label>Theme
+          <select id="theme">
+            <option value="paper">Warm paper</option>
+            <option value="nothing">Dark Dot</option>
+          </select>
+        </label>
+        <label>Color pair
+          <select id="accent">
+            <option value="duo">Purple &amp; orange</option><option value="custom">Custom pair</option><option value="rose">Rose</option>
+            <option value="olive">Olive</option>
+            <option value="blue">Blue</option>
+            <option value="red">Red</option>
+          </select>
+        </label>
+        <div class="colors"><label>You<input id="one" type="color" value="#8544e9"></label><label>Partner<input id="two" type="color" value="#ff862e"></label></div></div>
+        <h2>Widget preview</h2>
+        <div class="widget">
+          <header><span class="matrix">US, HERE</span><span id="widget-date"></span></header>
+          <div class="slots"><button id="w-mine">You</button><button id="w-theirs">Partner</button></div>
+          <a id="w-song" data-icon="music" target="_blank" rel="noopener noreferrer"><span id="w-title">No song yet</span></a>
+          <small id="synced"></small>
+        </div>
+        <label class="check"><input type="checkbox" id="hide-photos" checked>Hide widget photos</label>
+        <p class="quiet">This interactive mockup stays in the app. Install the web app for a home screen icon.</p>
+        <button id="install">How to install</button>
+        <button id="logout" type="button">Sign out</button>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="about"><div class="section-header"><h2>Just the two of us</h2><button class="close" aria-label="Close help">×</button></div>
+    <p>Use your own invited account on each phone. Today follows Manila time. A photo belongs to the day you confirm it in the picker.</p>
+    <h3>Add to your home screen</h3><p><b>iPhone</b> · Open in Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered.</p>
+    <p><b>Nothing Phone</b> · In Chrome, open the menu, then Add to Home screen or Install app.</p>
+    <p>Open the icon and sign in once. Choose your colors under Style.</p></dialog>
+  <dialog id="viewer"><button class="close" aria-label="Close photo">×</button><img id="full" alt=""></dialog>
+  <dialog id="memory-dialog" aria-labelledby="memory-title">
+    <div class="section-header">
+      <h2 id="memory-title"></h2>
+      <button class="close" type="button" aria-label="Close album">×</button>
+    </div>
+    <p id="memory-meta" class="quiet"></p>
+    <p id="memory-note"></p><a id="memory-song" target="_blank" rel="noopener noreferrer" hidden></a>
+    <div class="actions">
+      <button id="add-photos" class="primary" type="button">+ Add photos</button>
+      <button id="edit-memory" type="button">Edit date</button>
+    </div>
+    <div id="failed-files"></div><div id="memory-photos" class="photo-grid"></div>
+    <p id="memory-message" class="feedback" role="status"></p>
+  </dialog>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <div class="section-header">
+      <h2 id="editor-title">Add a date</h2>
+      <button class="close" type="button" aria-label="Close editor">×</button>
+    </div>
+    <form id="editor-form">
+      <fieldset id="details-fields">
+        <label>Title <input name="title" maxlength="100" required placeholder="Rainy Sunday"></label>
+        <label>Date <input name="date" type="date" required></label>
+        <label>Place <input name="place" maxlength="120" placeholder="Where were we?"></label>
+        <label>Note <textarea name="note" maxlength="1200" rows="2" placeholder="What do you remember?"></textarea></label>
+        <div class="actions">
+          <button type="button" id="show-picker" aria-expanded="false">Pick a map pin</button>
+          <button type="button" id="clear-pin" hidden>Remove pin</button>
+        </div>
+        <div id="picker-panel" hidden>
+          <p class="quiet">Zoom in and tap where the date happened.</p>
+          <button id="locate" type="button">Use my location</button>
+          <div id="picker" class="map picker" aria-label="Choose a date location"></div>
+        </div>
+        <p id="pin-status" class="quiet" role="status"></p>
+      </fieldset>
+      <label>Photos <input id="files" type="file" accept="image/*,.heic,.heif" multiple></label>
+      <label id="quality-label">Save as
+        <select id="quality"><option value="original">Exact file from picker · may include GPS</option><option value="clean">Full-size JPEG · remove metadata and GPS</option></select>
+      </label>
+      <p id="editor-message" class="feedback" role="status"></p>
+      <button id="save-memory" class="primary">Save date</button>
+    </form>
+  </dialog>
+</body>
+</html>
