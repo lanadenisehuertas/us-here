@@ -1,0 +1,8 @@
+.env
+.env.*
+site/config.local.js
+node_modules/
+__pycache__/
+test-results/
+.DS_Store
+Thumbs.db
