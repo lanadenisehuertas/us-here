@@ -146,7 +146,13 @@ function renderGallery() {
     album.addEventListener("click", () => openAlbum(memory.id));
     const info = element("div", "", "album-info");
     info.append(element("strong", memory.title), element("span", dateLine(memory)));
-    album.append(makeCover(photos.find((photo) => photo.preview_path) ?? photos[0]), info);
+    const covers=photos.filter(photo=>photo.preview_path);
+    const pocket=element("div","","pocket");
+    if(covers[1])pocket.append(makeCover(covers[1]));
+    pocket.append(makeCover(covers[0]??photos[0]));
+    const count=element("small",photos.length+(photos.length===1?" photo":" photos"));
+    info.append(count);
+    album.append(pocket,info);
     gallery.append(album);
   }
 }
@@ -291,6 +297,10 @@ function renderMap() {
 }
 
 function switchView(view) {
+  const previous=document.querySelector("nav [aria-pressed=true]")?.dataset.view;
+  document.body.dataset.view=view;
+  if(view==="today")void peekPromise();
+  if(previous!==view)enterView($(view+"-view"),previous,view);
   window.scrollTo(0,0);
   for (const button of document.querySelectorAll("nav [data-view]")) {
     const isCurrent = button.dataset.view === view;
@@ -432,9 +442,10 @@ function renderDailyTile(tile, photo, placeholder, description) {
   tile.disabled=!photo&&!mine;
   tile.setAttribute("aria-label",photo?"View "+description:placeholder);
   tile.onclick=()=>photo ? viewPhoto(tile.querySelector("img")) : !postingPhoto && $("daily-camera").click();
+  tile.classList.toggle("empty",!photo);
   if (!photo) {
     tile.replaceChildren(element("span",mine?"Add a photo":"Waiting for them"));
-    tile.insertAdjacentHTML("afterbegin",icon(mine?"camera":"promises"));
+    tile.prepend(element("span","","toy "+(mine?"camera":"bear")));
     delete tile.dataset.path;
     return;
   }
@@ -468,15 +479,22 @@ function renderMusic(shares, viewer) {
     anchor.href = link.url;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
+    anchor.innerHTML='<div class="sleeve" aria-hidden="true"><div class="disc"></div><div class="cover-art"><i class="toy radio"></i></div></div>';
     anchor.append(
       element("strong", share.label || link.service + " " + link.kind),
       element("span", sender + " · Open in " + link.service),
     );
+    anchor.insertAdjacentHTML("beforeend",icon("external"));
     const item = element("li");
     item.append(anchor);
     recentMusic.append(item);
   }
-  if (!recentMusic.children.length) recentMusic.append(element("li", "Songs you send will appear here.", "quiet"));
+  $("history").hidden=recentMusic.children.length<2;
+  if (!recentMusic.children.length){
+    const empty=element("li","Send a song to start your soundtrack.","empty-song");
+    empty.prepend(element("i","","toy radio"));
+    recentMusic.append(empty);
+  }
 }
 
 async function refreshToday() {
@@ -490,6 +508,7 @@ async function refreshToday() {
     $("archive").hidden=true;
     $("archive-song").replaceChildren();
     $("pair-count").textContent="0 of 2";
+    $("pair-count").dataset.count=0;
     $("daily-date").textContent = new Date(date+"T00:00:00Z").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",timeZone:"UTC"});
     renderDailyTile($("daily-mine"), null, "Take your photo");
     renderDailyTile($("daily-theirs"), null, "Waiting for their photo");
@@ -506,7 +525,10 @@ async function refreshToday() {
     const theirs = daily.value.data.find((photo) => photo.user_id !== viewer);
     renderDailyTile($("daily-mine"), mine, "Take your photo", "Your photo today");
     renderDailyTile($("daily-theirs"), theirs, "Waiting for their photo", "Your partner’s photo today");
+    if(mine && theirs && $("pair-count").textContent==="1 of 2")celebrate(document.querySelector(".charm"));
     $("pair-count").textContent=Number(!!mine)+Number(!!theirs)+" of 2";
+    $("pair-count").dataset.first=mine?"mine":"theirs";
+    $("pair-count").dataset.count=Number(!!mine)+Number(!!theirs);
     $("archive").hidden=!(mine&&theirs);
     updateArchive();
     $("synced").textContent="Photos synced "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
@@ -552,6 +574,7 @@ $("save-day").onclick=async()=>{
     if(owner!==user)return;
     $("archive-message").textContent="Saved in Gallery.";
     openAlbum(data);
+    celebrate($("memory-title"));
   }catch{
     if(owner===user)$("archive-message").textContent="Couldn’t confirm the save. Tap again to retry.";
   }finally{archiveBusy=false;$("save-day").disabled=false;}
@@ -673,7 +696,7 @@ $("music-form").addEventListener("submit", async (event) => {
     retrySong=null;
     $("music-form").reset();
     await refreshToday();
-    if(user?.id===viewer)$("music-message").textContent = "Song sent.";
+    if(user?.id===viewer){$("composer").close();$("music-message").textContent = "Song sent.";celebrate($("music-list"));}
   } catch (error) {
     if (user?.id === viewer) $("music-message").textContent = error.message;
   } finally {
@@ -686,6 +709,7 @@ function setupToday() {
   todayChannel = client.channel("couple-today")
     .on("postgres_changes", { event: "*", schema: "public", table: "daily_photos" }, refreshToday)
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "music_shares" }, refreshToday)
+    .on("postgres_changes",{event:"*",schema:"public",table:"promises"},peekPromise)
     .on("postgres_changes",{event:"*",schema:"public",table:"memories"},syncGallery)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"photos"},syncGallery)
     .subscribe();
@@ -702,11 +726,12 @@ window.addEventListener("hashchange",()=>{
   if(user){switchView("today");receiveShare();}
 });
 function receiveShare(){
+  if(pendingShare.has("song")||pendingShare.has("share")) openComposer();
   const music = readMusicLink(pendingShare.get("song") ?? "");
   if (music && music.url.length <= 1024) {
     $("music-link").value = music.url;
     $("music-message").textContent = "Link ready. Tap Send when you’re ready to share it.";
-    $("music-link").scrollIntoView({ block: "center" });
+    $("music-link").focus();
   } else if (pendingShare.has("share")) {
     $("music-message").textContent = "That share didn’t include a supported music link. Try Copy link and paste it here.";
   }
@@ -948,6 +973,10 @@ function showGate(message, allowLogin = true) {
   if (pins.main) pins.main.setView(center, 10);
   if (memoryDialog.open) memoryDialog.close();
   if (editor.open) editor.close();
+  $("navigation").hidden=true;
+  $("composer").close();
+  $("promise-copy").textContent="";
+  $("composer-message").textContent="";
   $("workspace").hidden = true;
   $("gate").hidden = false;
   $("login").hidden = !allowLogin;
@@ -975,6 +1004,7 @@ async function useSession(session) {
   if(user?.id===session.user.id) return;
   user = session.user;
   $("gate").hidden = true;
+  $("navigation").hidden=false;
   $("workspace").hidden = false;
   switchView("today");
   setupToday();
@@ -1034,6 +1064,10 @@ async function start(demo=false) {
     $("gate-title").textContent = "A little world for two";
     showGate("Try daily photos, songs and promises with sample data. Nothing is shared. Reload to reset.", false);
     $("demo").hidden=false;
+    if(location.hash!=="#welcome"){
+      return start(true);
+    }
+    history.replaceState(history.state,"",location.pathname+location.search);
     $("demo").onclick=()=>{$("demo").disabled=true;start(true).catch(()=>showGate("Reload to retry preview.",false));};
     return;
   }
@@ -1044,6 +1078,7 @@ async function start(demo=false) {
   }else{
 
     $("demo-note").hidden=false;
+    $("sample-info").hidden=false;
     $("logout").textContent="Exit preview";
     client=createPreview(coupleDay());
   }
@@ -1077,7 +1112,7 @@ async function start(demo=false) {
 window.addEventListener("online",()=>{
   if(user){syncGallery();void refreshToday();void promiseBook?.refresh();}
 });
-start().catch(() => showGate("Couldn’t connect. Check config.js and reload.", false));
+function launch(){return start().catch(() => showGate("Couldn’t connect. Check config.js and reload.", false));}
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !user || editor.open || memoryDialog.open) return;

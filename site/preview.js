@@ -2,24 +2,31 @@
 // An isolated in-memory workspace for the unconfigured build. Never reads an auth session.
 function createPreview(day, member = "a", state = null) {
   const stamp = () => new Date().toISOString();
-  const partnerArt = new Blob([meadow().replaceAll("var(--one)", "#8544e9").replaceAll("var(--two)", "#ff862e")
-    .replace('viewBox="0 0 360 170"', 'viewBox="0 0 360 170" width="720" height="340" style="background:#ffdfcd"')],{type:"image/svg+xml"});
-  const portrait=new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="360" height="300" viewBox="0 0 150 125"><rect width="150" height="125" fill="#ffdfc2"/><g transform="translate(19 6) rotate(10 55 55)">'+friend(true).replaceAll("var(--two)","#ff862e")+'</g><g transform="translate(24 25) rotate(-16)" fill="#fa5571">'+heart+'</g></svg>'],{type:"image/svg+xml"});
+  const previous = new Date(Date.parse(day) - 86400000).toISOString().slice(0,10);
+  const samplePath = path => path==="portrait" ? "./art/bear.webp" :
+    path==="hug" ? "./art/bunny.webp" : "./art/duet.webp";
   const {db,files} = state || {
-    files:new Map([["sunset",partnerArt],["portrait",portrait]]),
+    files:new Map(),
     db:{
-      memories:[{id:"m",title:"Sunset picnic",date:day,place:"Manila",latitude:14.5822,longitude:120.9765,created_at:stamp()}],
-      photos:[{id:"p",memory_id:"m",original_path:"sunset",preview_path:"sunset",filename:"picnic.svg",created_at:stamp()}],
+      memories:[{id:"m",title:"Sunset picnic",date:day,place:"Manila",latitude:14.5822,longitude:120.9765,created_at:stamp()},
+        {id:"m2",title:"Flowers for you",date:previous,created_at:previous+"T10:00:00Z"}],
+      photos:[{id:"p",memory_id:"m",original_path:"sunset",preview_path:"sunset",filename:"picnic.webp",created_at:stamp()},
+        {id:"p2",memory_id:"m2",original_path:"hug",preview_path:"hug",filename:"hug.webp",created_at:stamp()},
+        {id:"p3",memory_id:"m2",original_path:"portrait",preview_path:"portrait",filename:"flowers.webp",created_at:previous+"T10:00:00Z"}],
       promises:[{id:"pr",body:"Watch the first sunrise of the year together.",made_by:"both",created_by:"b",kept_at:null,created_at:stamp()}],
       daily_photos:[{user_id:"b",day,photo_path:"portrait"}],
-      music_shares:[]
+      music_shares:[{id:"sample-song",label:"Glue Song · beabadoobee",link:"https://open.spotify.com/track/3iBgrkexCzVuPy4O9vx7Mf",created_at:stamp(),user_id:"b"}]
     }
   };
   const urls = new Map();
   const bucket = {
     async upload(path,file){ files.set(path,file);return {}; },
-    async download(path){return {data:files.get(path)};},
+    async download(path){
+      if(files.has(path))return {data:files.get(path)};
+      return {data:await (await fetch(samplePath(path))).blob()};
+    },
     async createSignedUrl(path){
+      if(!files.has(path))return {data:{signedUrl:samplePath(path)}};
       if(!urls.has(path)) urls.set(path, URL.createObjectURL(files.get(path)));
       return {data:{signedUrl:urls.get(path)}};
     }
@@ -59,7 +66,7 @@ function createPreview(day, member = "a", state = null) {
     state:{db,files}, from,storage:{from:()=>bucket},
     channel:()=>({on(){return this;},subscribe(){return this;}}),removeChannel(){},
     auth:{onAuthStateChange(){},async getSession(){return {data:{session:{user:{id:member}}}};},
-      async signOut(){urls.forEach(url=>URL.revokeObjectURL(url));location.reload();return {};}},
+      async signOut(){urls.forEach(url=>URL.revokeObjectURL(url));history.replaceState(history.state,"","#welcome");location.reload();return {};}},
     async rpc(name,params){
       if(name==="is_gallery_member") return {data:true};
       const {p_day,p_song,p_path}=params;
@@ -76,7 +83,7 @@ function createPreview(day, member = "a", state = null) {
         const song=db.music_shares.find(s=>s.id===p_song);
         const m=insert("memories",{title:p_day,date:p_day,pair_day:p_day,song_label:song?.label,song_link:song?.link});
         for(const p of pair) insert("photos",{memory_id:m.id,original_path:p.photo_path,preview_path:p.photo_path,
-          filename:p.photo_path==="portrait"?"pair.svg":"pair.jpg",rendition:"daily"});
+          filename:p.photo_path==="portrait"?"bear.webp":"pair.jpg",rendition:"daily"});
         return {data:m.id};
       }
       return {error:true};

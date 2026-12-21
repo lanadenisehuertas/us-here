@@ -10,7 +10,7 @@ Serve the static app from this checkout.
 python -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, save a day, and try **Style → Dark Dot**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Preview mode is unavailable through the normal UI once Supabase is configured.
+Open [localhost:8000](http://localhost:8000) to land directly on Today. Add a sample photo, save a day, and try **Style → Dark Dot**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. **Exit preview** under **Style** returns to the welcome screen. Map tiles and the optional HEIC decoder require internet access. Preview mode is unavailable through the normal UI once Supabase is configured.
 
 ## Connect your private pair
 
@@ -49,7 +49,7 @@ Back up the database and Storage files first. Keep the project, members and URL.
 
 Take or choose a photo. You are always on the left. Tap a photo to see it uncropped. The day is assigned on picker acceptance in Manila time, including retries that complete after midnight. Daily photos are resized JPEGs, up to 900 pixels on the long edge. The backend accepts today and yesterday to allow a pending upload to finish. Reloading discards unsent photo drafts.
 
-Paste a Spotify, Apple Music or YouTube Music link. Give it a title or a note if you like. On supported installed Android browsers, share to Us, Here from the music app. Incoming shares fill a draft. Tap **Send** to publish. On iPhone use Copy link → Paste link → Send. Recent songs show the latest eight shares.
+Tap **Send a song** and paste a Spotify, Apple Music or YouTube Music link. Give it a title or a note if you like. On supported installed Android browsers, share to Us, Here from the music app. Incoming shares fill a draft. Tap **Send** to publish. On iPhone use Copy link → Paste link → Send. Recent songs show the latest eight shares.
 
 When both photos arrive, tap **Save this day**. Optionally choose a song from today's recent shares first. The first successful save wins. Retakes point Today at new files while the original two JPEGs remain pinned in the album. A saved song is a link and label, not an audio download. Edit the title, note or pin from the album.
 
