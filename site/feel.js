@@ -272,9 +272,9 @@ const feel = (() => {
       if (filming?.end) { filming.awake?.stop(); limiter.disconnect(); limiter.connect(audio.destination); }
       filming = null;
     },
-    set(kind, value) {
+    set(kind, value, keep = true) {
       on[kind] = value;
-      try { localStorage.setItem("us-here-" + kind, value ? "on" : "off"); } catch {}
+      if (keep) try { localStorage.setItem("us-here-" + kind, value ? "on" : "off"); } catch {}
       if (value) void load().then(() => { last = 0; play("success"); });
     }
   };

@@ -36,10 +36,14 @@ $("paper").innerHTML = worlds.paper();
 $("room").innerHTML = worlds.room;
 const scene = createScene(shell);
 
+// The sample, opened with the word PEEK or a link ending in #peek. It has made-up people and photos, and what someone picks there is forgotten again.
+const sample = pairCode.peek(window.location.hash.slice(1)) ? new Map() : null;
 function preference(key, fallback) {
+  if (sample?.has(key)) return sample.get(key);
   try { return localStorage.getItem("us-here-" + key) ?? fallback; } catch { return fallback; }
 }
 function remember(key, value) {
+  if (sample) return void sample.set(key, value);
   try { localStorage.setItem("us-here-" + key, value); }
   catch { toast.show("This browser can’t remember that choice."); }
 }
@@ -954,7 +958,7 @@ if (sentCode) {
   pendingShare = new URLSearchParams();
   history.replaceState(history.state, "", window.location.pathname + window.location.search);
 }
-if (recovery || expiredLink) {
+if (recovery || expiredLink || sample) {
   pendingShare = new URLSearchParams();
   history.replaceState(history.state, "", window.location.pathname + window.location.search);
 }
@@ -1227,7 +1231,7 @@ $("save-day").onclick = () => void saveDay(keepSheet.dataset.day, $("archive-son
 
 for (const kind of ["touch", "sound"]) {
   $("feel-" + kind).checked = feel.on[kind];
-  $("feel-" + kind).onchange = (event) => feel.set(kind, event.currentTarget.checked);
+  $("feel-" + kind).onchange = (event) => feel.set(kind, event.currentTarget.checked, !sample);
 }
 $("wait-mine").checked = preference("wait", "yes") !== "no";
 $("wait-mine").onchange = (event) => { remember("wait", event.currentTarget.checked ? "yes" : "no"); veil(); updateWidget(); };
@@ -1593,6 +1597,7 @@ async function refreshAll() {
   await Promise.all([refreshToday(), promiseBook?.refresh(), planBook?.refresh(), asks?.refresh(), questions?.refresh(), view === "gallery" ? calendar.refresh() : null]);
 }
 window.addEventListener("hashchange", () => {
+  if (pairCode.peek(location.hash.slice(1))) return location.reload();
   const hash = new URLSearchParams(location.hash.slice(1));
   if (!sharing(hash)) return;
   history.replaceState(history.state, "", location.pathname + location.search);
@@ -2267,6 +2272,8 @@ trays.prepare(passwordSheet, () => savingPassword);
 
 let leaving = false;
 $("logout").onclick = async () => {
+  // The sample's own door would take any password. A reload leads back to the real one.
+  if (sample) return void location.reload();
   leaving = true;
   try {
     await notices.leave();
@@ -2374,6 +2381,7 @@ async function start(demo = false) {
     photo: { missing: () => notices.ready && !day.theirs && preference("nudged", "") !== renderedDay, nudge: () => void nudge() }
   });
   link = createLink(client, {
+    peek: () => { location.hash = "peek"; },
     partner: () => people.them, home: location.origin + location.pathname, shy: (shy) => scene.know({ shy }),
     say: (text) => { $("gate-message").textContent = text; }, enter: (session) => useSession(session)
   });
@@ -2435,7 +2443,7 @@ window.addEventListener("online", () => {
 
 applyHour();
 showConnection();
-start().catch(() => navigator.onLine ? showGate("Couldn’t connect. Check config.js and reload.", { login: false }) : showOffline());
+start(Boolean(sample)).catch(() => navigator.onLine ? showGate("Couldn’t connect. Check config.js and reload.", { login: false }) : showOffline());
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;

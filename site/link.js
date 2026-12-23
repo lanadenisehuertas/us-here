@@ -4,11 +4,13 @@
 const pairCode = {
   // Look-alike letters are never part of a code, so they can only be a slip of the finger.
   clean: (text) => String(text ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1").replace(/U/g, "V").slice(0, 8),
+  // The sample opens with a word instead of a code. It has four letters, so it can never be a real one.
+  peek: (text) => /^\s*peek\s*$/i.test(text ?? ""),
   show: (text) => { const code = pairCode.clean(text); return code.length > 4 ? code.slice(0, 4) + " " + code.slice(4) : code; },
   fromHash: (hash) => { const found = /^#join=([0-9A-Za-z -]{8,12})$/.exec(hash); return found && pairCode.clean(found[1]).length === 8 ? pairCode.clean(found[1]) : ""; }
 };
 
-function createLink(client, { enter, say, shy, partner, home }) {
+function createLink(client, { enter, peek, say, shy, partner, home }) {
   const byId = (id) => document.getElementById(id);
   const form = byId("join"), login = byId("login"), code = byId("join-code"), account = byId("join-account"), button = byId("join-now"), other = byId("join-other"), swap = byId("gate-swap");
   const sheet = byId("invite-sheet"), shown = byId("invite-code"), message = byId("invite-message"), send = byId("invite-send"), again = byId("invite-again");
@@ -21,12 +23,17 @@ function createLink(client, { enter, say, shy, partner, home }) {
     session = waiting;
     login.hidden = which !== "login";
     form.hidden = which !== "join";
-    account.hidden = Boolean(session);
-    for (const field of account.querySelectorAll("input")) field.disabled = Boolean(session);
     other.hidden = !session;
     swap.hidden = !which || Boolean(session);
     swap.textContent = which === "join" ? "I already have an account" : "I have a code";
-    button.textContent = session ? "Link us up" : "Make my account";
+    fit();
+  }
+  // Someone who is signed in already, or only looks around, has no account to make.
+  function fit() {
+    const looking = pairCode.peek(code.value);
+    account.hidden = looking || Boolean(session);
+    for (const field of account.querySelectorAll("input")) field.disabled = account.hidden;
+    button.textContent = looking ? "Look around" : session ? "Link us up" : "Make my account";
   }
   swap.onclick = () => {
     const joining = form.hidden;
@@ -35,6 +42,7 @@ function createLink(client, { enter, say, shy, partner, home }) {
     (joining ? code.value ? form.elements.email : code : login.elements.email).focus();
   };
   code.addEventListener("input", () => {
+    fit();
     // The space comes back by itself, and the cursor stays at the end where people type.
     const typed = pairCode.show(code.value), end = code.selectionEnd === code.value.length;
     if (typed === code.value) return;
@@ -83,6 +91,7 @@ function createLink(client, { enter, say, shy, partner, home }) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (busy) return;
+    if (pairCode.peek(code.value)) return void peek();
     const typed = pairCode.clean(code.value);
     if (typed.length !== 8) { say("The code has eight letters and numbers."); code.focus(); return; }
     if (!session && form.elements.password.value.length < 10) { say("Make the password at least 10 characters."); form.elements.password.focus(); return; }
