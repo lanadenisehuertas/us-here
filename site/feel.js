@@ -31,10 +31,10 @@ const feel = (() => {
     click.click();
   }
 
-  /* Sound. Six short recordings in sounds/, each under its own name, so any of them can be swapped for another file.
+  /* Sound. Seven short recordings in sounds/, each under its own name, so any of them can be swapped for another file.
      Where a clip starts and how loud it is are both read from the clip itself. Who made them is in sounds/README.md. */
-  const names = ["tap", "key", "pop", "swoosh", "ping", "thud"], clips = {};
-  let loading = null;
+  const names = ["tap", "key", "pop", "wood", "swoosh", "ping", "thud"], clips = {};
+  let loading = null, room = null;
   function load() {
     const Offline = window.OfflineAudioContext;
     if (!Offline) return Promise.resolve();
@@ -82,14 +82,29 @@ const feel = (() => {
     soft.frequency.value = 3600;
     soft.Q.value = .5;
     out.connect(soft).connect(limiter);
+    // One small room for everything, so that short notes sit next to each other in the same place and don't stop dead.
+    const echo = audio.createBuffer(2, Math.floor(audio.sampleRate * .5), audio.sampleRate), wet = audio.createGain();
+    for (let side = 0; side < 2; side += 1) {
+      const wall = echo.getChannelData(side);
+      let dull = 0;
+      for (let n = 0; n < wall.length; n += 1) {
+        const far = n / wall.length;
+        dull += (Math.random() * 2 - 1 - dull) * (.5 - .42 * far);
+        wall[n] = dull * (1 - far) ** 3.4;
+      }
+    }
+    room = audio.createConvolver();
+    room.buffer = echo;
+    wet.gain.value = .5;
+    room.connect(wet).connect(out);
     then();
   }
   // The limiter needs a moment after it is made. Without it the very first sound comes out muffled.
   const begin = () => Math.max(audio.currentTime, .06);
-  // Which note each clip plays by itself, in piano steps above the E in the middle of a phone's range. Measured, so clips from different makers agree.
-  const own = { pop: 12.1, ping: 30.38 };
+  // Which note each clip plays by itself, in piano steps above the D in the middle of a phone's range. Measured, so clips from different makers agree.
+  const own = { pop: 14.1, ping: 32.4, wood: 33 };
   // One clip. With "step" it goes higher or lower by piano steps, with "note" it lands on that note of the app's scale. With "to" it slides there, with "long" it is cut short.
-  function hit(name, { at = 0, note, step = note === undefined ? 0 : note - own[name], to, loud = .5, side = 0, long = 0 } = {}) {
+  function hit(name, { at = 0, note, step = note === undefined ? 0 : note - own[name], to, loud = .5, side = 0, long = 0, wet = 0 } = {}) {
     const clip = clips[name];
     if (!clip) return;
     const start = begin() + at, source = audio.createBufferSource(), level = audio.createGain(), rate = 2 ** (step / 12), most = (clip.buffer.duration - clip.start) / rate;
@@ -100,87 +115,100 @@ const feel = (() => {
     if (to !== undefined) source.playbackRate.exponentialRampToValueAtTime(2 ** ((to - own[name]) / 12), start + (long || .16) * .8);
     // Nothing starts with a hard edge. A few thousandths of a second are enough, and too short to feel late.
     level.gain.setValueAtTime(.0001, start);
-    level.gain.linearRampToValueAtTime(force, start + (name === "ping" ? .006 : .003));
+    level.gain.linearRampToValueAtTime(force, start + (name === "ping" ? .006 : .002));
     if (long && long < most) {
       level.gain.setValueAtTime(force, start + long * .5);
       level.gain.exponentialRampToValueAtTime(.0001, start + long);
     }
     source.connect(level);
     const pan = side ? audio.createStereoPanner?.() : null;
-    if (pan) { pan.pan.value = side; level.connect(pan).connect(out); } else level.connect(out);
+    const end = pan ? level.connect(pan) : level;
+    if (pan) pan.pan.value = side;
+    end.connect(out);
+    if (wet) {
+      const send = audio.createGain();
+      send.gain.value = wet;
+      end.connect(send).connect(room);
+    }
     source.start(start, clip.start);
     if (long) source.stop(start + long + .02);
   }
-  // Every pitch in the app belongs to one scale, E F# G# B C#, so whatever plays next fits what played before. It stays in the warm middle. Higher up a phone's speaker stings.
-  const scale = [0, 2, 4, 7, 9, 12, 14, 16], climb = [0, 2, 4, 5, 4, 2, 3, 1];
+  // Every pitch in the app belongs to one scale, D E F# A B, so whatever plays next fits what played before. The tunes live between 12 and 24. Higher up a phone's speaker stings.
+  const scale = [0, 2, 4, 7, 9, 12, 14, 16], climb = [12, 14, 16, 19, 21, 24, 21, 19, 16, 14];
   let walk = 0;
-  const next = () => scale[climb[walk = (walk + 1) % climb.length]];
-  // Two people, two voices. Mine is round and short, theirs rings. The glass under mine is only its tail, so that nothing ends like a click.
-  const mine = (note, { at = 0, loud = .36, side = 0 } = {}) => { hit("pop", { at, note, loud, side }); hit("ping", { at: at + .004, note, loud: loud * .3, side, long: .3 }); };
-  const theirs = (note, { at = 0, loud = .3, side = 0, long = .8 } = {}) => hit("ping", { at, note, loud, side, long });
+  const next = () => climb[walk = (walk + 1) % climb.length];
+  // Two people, two voices. Mine is a small wooden bar with a round note an octave below, theirs is a small glass bell.
+  const mine = (note, { at = 0, loud = .3, side = 0, long = 0, wet = .5 } = {}) => {
+    hit("wood", { at, note, loud, side, long, wet });
+    hit("tap", { at, step: note - 21, loud: loud * .16, side });
+    hit("pop", { at, note: note - 12, loud: loud * .5, side });
+  };
+  const theirs = (note, { at = 0, loud = .26, side = 0, long = 0, wet = .8 } = {}) => hit("ping", { at, note, loud, side, long, wet });
+  // Quick steps, one after another, from left to right: the little tunes of an old handheld game.
+  const run = (voice, notes, gap, { at = 0, ...rest } = {}) => notes.forEach((note, n) => voice(note, { ...rest, at: at + n * gap, side: (n / (notes.length - 1) - .5) * .5 }));
   // Something with weight comes down. The drum alone is lost on a phone's small speaker, the knock on top of it is not.
   const bump = (at = 0, loud = .5, step = 0) => { hit("thud", { at, loud: loud * .9, step: 12 + step }); hit("tap", { at, loud: loud * .4, step: step - 9 }); };
-  // A tone that bends, for anything that jumps or falls. Only the small bell rings long enough to bend.
-  const bend = (from, to, long, loud, at = 0) => { hit("pop", { at, note: from, loud: loud * .5 }); hit("ping", { at, note: from, to, long, loud }); };
-  // The theme is two notes, E and B, because there are two of them. Mine asks it, theirs answers it, and only when both are in does it come home.
+  // A bubble that bends, for anything that jumps, falls or laughs.
+  const bend = (from, to, long, loud, at = 0, side = 0) => { hit("pop", { at, note: from, to, long, loud, side, wet: .3 }); hit("ping", { at, note: from, to, long, loud: loud * .5, side }); };
   const sounds = {
     // Moving around happens a hundred times a day: a fingertip on wood, a little higher from left to right, and quiet enough to forget. Closing something is silent.
-    tap: () => hit("tap", { step: -3, loud: .18 }),
-    tab: (at) => hit("tap", { step: (scale[at] ?? 0) - 6, loud: .16, side: (at - 2) * .12 }),
+    tap: () => mine(24, { loud: .07, long: .09, wet: .2 }),
+    tab: (at) => mine(climb[at] ?? 12, { loud: .07, long: .1, side: (at - 2) * .12, wet: .2 }),
     open: () => hit("tap", { step: -8, loud: .12 }),
-    pop: () => mine(4, { loud: .3 }),
+    pop: () => bend(4, 16, .15, .3),
     // Picks walk up and down the scale, so trying things on turns into a small tune.
-    pick: () => mine(next(), { loud: .27 }),
+    pick: () => mine(next(), { loud: .22 }),
     // The same with a brush of cloth.
-    wear: () => { hit("swoosh", { step: 9, loud: .13, long: .12 }); mine(next(), { at: .03, loud: .25 }); },
-    // Saved. Short, because it happens often.
-    success: () => { mine(7, { loud: .26 }); mine(12, { at: .1, loud: .3 }); },
-    send: () => { hit("swoosh", { step: 1, loud: .24, side: .2 }); mine(0, { at: .08, loud: .52 }); mine(7, { at: .19, loud: .48, side: .2 }); },
+    wear: () => { hit("swoosh", { step: 9, loud: .13, long: .12 }); mine(next(), { at: .03, loud: .21 }); },
+    // Saved: two steps up, and a small light at the end.
+    success: () => { run(mine, [12, 19], .085, { loud: .26 }); theirs(24, { at: .17, loud: .17 }); },
+    // Paper leaves the hand, then three quick steps, and the last one lands with the other person.
+    send: () => { hit("swoosh", { step: 1, loud: .24, side: .2 }); run(mine, [7, 12, 16], .065, { at: .08, loud: .24 }); theirs(19, { at: .28, loud: .18, side: .3 }); },
     shutter: () => { hit("key", { step: -1, loud: .3 }); hit("tap", { at: .08, step: -6, loud: .36 }); },
-    // Two dull knocks, like a head that shakes. No tune: nobody wants a melody about what went wrong.
-    error: () => { bump(0, .9, 0); bump(.14, .76, -2); },
-    // One more day kept: both at once, then home.
-    coin: () => { mine(0, { loud: .3 }); theirs(7, { at: .01, loud: .24, long: .5 }); theirs(12, { at: .16, loud: .34, long: 1.1 }); },
-    // A seed drops into soft ground, then opens, the two of them in turn.
-    bloom: () => { bump(0, .46); mine(0, { at: .16, loud: .28 }); theirs(4, { at: .26, loud: .24 }); mine(7, { at: .36, loud: .28 }); theirs(9, { at: .46, loud: .24 }); mine(12, { at: .58, loud: .2 }); theirs(12, { at: .59, loud: .26, long: 1.2 }); },
+    // Two low notes, a step down. It says no without scolding.
+    error: () => { mine(8, { loud: .28, wet: .2 }); mine(4, { at: .14, loud: .28, wet: .2 }); },
+    // One more day kept.
+    coin: () => run(theirs, [16, 19, 24], .07, { loud: .25 }),
+    // A seed drops into soft ground, climbs, and opens.
+    bloom: () => { bump(0, .46); run(mine, [12, 16, 19], .08, { at: .18, loud: .25 }); theirs(24, { at: .44, loud: .26 }); theirs(16, { at: .46, loud: .14 }); },
     // The promise folds up and leaves the page.
-    fold: () => hit("swoosh", { step: 1, loud: .24 }),
-    // Their photo opens: a held breath, mine, theirs, and then both.
-    reveal: () => { hit("swoosh", { step: -3, loud: .22 }); mine(0, { at: .16, loud: .3 }); theirs(7, { at: .3, loud: .28 }); mine(12, { at: .46, loud: .2 }); theirs(12, { at: .47, loud: .28, long: 1.2 }); theirs(4, { at: .48, loud: .12, long: 1.2 }); },
-    // Their photo came in while the app was open.
-    arrive: () => { theirs(7, { loud: .36, side: -.2 }); theirs(12, { at: .16, loud: .42, side: .1, long: 1 }); },
+    fold: () => hit("swoosh", { step: 1, loud: .24, wet: .2 }),
+    // Their photo opens: a held breath, four steps up, then the chord they share.
+    reveal: () => { hit("swoosh", { step: -3, loud: .22 }); run(mine, [12, 16, 19, 21], .075, { at: .14, loud: .27 }); [12, 19, 16, 24].forEach((note, n) => theirs(note, { at: .48 + n * .025, loud: .2, side: (n - 1.5) * .3 })); },
+    // Their photo came in while the app was open: a doorbell for a very small door.
+    arrive: () => { theirs(24, { loud: .3, side: -.2 }); theirs(19, { at: .15, loud: .3, side: .2 }); },
     // Two strokes of a pen, and it is there.
-    note: () => { hit("key", { step: -2, loud: .22 }); hit("key", { at: .1, step: 1, loud: .2 }); mine(7, { at: .22, loud: .3 }); },
-    drop: () => { bend(12, 0, .2, .24); bump(.18, .36); },
+    note: () => { hit("key", { step: -2, loud: .22 }); hit("key", { at: .1, step: 1, loud: .2 }); mine(19, { at: .2, loud: .22 }); },
+    drop: () => { bend(12, -2, .2, .32); bump(.17, .36); },
     swish: () => { hit("swoosh", { step: 1, loud: .24, side: -.4 }); hit("swoosh", { at: .15, step: 5, loud: .2, side: .4 }); },
-    wink: () => theirs(12, { loud: .16, long: .3 }),
-    honk: () => { bend(4, 7, .1, .26); bend(2, -3, .2, .28, .13); },
-    giggle: () => [7, 12, 9, 14].forEach((note, n) => mine(note, { at: n * .085, loud: .28, side: n % 2 ? .15 : -.15 })),
-    clap: () => { hit("key", { step: -1, loud: .22 }); hit("tap", { at: .012, step: -2, loud: .36 }); },
-    // A jump, going up.
-    boing: () => bend(0, 12, .26, .28),
+    wink: () => theirs(24, { loud: .14, long: .4 }),
+    honk: () => { bend(4, 7, .1, .3); bend(2, -3, .2, .32, .13); },
+    giggle: () => [16, 21, 19, 24].forEach((note, n) => bend(note - 6, note - 4, .1, .34, n * .075, n % 2 ? .2 : -.2)),
+    clap: () => { hit("key", { step: -1, loud: .22, wet: .4 }); hit("tap", { at: .012, step: -2, loud: .36, wet: .4 }); },
+    // A jump, going up, with a wobble at the top.
+    boing: () => { bend(-3, 12, .22, .34); bend(12, 9, .14, .14, .17); },
     steps: () => { bump(0, .4, 2); bump(.15, .36, 5); },
-    dance: () => { [0, 4, 7, 4, 9, 7, 12].forEach((note, n) => (n % 2 ? theirs : mine)(note, { at: n * .14, loud: n % 2 ? .24 : .3, side: n % 2 ? .2 : -.2, long: .4 })); [0, .28, .56, .84].forEach((at) => bump(at, .32)); },
+    dance: () => { [12, 16, 19, 16, 21, 19, 24].forEach((note, n) => (n % 2 ? theirs : mine)(note, { at: n * .14, loud: n % 2 ? .17 : .23, side: n % 2 ? .2 : -.2 })); [0, .28, .56, .84].forEach((at) => bump(at, .3)); },
     // The map: a print lands, a card turns over, the view travels.
-    thud: () => { bump(0, .46); mine(next(), { at: .015, loud: .14 }); },
-    flip: () => { hit("tap", { step: -2, loud: .22 }); mine(next(), { at: .04, loud: .22 }); },
-    fly: () => hit("swoosh", { step: -2, loud: .28, side: -.2 }),
+    thud: () => { bump(0, .46); mine(next(), { at: .015, loud: .12 }); },
+    flip: () => { hit("swoosh", { step: 9, loud: .12, long: .08 }); mine(next(), { at: .045, loud: .17 }); },
+    fly: () => { hit("swoosh", { step: -2, loud: .28, side: -.2 }); hit("pop", { note: 0, to: 7, long: .3, loud: .08 }); },
     // Our story. A small tune runs underneath: a low beat, a plucked bell between, and the photos play the melody.
     tune: (n) => {
       const bar = Math.floor(n / 8) % 4, roots = [0, 9, 5, 7], chords = [[12, 16, 19], [9, 12, 16], [9, 12, 17], [7, 11, 14]];
       if (n % 4 === 0) { hit("pop", { note: roots[bar] + (n % 8 ? 7 : 0), loud: .32 }); if (n % 8 === 0) bump(0, .26, -2); }
-      if (n % 2) theirs(chords[bar][(n >> 1) % 3], { loud: .1, long: .34, side: n % 4 === 1 ? -.3 : .3 });
+      if (n % 2) theirs(chords[bar][(n >> 1) % 3], { loud: .1, long: .34, side: n % 4 === 1 ? -.3 : .3, wet: .3 });
       if (n % 4 === 2) hit("tap", { step: 2, loud: .08 });
     },
-    land: () => { bump(0, .52); mine(0, { at: .01, loud: .16 }); },
-    hop: (n) => { bend(scale[n % 4], scale[n % 4 + 3], .17, .2); bump(0, .22, 5); },
-    card: (n) => { const note = scale[[2, 3, 4, 5, 4, 6, 5, 7][n % 8]]; hit("swoosh", { step: 7, loud: .12, long: .12 }); hit("pop", { at: .03, note, loud: .32 }); theirs(note, { at: .03, loud: .24, long: .5 }); },
-    pin: () => { mine(9, { loud: .2 }); bump(0, .24, 7); },
+    land: () => { bump(0, .52); mine(12, { at: .01, loud: .13 }); },
+    hop: (n) => { bend(scale[n % 4], scale[n % 4 + 3], .17, .34); bump(0, .22, 5); },
+    card: (n) => { const note = 12 + scale[[0, 1, 2, 3, 2, 4, 3, 5][n % 8]]; hit("swoosh", { step: 7, loud: .12, long: .12 }); mine(note, { at: .03, loud: .24 }); theirs(note, { at: .03, loud: .13, long: .5, wet: .4 }); },
+    pin: () => { mine(21, { loud: .17 }); bump(0, .24, 7); },
     iris: () => { hit("swoosh", { step: -4, loud: .3 }); hit("swoosh", { at: .06, step: 3, loud: .22 }); },
-    // It ends on the note that wants an answer.
-    ask: () => { mine(0, { loud: .32 }); mine(4, { at: .13, loud: .3 }); theirs(9, { at: .3, loud: .3, long: .9 }); },
-    // Two beats of a heart, then the two of them at once.
-    heart: () => { bump(0, .56, -2); bump(.17, .42, -4); mine(0, { at: .42, loud: .28 }); theirs(7, { at: .43, loud: .3, long: 1.2 }); }
+    // Two knocks and a question.
+    ask: () => { run(mine, [19, 19], .13, { loud: .24 }); theirs(24, { at: .3, loud: .27 }); },
+    // Two beats of a heart, then the two of them.
+    heart: () => { bump(0, .56, -2); bump(.17, .42, -4); mine(19, { at: .38, loud: .26, side: -.2 }); theirs(24, { at: .48, loud: .33, side: .2 }); }
   };
   function sound(kind, detail) {
     if (!on.sound && !filming || document.visibilityState !== "visible" || !navigator.userActivation?.hasBeenActive && !audio) return;

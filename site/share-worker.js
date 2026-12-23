@@ -9,7 +9,7 @@ const shellName = "us-here-shell-" + shellVersion;
 const shellFiles = [
   "./", "./styles.css", "./config.js", "./music-links.js", "./plan-links.js", "./places.js", "./art.js", "./avatar.js", "./wardrobe.js", "./feel.js", "./record.js", "./since.js", "./picker.js", "./dresser.js", "./mood.js", "./welcome.js", "./motion.js", "./viewer.js", "./link.js", "./intro.js", "./poke.js", "./scene.js", "./days.js", "./worlds.js",
   "./promises.js", "./plans.js", "./notices.js", "./asks.js", "./questions.js", "./far.js", "./backup.js", "./widget-paint.js", "./widget.js", "./iphone-widget.js", "./whereabouts.js", "./journey.js", "./atlas.js", "./preview.js", "./app.js", "./manifest.webmanifest", "./icon-192.png", "./apple-touch-icon.png",
-  "./sounds/tap.mp3", "./sounds/key.mp3", "./sounds/pop.mp3", "./sounds/swoosh.mp3", "./sounds/ping.mp3", "./sounds/thud.mp3",
+  "./sounds/tap.mp3", "./sounds/key.mp3", "./sounds/pop.mp3", "./sounds/wood.mp3", "./sounds/swoosh.mp3", "./sounds/ping.mp3", "./sounds/thud.mp3",
   "./vendor/gabarito.woff2", "./vendor/doto.woff2", "./vendor/supabase.js", "./vendor/leaflet.js", "./vendor/leaflet.css"
 ];
 const shellUrls = new Set(shellFiles.map((file) => new URL(file, self.registration.scope).href));
