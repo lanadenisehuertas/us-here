@@ -1,0 +1,13 @@
+/*
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), browsing-topics=()
+  Strict-Transport-Security: max-age=31536000
+
+/us-here.apk
+  Content-Type: application/vnd.android.package-archive
+  Cache-Control: no-cache
+
+/share-worker.js
+  Cache-Control: no-cache

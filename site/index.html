@@ -1,237 +1,788 @@
 <!doctype html>
-<html lang="en" data-theme="paper" data-accent="duo">
+<html lang="en" data-theme="paper">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#fbf5ef">
+  <!-- Only this site's own scripts run, and it can only talk to the places it needs. A new outside address has to be added here. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://*.supabase.co https://tile.openstreetmap.org https://*.mzstatic.com https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://*.storage.dev https://*.tigris.dev https://*.oraclecloud.com; media-src 'self' blob: https://*.itunes.apple.com; connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://tile.openstreetmap.org https://photon.komoot.io https://nominatim.openstreetmap.org https://itunes.apple.com https://*.itunes.apple.com https://*.mzstatic.com https://open.spotify.com https://www.youtube.com https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://*.storage.dev https://*.tigris.dev https://*.oraclecloud.com; worker-src 'self'; manifest-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Us, Here">
   <title>Us, Here</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="preload" href="./vendor/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./vendor/leaflet.css">
   <link rel="stylesheet" href="./styles.css">
+  <style id="scenery"></style>
   <script defer src="./config.js"></script>
   <script defer src="./music-links.js"></script>
-  <script defer src="./promises.js"></script>
+  <script defer src="./plan-links.js"></script>
+  <script defer src="./places.js"></script>
   <script defer src="./art.js"></script>
-  <script defer src="./preview.js"></script>
+  <script defer src="./avatar.js"></script>
+  <script defer src="./wardrobe.js"></script>
+  <script defer src="./feel.js"></script>
+  <script defer src="./record.js"></script>
+  <script defer src="./since.js"></script>
+  <script defer src="./picker.js"></script>
+  <script defer src="./motion.js"></script>
+  <script defer src="./viewer.js"></script>
+  <script defer src="./link.js"></script>
+  <script defer src="./intro.js"></script>
+  <script defer src="./poke.js"></script>
+  <script defer src="./scene.js"></script>
+  <script defer src="./worlds.js"></script>
+  <script defer src="./days.js"></script>
+  <script defer src="./promises.js"></script>
+  <script defer src="./plans.js"></script>
+  <script defer src="./notices.js"></script>
+  <script defer src="./asks.js"></script>
+  <script defer src="./questions.js"></script>
+  <script defer src="./far.js"></script>
+  <script defer src="./backup.js"></script>
+  <script defer src="./widget-paint.js"></script>
+  <script defer src="./widget.js"></script>
+  <script defer src="./dresser.js"></script>
+  <script defer src="./mood.js"></script>
+  <script defer src="./welcome.js"></script>
+  <script defer src="./whereabouts.js"></script>
+  <script defer src="./journey.js"></script>
+  <script defer src="./atlas.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
-  <main class="shell">
-    <header class="brand">
-      <a href="#" id="home-link" aria-label="Us, Here home"><span class="pair-mark"></span>Us, Here</a>
-      <button id="help" data-icon="lock">Just us</button>
-    </header>
+  <div id="splash" aria-hidden="true">
+    <div class="splash-them"><svg viewBox="-60 -40 120 110"><g class="splash-eyes"><g fill="#ffeadd"><ellipse cx="-25" rx="25" ry="28"/><ellipse cx="25" rx="25" ry="28"/></g><g fill="#2a1140"><ellipse cx="-23" cy="9" rx="9.5" ry="12"/><ellipse cx="27" cy="9" rx="9.5" ry="12"/></g></g><path d="M-15 44q15 17 30 0" fill="none" stroke="#2a1140" stroke-width="6" stroke-linecap="round"/></svg></div>
+    <div class="splash-me"><svg viewBox="-60 -40 120 110"><g class="splash-eyes"><g fill="#ffeadd"><ellipse cx="-25" rx="25" ry="28"/><ellipse cx="25" rx="25" ry="28"/></g><g fill="#2a1140"><ellipse cx="-27" cy="-9" rx="9.5" ry="12"/><ellipse cx="23" cy="-9" rx="9.5" ry="12"/></g></g><path d="M-15 44q15 17 30 0" fill="none" stroke="#2a1140" stroke-width="6" stroke-linecap="round"/></svg><b>us, here</b></div>
+  </div>
+  <div class="slot" aria-hidden="true"></div>
+  <div id="print" role="group" aria-label="Your photo" hidden>
+    <div class="print-sheet">
+      <div class="print-photo"><img alt="Photo being sent" id="upload-preview"></div>
+      <p id="daily-message" role="status"></p>
+      <div class="print-actions"><button type="button" id="retry-daily">Try again</button><button type="button" id="drop-daily">Discard</button></div>
+    </div>
+  </div>
 
-    <section id="gate" class="card">
-      <div class="landscape"></div><h1 id="gate-title">Welcome back</h1>
-      <p id="gate-message" role="status">Opening your gallery.</p>
-      <form id="login" hidden>
-        <label>Email <input name="email" type="email" autocomplete="username" required></label>
-        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="primary">Sign in</button>
-      </form>
-      <button class="primary" hidden id="demo">Explore the preview</button>
+  <main class="shell" id="shell">
+    <div id="paper" aria-hidden="true"></div>
+    <div id="scene" aria-hidden="true"></div>
+
+    <section id="gate" class="stage">
+      <h1 id="gate-title">us, here</h1>
+      <div class="gap" data-gap="them"></div>
+      <div id="gate-card" class="gate-card">
+        <p id="gate-message" role="status">Opening your days.</p>
+        <form id="login" hidden>
+          <label>Email <input name="email" type="email" autocomplete="username" autocapitalize="none" enterkeyhint="next" required></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
+          <button class="primary">Come in</button>
+          <button id="forgot" type="button" class="text">Forgot your password?</button>
+        </form>
+        <form id="join" hidden>
+          <label>Code <input id="join-code" name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="12" placeholder="K7QM 2XPA" required></label>
+          <div id="join-account">
+            <label>Your email <input name="email" type="email" autocomplete="username" autocapitalize="none" enterkeyhint="next" required></label>
+            <label>A new password, 10 characters or more <input name="password" type="password" autocomplete="new-password" minlength="10" enterkeyhint="go" required></label>
+            <label class="check"><input id="join-show" type="checkbox">Show it</label>
+          </div>
+          <button id="join-now" class="primary">Make my account</button>
+          <button id="join-other" type="button" class="text" hidden>Use another account</button>
+        </form>
+        <button id="gate-swap" type="button" hidden>I have a code</button>
+        <button class="primary" type="button" hidden id="reconnect">Try again</button>
+        <button class="primary" type="button" hidden id="demo">Explore the preview</button>
+        <button id="gate-intro" type="button" class="text">What is this?</button>
+      </div>
+      <div class="gap" data-gap="me"></div>
     </section>
 
     <section id="workspace" hidden>
-      <p id="demo-note" hidden>Preview · Sample data resets on reload</p><nav aria-label="Main views">
-        <button type="button" data-view="today" aria-pressed="true">Today</button>
-        <button type="button" data-view="promises" aria-pressed="false">Promises</button>
-        <button type="button" data-view="gallery" aria-pressed="false">Gallery</button>
-        <button type="button" data-view="map" aria-pressed="false">Map</button>
-        <button type="button" data-view="style" aria-pressed="false">Style</button>
-      </nav>
+      <header class="brand">
+        <a href="#" id="home-link">us, here</a>
+        <span id="daily-date"></span>
+      </header>
+      <p id="demo-note" hidden>Preview with sample data. It resets on reload.</p>
+      <p id="offline-note" role="status" hidden>You’re offline. Showing what’s already here.</p>
+      <p id="day-ends"></p>
       <p id="app-message" class="feedback" role="status"></p>
 
-      <section id="today-view" class="view">
-        <div class="column">
-        <div class="landscape today-head">
-          <p id="daily-date"></p>
-          <h1>Today, together</h1>
-        </div>
-        <div class="section-header"><h2>Our daily pair</h2><span id="pair-count">0 of 2</span></div>
+      <section id="today-view" class="view stage">
+        <h1 id="today-line"></h1>
+        <span id="pair-count" class="sr-only" role="status">0 of 2</span>
+        <div class="gap" data-gap="them"></div>
         <div class="paired-photos">
           <figure class="daily-tile">
             <button type="button" id="daily-mine" class="daily-image"></button>
-            <figcaption><i></i>You</figcaption>
+            <figcaption id="name-mine">You</figcaption>
           </figure>
           <figure class="daily-tile">
             <button type="button" id="daily-theirs" class="daily-image"></button>
-            <figcaption><i></i>Partner</figcaption>
+            <figcaption id="name-theirs">Them</figcaption>
           </figure>
         </div>
-        <div class="actions daily-actions">
-          <button id="take-daily" data-icon="camera" class="primary" type="button"><span id="take-label">Take my photo</span></button>
-          <button id="pick-daily" data-icon="image" type="button">Choose a photo</button>
+        <div class="gap" data-gap="me"></div>
+        <div class="dock">
+          <div class="dock-main">
+            <button id="keep-day" class="bold" type="button" hidden>Keep this day</button>
+            <button id="take-daily" class="bold" type="button" data-icon="camera"><span id="take-label">Take yours</span></button>
+            <button id="pick-daily" class="square" type="button" data-icon="image"><span>Photos</span></button>
+            <button id="mood-daily" class="square" type="button" data-icon="smile"><span>Mood</span></button>
+          </div>
+          <div class="quick" role="group" aria-label="For them">
+            <button id="open-ask" class="do" type="button" data-state="idle"><i id="ask-face"></i><span id="ask-chip"></span></button>
+            <button id="open-question" class="do" type="button" data-state="idle"><i>?</i><span id="question-chip">Question</span></button>
+            <button id="open-note" class="do" type="button"><i data-icon="note"></i><span id="note-chip">Note</span></button>
+            <button id="open-song" class="do" type="button"><i class="record"></i><span id="song-chip">Song</span></button>
+            <button id="today-chip" class="do" type="button"><i id="chip-number"></i><span id="chip-label"></span></button>
+          </div>
         </div>
         <input id="daily-camera" type="file" accept="image/*" capture="user" hidden>
         <input id="daily-file" type="file" accept="image/*,.heic,.heif" hidden>
-        <img alt="Photo being sent" id="upload-preview" hidden><p id="daily-message" class="feedback" role="status"></p>
-
-        <button id="retry-daily" hidden>Retry photo</button>
-        <div id="archive" class="card" hidden>
-          <label id="song-choice">Song for this day<select id="archive-song"></select></label>
-          <button class="primary" id="save-day" data-icon="gallery">Save this day</button>
-          <p role="status" id="archive-message" class="feedback"></p>
-        </div>
-        </div>
-        <div class="column">
-        <section class="card music">
-          <div class="record" aria-hidden="true"></div>
-          <h2>Send a song</h2>
-          <p class="quiet">Spotify, Apple Music or YouTube Music</p>
-          <form id="music-form">
-            <label>Music link
-              <input id="music-link" type="text" inputmode="url" autocomplete="off" required
-                placeholder="Paste a music link">
-            </label>
-            <label>Title or note (optional)
-              <input id="music-label" maxlength="100" placeholder="Heard this and thought of you">
-            </label>
-            <div class="actions">
-              <button id="paste-music" type="button">Paste link</button>
-              <button data-icon="send" id="send-music" class="primary" type="submit">Send</button>
-            </div>
-          </form>
-          <p id="music-message" class="feedback" role="status"></p>
-        </section>
-        <section class="recent"><h2>Recently shared</h2>
-          <ul id="music-list" class="music-list"></ul>
-        </section></div>
       </section>
 
       <section id="promises-view" class="view" hidden>
-        <div class="section-header">
-          <h1>Our promises</h1>
-          <button id="new-promise" type="button" class="primary" aria-controls="promise-form" aria-expanded="false">+ Add a promise</button>
+        <div class="view-head">
+          <h1>Promises</h1>
+          <button id="new-promise" type="button" class="add" data-icon="plus">Add a promise</button>
         </div>
-        <form id="promise-form" class="card promise-editor" hidden>
-          <label>What did we promise?
-            <textarea id="promise-body" maxlength="500" rows="3" required placeholder="Try a new café together every month"></textarea>
-          </label>
-          <label>Who made it?
-            <select id="promise-who">
-              <option value="both">Both of us</option>
-              <option value="self">I promised</option>
-              <option value="partner">My partner promised</option>
-            </select>
-          </label>
-          <label>Target date (optional) <input id="promise-date" type="date"></label>
-          <div class="actions">
-            <button id="save-promise" class="primary" type="submit">Save promise</button>
-            <button id="cancel-promise" type="button">Cancel</button>
+        <div class="vista" data-vista="garden" aria-hidden="true"></div>
+        <div class="deck-base">
+          <div class="brow" data-perch="them me" data-crest="34" aria-hidden="true"></div>
+          <div id="garden" class="garden" aria-hidden="true"></div>
+          <div class="soil">
+          <div class="switch promise-filter" role="group" aria-label="Show promises">
+            <button id="open-promises" type="button" aria-pressed="true">To keep <small></small></button>
+            <button id="forever-promises" type="button" aria-pressed="false">Forever <small></small></button>
+            <button id="kept-promises" type="button" aria-pressed="false">Kept <small></small></button>
           </div>
-        </form>
-        <p id="promise-message" class="feedback" role="status"></p>
-        <div class="actions promise-filter" role="group" aria-label="Show promises">
-          <button id="open-promises" type="button" aria-pressed="true">Open</button>
-          <button id="kept-promises" type="button" aria-pressed="false">Kept</button>
+          <p id="promise-message" class="feedback" role="status"></p>
+          <ul id="promise-list" class="promise-list"></ul>
+          <button id="more-promises" type="button" hidden>Show more</button>
+          </div>
         </div>
-        <ul id="promise-list" class="promise-list"></ul>
-        <button id="more-promises" type="button" hidden>Show more</button>
       </section>
 
       <section id="gallery-view" class="view" hidden>
-        <div class="section-header">
-          <h1>Our dates</h1>
-          <button id="new-memory" class="primary" type="button">+ Add a date</button>
+        <div class="view-head">
+          <h1><span id="kept-count">0</span> <small id="kept-label">days kept</small></h1>
+          <button id="new-memory" type="button" class="add" data-icon="plus">Add a date</button>
+          <button id="new-plan" type="button" class="add" data-icon="plus" hidden>Plan a date</button>
         </div>
+        <div class="switch days-switch" role="group" aria-label="Which days">
+          <button id="show-kept" type="button" aria-pressed="true">Our days</button>
+          <button id="show-ahead" type="button" aria-pressed="false">Coming up <span id="ahead-count"></span></button>
+        </div>
+        <div class="vista" data-vista="road" aria-hidden="true"></div>
+        <div class="land" data-perch="them me" data-crest="34">
+        <div id="ahead" hidden>
+          <p id="plan-message" class="feedback" role="status"></p>
+          <div id="plan-list" class="plan-list"></div>
+        </div>
+        <div id="kept">
+        <div id="look-back" class="look-back" hidden>
+          <button id="look-open" type="button" class="look-open"><span id="look-photo"></span><span class="look-words"><small id="look-when"></small><strong id="look-title"></strong><em id="look-date"></em></span></button>
+          <button id="look-next" type="button" class="round" data-icon="shuffle" aria-label="Another memory"></button>
+        </div>
+        <div class="month">
+          <div class="month-head">
+            <h2 id="month-title"></h2>
+            <button id="month-back" type="button" class="round small" data-icon="back" aria-label="Previous month"></button>
+            <button id="month-next" type="button" class="round small" data-icon="next" aria-label="Next month"></button>
+          </div>
+          <p id="month-key" class="month-key"></p>
+          <div id="calendar" class="calendar"></div>
+          <p id="calendar-message" class="feedback" role="status"></p>
+        </div>
+        <div class="section-header"><h2>Dates</h2></div>
         <div id="gallery" class="gallery"></div>
+        </div>
+        </div>
       </section>
 
       <section id="map-view" class="view" hidden>
-        <div class="section-header"><h1>Our map</h1></div>
-        <p id="map-summary" class="quiet"></p>
-        <div id="map" class="map" aria-label="Map of dates"></div><div id="places"></div>
+        <div id="atlas-sheet">
+          <div id="map" role="region" aria-label="Map of your photos"></div>
+          <div class="map-sky" aria-hidden="true"><i></i><i></i></div>
+          <div class="map-top">
+            <div><h1>Our map</h1><p id="map-summary" role="status"></p></div>
+            <button id="map-play" type="button" class="add" data-icon="play" hidden>Our story</button>
+          </div>
+          <div id="map-years" role="group" aria-label="Which year" hidden></div>
+          <div class="map-tools" role="group" aria-label="Map">
+            <button id="map-place" type="button" class="round" data-icon="pin" aria-label="Put photos on the map" hidden><b id="map-place-count" aria-hidden="true"></b></button>
+            <button id="map-all" type="button" class="round" data-icon="grow" aria-label="Show everything"></button>
+            <button id="map-in" type="button" class="round" data-icon="plus" aria-label="Zoom in"></button>
+            <button id="map-out" type="button" class="round" data-icon="minus" aria-label="Zoom out"></button>
+          </div>
+          <div id="map-empty" class="card" hidden>
+            <h2>Every photo gets a spot.</h2>
+            <p>Add a date with a pin, or put the photos you already have where they happened.</p>
+            <button id="map-empty-place" type="button" class="primary">Place your photos</button>
+          </div>
+          <div id="map-shelf" data-perch="them me" hidden>
+            <p id="shelf-title"></p>
+            <div id="places" role="group" aria-label="Photos in view"></div>
+          </div>
+          <div id="placer" hidden>
+            <div id="placer-pin" aria-hidden="true"><div id="placer-print"></div><i></i></div>
+            <div class="placer-card">
+              <div class="tray-head"><h2 id="placer-title"></h2><button id="placer-close" type="button" class="round small" data-icon="close" aria-label="Stop placing photos"></button></div>
+              <p id="placer-count" role="status"></p>
+              <button id="placer-drop" type="button" class="primary">Drop it here</button>
+              <div class="actions"><button id="placer-here" type="button">I’m there now</button><button id="placer-skip" type="button">Skip</button><button id="placer-off" type="button" class="danger" hidden>Take it off</button></div>
+            </div>
+          </div>
+          <div id="story" role="group" aria-label="Our story" hidden>
+            <canvas id="story-film" aria-hidden="true" hidden></canvas>
+            <video id="story-video" playsinline loop controls hidden></video>
+            <div class="story-top"><div id="story-steps" aria-hidden="true"></div><button id="story-save" type="button" data-icon="download">Save video</button><button id="story-close" type="button" class="round" data-icon="close" aria-label="End the story"></button></div>
+            <div id="story-card" role="status"></div>
+          </div>
+        </div>
       </section>
 
       <section id="style-view" class="view" hidden>
-        <h1>Make it yours</h1>
-        <p class="quiet">Style is saved on this device.</p>
-        <div class="card"><label>Theme
-          <select id="theme">
-            <option value="paper">Warm paper</option>
-            <option value="nothing">Dark Dot</option>
-          </select>
-        </label>
-        <label>Color pair
-          <select id="accent">
-            <option value="duo">Purple &amp; orange</option><option value="custom">Custom pair</option><option value="rose">Rose</option>
-            <option value="olive">Olive</option>
-            <option value="blue">Blue</option>
-            <option value="red">Red</option>
-          </select>
-        </label>
-        <div class="colors"><label>You<input id="one" type="color" value="#8544e9"></label><label>Partner<input id="two" type="color" value="#ff862e"></label></div></div>
-        <h2>Widget preview</h2>
-        <div class="widget">
-          <header><span class="matrix">US, HERE</span><span id="widget-date"></span></header>
-          <div class="slots"><button id="w-mine">You</button><button id="w-theirs">Partner</button></div>
-          <a id="w-song" data-icon="music" target="_blank" rel="noopener noreferrer"><span id="w-title">No song yet</span></a>
-          <small id="synced"></small>
+        <div class="view-head"><h1><span id="us-line">Us two</span><span id="since-count" hidden></span> <small id="since-label" hidden></small></h1><button id="since-open" type="button" hidden></button></div>
+        <div id="room" class="room" aria-hidden="true"></div>
+        <div class="people">
+          <div class="person" data-who="them">
+            <button type="button" id="figure-them" class="figure"></button>
+            <button type="button" id="person-them" class="who"><strong></strong><span>Change color</span></button>
+            <button type="button" id="dress-now" class="primary">Dress them</button>
+          </div>
+          <div class="person" data-who="me">
+            <button type="button" id="figure-me" class="figure"></button>
+            <button type="button" id="person-me" class="who"><strong></strong><span>Change color</span></button>
+            <button type="button" id="dressed-by">Ask for a look</button>
+          </div>
         </div>
-        <label class="check"><input type="checkbox" id="hide-photos" checked>Hide widget photos</label>
-        <p class="quiet">This interactive mockup stays in the app. Install the web app for a home screen icon.</p>
-        <button id="install">How to install</button>
-        <button id="logout" type="button">Sign out</button>
+        <div class="home">
+        <h2>How it looks</h2>
+        <fieldset id="theme" class="switch">
+          <legend class="sr-only">How the app looks</legend>
+          <label><input type="radio" name="theme" value="auto" checked><span>Match phone</span></label>
+          <label><input type="radio" name="theme" value="paper"><span>Color</span></label>
+          <label><input type="radio" name="theme" value="nothing"><span>Dots</span></label>
+        </fieldset>
+        <h2>On your home screen</h2>
+        <button id="open-widgets" type="button" class="row"><i data-icon="grid"></i><strong>Widgets</strong><span>iPhone and Android</span></button>
+        <button id="install" type="button" class="row"><i data-icon="phone"></i><strong>Add the app</strong></button>
+        <h2>Every day</h2>
+        <details id="notices" class="group" hidden>
+          <summary class="row"><i data-icon="bell"></i><strong>Reminders</strong><span id="notice-state"></span></summary>
+          <p class="quiet">Just for this phone. Photos never show in a notification.</p>
+          <button id="notice-button" type="button">Turn on notifications</button>
+          <div id="notice-choices" hidden>
+            <label class="check"><input type="checkbox" id="notice-photo" checked>When their photo is in</label>
+            <label class="check"><input type="checkbox" id="notice-evening" checked>If I haven’t sent mine, or there’s a plan tomorrow</label>
+            <label>Remind me at <input type="time" id="notice-hour" max="23:50" required></label>
+            <label class="check"><input type="checkbox" id="notice-nudge" checked>Let them nudge me and ask for things</label>
+          </div>
+          <p id="notice-message" class="feedback" role="status"></p>
+        </details>
+        <label class="row"><i data-icon="lock"></i><strong>Hide their photo until I send mine</strong><input type="checkbox" id="wait-mine"></label>
+        <label class="row"><i data-icon="map"></i><strong>Put my photos on the map<small>To about a block. Only you two see it.</small></strong><input type="checkbox" id="map-mine"></label>
+        <p id="map-mine-message" class="feedback" role="status"></p>
+        <label class="row"><i data-icon="sound"></i><strong>Little sounds</strong><input type="checkbox" id="feel-sound"></label>
+        <label class="row"><i data-icon="touch"></i><strong>Little taps you can feel</strong><input type="checkbox" id="feel-touch"></label>
+        <h2>Your photos</h2>
+        <button id="backup" type="button" class="row"><i data-icon="download"></i><strong>Download everything<small id="storage-words"></small></strong></button>
+        <div id="storage-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-labelledby="storage-words" hidden><i></i></div>
+        <p id="backup-message" class="feedback" role="status"></p>
+        <button id="make-room" type="button" class="row" hidden><i data-icon="grid"></i><strong>Make room<small id="room-words"></small></strong></button>
+        <button id="open-removed" type="button" class="row"><i data-icon="undo"></i><strong>Recently deleted</strong></button>
+        <h2>Account</h2>
+        <button id="invite" type="button" class="row" hidden><i data-icon="plus"></i><strong>Invite them</strong></button>
+        <button id="see-welcome" type="button" class="row"><i data-icon="play"></i><strong>See the welcome again</strong></button>
+        <button id="change-password" type="button" class="row"><i data-icon="key"></i><strong>Change your password</strong></button>
+        <button id="logout-others" type="button" class="row"><i data-icon="lock"></i><strong>Sign out everywhere else<small>Lost a phone? This also signs out the widget app.</small></strong></button>
+        <button id="logout" type="button" class="row"><i data-icon="leave"></i><strong>Sign out</strong></button>
+        </div>
       </section>
+
+      <nav aria-label="Main views">
+        <i class="nav-spot" aria-hidden="true"></i>
+        <button type="button" data-view="today" aria-pressed="true"><span>Today</span></button>
+        <button type="button" data-view="gallery" aria-pressed="false"><span>Days</span></button>
+        <button type="button" data-view="map" aria-pressed="false"><span>Map</span></button>
+        <button type="button" data-view="promises" aria-pressed="false"><span>Promises</span></button>
+        <button type="button" data-view="style" aria-pressed="false"><span>Us</span></button>
+      </nav>
     </section>
+
+    <svg id="arms" aria-hidden="true"></svg>
   </main>
 
-  <dialog id="about"><div class="section-header"><h2>Just the two of us</h2><button class="close" aria-label="Close help">×</button></div>
-    <p>Use your own invited account on each phone. Today follows Manila time. A photo belongs to the day you confirm it in the picker.</p>
-    <h3>Add to your home screen</h3><p><b>iPhone</b> · Open in Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered.</p>
-    <p><b>Nothing Phone</b> · In Chrome, open the menu, then Add to Home screen or Install app.</p>
-    <p>Open the icon and sign in once. Choose your colors under Style.</p></dialog>
-  <dialog id="viewer"><button class="close" aria-label="Close photo">×</button><img id="full" alt=""></dialog>
-  <dialog id="memory-dialog" aria-labelledby="memory-title">
-    <div class="section-header">
-      <h2 id="memory-title"></h2>
-      <button class="close" type="button" aria-label="Close album">×</button>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="song-sheet" class="tray" aria-labelledby="song-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="song-title">Send a song</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div id="player" hidden>
+        <button id="player-disc" type="button"><span class="record"></span><i class="needle" aria-hidden="true"></i></button>
+        <strong id="player-title"></strong>
+        <span id="player-by"></span>
+        <q id="player-note"></q>
+        <p id="player-message" class="quiet" role="status"></p>
+        <div class="actions"><button id="player-play" type="button" class="primary"></button><a id="player-link" target="_blank" rel="noopener noreferrer"></a></div>
+      </div>
+      <h3 id="song-again" hidden>Send one back</h3>
+      <form id="music-form">
+        <label>Song name, or a link
+          <span class="with-button"><input id="music-link" type="text" autocomplete="off" autocapitalize="none" enterkeyhint="search" placeholder="Search or paste a link" required>
+          <button id="paste-music" type="button">Paste</button></span>
+        </label>
+        <div id="music-finds" role="group" aria-label="Songs found"></div>
+        <label>Say something with it <input id="music-label" maxlength="100" enterkeyhint="send" placeholder="Heard this and thought of you"></label>
+        <button id="send-music" class="primary" type="submit">Send song</button>
+      </form>
+      <p id="music-message" class="feedback" role="status"></p>
+      <h3>Lately</h3>
+      <ul id="music-list" class="music-list"></ul>
     </div>
-    <p id="memory-meta" class="quiet"></p>
-    <p id="memory-note"></p><a id="memory-song" target="_blank" rel="noopener noreferrer" hidden></a>
-    <div class="actions">
-      <button id="add-photos" class="primary" type="button">+ Add photos</button>
-      <button id="edit-memory" type="button">Edit date</button>
-    </div>
-    <div id="failed-files"></div><div id="memory-photos" class="photo-grid"></div>
-    <p id="memory-message" class="feedback" role="status"></p>
   </dialog>
 
-  <dialog id="editor" aria-labelledby="editor-title">
-    <div class="section-header">
-      <h2 id="editor-title">Add a date</h2>
-      <button class="close" type="button" aria-label="Close editor">×</button>
-    </div>
-    <form id="editor-form">
-      <fieldset id="details-fields">
-        <label>Title <input name="title" maxlength="100" required placeholder="Rainy Sunday"></label>
-        <label>Date <input name="date" type="date" required></label>
-        <label>Place <input name="place" maxlength="120" placeholder="Where were we?"></label>
-        <label>Note <textarea name="note" maxlength="1200" rows="2" placeholder="What do you remember?"></textarea></label>
-        <div class="actions">
-          <button type="button" id="show-picker" aria-expanded="false">Pick a map pin</button>
-          <button type="button" id="clear-pin" hidden>Remove pin</button>
-        </div>
-        <div id="picker-panel" hidden>
-          <p class="quiet">Zoom in and tap where the date happened.</p>
-          <button id="locate" type="button">Use my location</button>
-          <div id="picker" class="map picker" aria-label="Choose a date location"></div>
-        </div>
-        <p id="pin-status" class="quiet" role="status"></p>
+  <dialog id="ask-sheet" class="tray" aria-labelledby="ask-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="ask-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <fieldset class="switch"><legend class="sr-only">When it goes out</legend>
+        <label><input type="radio" name="ask-when" value="now" checked><span>Now</span></label>
+        <label><input type="radio" name="ask-when" value="later"><span>Pick a time</span></label>
       </fieldset>
-      <label>Photos <input id="files" type="file" accept="image/*,.heic,.heif" multiple></label>
-      <label id="quality-label">Save as
-        <select id="quality"><option value="original">Exact file from picker · may include GPS</option><option value="clean">Full-size JPEG · remove metadata and GPS</option></select>
-      </label>
-      <p id="editor-message" class="feedback" role="status"></p>
-      <button id="save-memory" class="primary">Save date</button>
-    </form>
+      <label id="ask-time-row" hidden>Goes out at <input id="ask-time" type="time"></label>
+      <p id="ask-message" class="feedback" role="status"></p>
+      <div id="ask-kinds" class="ask-grid"></div>
+      <button id="ask-photo" type="button" class="wide" data-icon="camera">Today’s photo</button>
+      <h3>Or remind them</h3>
+      <div id="ask-tells" class="ask-grid"></div>
+      <form id="ask-form"><label>Or in your own words <span class="with-button"><input id="ask-own" maxlength="80" autocomplete="off" enterkeyhint="send" placeholder="Back rub, please"><button type="submit">Send</button></span></label></form>
+      <div id="ask-lately"><h3>Lately</h3><ul id="ask-list" class="removed-list"></ul></div>
+    </div>
+  </dialog>
+
+  <dialog id="question-sheet" class="tray" aria-labelledby="question-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="question-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div id="question-pair" class="answered" aria-live="polite"></div>
+      <form id="question-form">
+        <label class="letter"><span class="sr-only">Your answer</span><textarea id="question-text" name="answer" maxlength="280" rows="3" placeholder="Short is fine."></textarea></label>
+        <p id="question-message" class="feedback" role="status"></p>
+        <button id="send-answer" class="primary">Answer</button>
+      </form>
+      <p id="question-wait" class="quiet"></p>
+      <button id="question-change" type="button" class="wide" hidden>Change my answer</button>
+      <div id="question-before" hidden><h3>Before this</h3><div id="question-old"></div></div>
+    </div>
+  </dialog>
+
+  <dialog id="answer-sheet" class="tray" aria-labelledby="answer-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="answer-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <button id="answer-art" type="button" aria-label="Poke it"></button>
+      <p id="answer-own"></p>
+      <p id="answer-message" class="feedback" role="status"></p>
+      <div class="actions"><button id="answer-later" type="button">Later</button><button id="answer-yes" type="button" class="primary"></button></div>
+    </div>
+  </dialog>
+
+  <dialog id="mood-sheet" class="tray" aria-labelledby="mood-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="mood-title">Not a photo day?</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p>Tap one and it’s sent. It counts as today’s photo.</p>
+      <div id="mood-list" class="moods"></div>
+    </div>
+  </dialog>
+
+  <dialog id="shared-sheet" class="tray" aria-labelledby="shared-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="shared-title">Send this one?</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <img id="shared-photo" alt="The photo you shared">
+      <p id="shared-note"></p>
+      <button id="shared-send" class="primary" type="button">Send it</button>
+    </div>
+  </dialog>
+
+  <dialog id="intro" aria-label="What this app does">
+    <div class="welcome-top"><div id="intro-dots" class="welcome-dots" role="img"></div><button id="intro-skip" type="button">Skip</button></div>
+    <div id="intro-track" tabindex="0"></div>
+    <div class="intro-foot"><button id="intro-other" type="button" hidden></button><button id="intro-next" type="button"></button></div>
+  </dialog>
+
+  <dialog id="invite-sheet" class="tray" aria-labelledby="invite-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="invite-title">Get them in here</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p>They open the app, tap “I have a code” and type this in.</p>
+      <div id="invite-code" class="code" role="img"></div>
+      <p class="quiet">Works once, for 24 hours. A new code cancels this one.</p>
+      <p id="invite-message" class="feedback" role="status"></p>
+      <button id="invite-send" type="button" class="primary">Send it to them</button>
+      <button id="invite-again" type="button">Make a new code</button>
+    </div>
+  </dialog>
+
+  <dialog id="welcome" aria-labelledby="welcome-title">
+    <div class="welcome-top"><div id="welcome-dots" class="welcome-dots" role="img"></div><button id="welcome-skip" type="button">Skip</button></div>
+    <div id="welcome-stage" aria-hidden="true"></div>
+    <div class="welcome-card">
+      <h2 id="welcome-title" tabindex="-1"></h2>
+      <p id="welcome-text"></p>
+      <div id="welcome-tools"></div>
+      <p id="welcome-message" class="feedback" role="status"></p>
+      <div class="actions"><button id="welcome-back" type="button">Back</button><button id="welcome-next" type="button" class="primary"></button></div>
+    </div>
+  </dialog>
+
+  <dialog id="keep-sheet" class="tray" aria-labelledby="keep-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="keep-title">Keep this day</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p>Both photos go into Days, just as they are now.</p>
+      <label id="song-choice">Song for this day<select id="archive-song"></select></label>
+      <label>A note for this day, if you want<textarea id="archive-note" maxlength="1200" rows="3" placeholder="What made it a good one?"></textarea></label>
+      <p role="status" id="archive-message" class="feedback"></p>
+      <button class="primary" type="button" id="save-day">Keep it</button>
+    </div>
+  </dialog>
+
+  <dialog id="day-sheet" class="tray" aria-labelledby="day-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="day-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div id="day-photos" class="photo-grid"></div>
+      <div id="day-answers"></div>
+      <p id="day-message" class="feedback" role="status"></p>
+      <button id="day-keep" class="primary" type="button">Keep this day</button>
+    </div>
+  </dialog>
+
+  <dialog id="place-sheet" class="tray" aria-labelledby="place-title">
+    <div class="tray-body">
+      <div class="tray-head"><div><h2 id="place-title"></h2><p id="place-dates" class="quiet"></p></div><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div class="deck-row"><button id="deck-back" type="button" class="round small" data-icon="back" aria-label="Previous photo"></button><div id="place-deck"></div><button id="deck-next" type="button" class="round small" data-icon="next" aria-label="Next photo"></button></div>
+      <p class="deck-words" role="status"><strong id="deck-title"></strong><span id="deck-meta"></span></p>
+      <button id="deck-open" type="button" class="primary">Open this day</button>
+      <div class="actions"><button id="place-closer" type="button">Zoom in here</button><button id="deck-move" type="button">Move on the map</button></div>
+      <div id="place-grid"></div>
+    </div>
+  </dialog>
+
+  <dialog id="promise-sheet" class="tray" aria-labelledby="promise-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="promise-title">New promise</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="promise-form">
+        <fieldset class="switch" id="promise-kind">
+          <legend class="sr-only">Kind of promise</legend>
+          <label><input type="radio" name="kind" value="keep" checked><span>One to keep</span></label>
+          <label><input type="radio" name="kind" value="forever"><span>Forever</span></label>
+        </fieldset>
+        <p id="promise-hint" class="quiet"></p>
+        <label>What’s the promise?
+          <textarea id="promise-body" name="body" maxlength="500" rows="3" required placeholder="Try a new café together every month"></textarea>
+        </label>
+        <label>Who’s making it?
+          <select id="promise-who" name="who">
+            <option value="both">Both of us</option>
+            <option value="self">Me</option>
+            <option value="partner">Them</option>
+          </select>
+        </label>
+        <label id="promise-when">By when, if there’s a date <input id="promise-date" name="date" type="date"></label>
+        <p id="promise-error" class="feedback" role="status"></p>
+        <div class="actions">
+          <button id="cancel-promise" type="button">Cancel</button>
+          <button id="save-promise" class="primary" type="submit">Save promise</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="since-sheet" class="tray" aria-labelledby="since-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="since-title">When did you two start?</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="since-form">
+        <label>The day <input id="since-day" type="date" min="1950-01-01" required></label>
+        <p class="quiet">Us counts the days from here, on both phones. Today tells you when a month or a year is coming up.</p>
+        <p id="since-message" class="feedback" role="status"></p>
+        <div class="actions"><button id="since-clear" type="button" hidden>Remove</button><button id="since-save" class="primary" type="submit">Save</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="person-sheet" class="tray" aria-labelledby="person-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="person-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="person-form">
+        <label>Name <input id="person-name" maxlength="16" autocomplete="off" enterkeyhint="done"></label>
+        <fieldset><legend>Color</legend>
+          <div id="person-swatches" class="swatches"></div>
+        </fieldset>
+        <p id="person-message" class="feedback" role="status"></p>
+        <p id="person-look" class="quiet"></p>
+        <div class="actions"><button id="open-dress" type="button"></button><button id="save-person" class="primary" type="submit">Save</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="dress-sheet" class="tray dressing" data-size="tray" aria-labelledby="dress-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="dress-title"></h2>
+        <button id="dress-expand" type="button" class="round small" aria-pressed="false" aria-label="Fill the screen"></button>
+        <button class="close round small" type="button" data-icon="close" aria-label="Close"></button>
+        <button id="save-look" type="button" class="primary">Save</button></div>
+      <p id="dress-message" class="feedback" role="status"></p>
+      <div id="dress-stage">
+        <svg id="closet" viewBox="0 0 240 150" preserveAspectRatio="xMidYMin meet" aria-hidden="true"><path class="rail" d="M-60 14H320" stroke-width="7" stroke-linecap="round"/><path class="far" d="M34 24l18 10 8 26-13 4-2 40H9L7 64l-13-4 8-26 18-10q7 7 14 0Z"/><path class="near" d="M84 24l16 10-4 24 14 62H58l14-62-4-24 6-10q5 8 10 0Z"/><path class="near" d="M218 24l18 10 8 26-13 4-2 40h-36l-2-40-13-4 8-26 18-10q7 7 14 0Z"/><path class="far" d="M160 24l16 10-4 24 14 62h-52l14-62-4-24 6-10q5 8 10 0Z"/><path class="rail" d="M27 14v8M79 14v8M155 14v8M211 14v8" stroke-width="4" stroke-linecap="round"/></svg>
+        <svg id="dress-svg" viewBox="-124 -132 248 428" aria-hidden="true"><g id="dress-figure"></g></svg>
+        <div class="stage-tools" role="group" aria-label="Changes">
+          <button id="dress-back" type="button" class="round small" data-icon="undo" aria-label="Undo last change"></button>
+          <button id="dress-forward" type="button" class="round small" data-icon="redo" aria-label="Redo"></button>
+          <button id="dress-shuffle" type="button" class="round small" data-icon="dice" aria-label="Shuffle"></button>
+        </div>
+        <div id="dress-colors"></div>
+      </div>
+      <div class="dress-pick">
+        <div id="dress-groups" role="group" aria-label="What to change"></div>
+        <div id="dress-tabs" class="tabs" role="group" aria-label="Pieces"></div>
+        <div id="dress-parts"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="password-sheet" class="tray" aria-labelledby="password-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="password-title">New password</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="password-form" novalidate>
+        <input type="email" id="password-email" autocomplete="username" hidden>
+        <label>At least 10 characters <input name="next" type="password" autocomplete="new-password" minlength="10" maxlength="72" enterkeyhint="go"></label>
+        <label class="check"><input id="show-password" type="checkbox">Show it</label>
+        <p id="password-message" class="feedback" role="status"></p>
+        <button class="primary">Save password</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-sheet" class="tray" aria-labelledby="confirm-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="confirm-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p id="confirm-text"></p>
+      <div class="actions"><button id="confirm-no" type="button">Leave it</button><button id="confirm-yes" class="danger" type="button">Delete</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="removed-sheet" class="tray" aria-labelledby="removed-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="removed-title">Recently deleted</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p class="quiet">Hidden on both phones, not erased from your storage.</p>
+      <p id="removed-message" class="feedback" role="status"></p>
+      <ul id="removed-list" class="removed-list"></ul>
+    </div>
+  </dialog>
+
+  <dialog id="about" class="tray" aria-labelledby="about-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="about-title">Add to your home screen</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div id="get-android" hidden>
+        <a class="primary" href="./us-here.apk" download="us-here.apk">Download the Android app</a>
+        <ol class="howto">
+          <li>Open the file when it’s there.</li>
+          <li>Android asks once if your browser may install apps, because this one isn’t in the Play Store. Allow it.</li>
+          <li>Open Us, Here and sign in. The widgets come with it.</li>
+        </ol>
+      </div>
+      <p><b>iPhone.</b> Open this page in Safari, tap Share, then Add to Home Screen.</p>
+      <p><b>Android, without the download.</b> In Chrome, open the menu, then tap Add to home screen or Install app.</p>
+      <p>Open it from the new icon and sign in once. A new day starts at midnight in Manila.</p>
+    </div>
+  </dialog>
+
+  <dialog id="plan-sheet" class="tray" aria-labelledby="plan-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="plan-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close plan"></button></div>
+      <dl id="plan-facts" class="facts"></dl>
+      <div id="plan-links" class="plan-links"></div>
+      <ol id="plan-steps" class="steps"></ol>
+      <p id="plan-note"></p>
+      <p id="plan-status" class="feedback" role="status"></p>
+      <button id="plan-went" class="primary" type="button">We went</button>
+      <form id="plan-early" hidden><label>When did you go? <input id="plan-early-day" type="date" required></label><button class="primary">Move it to our days</button></form>
+      <div class="actions"><button id="plan-edit" type="button">Edit</button><button id="plan-delete" type="button" class="danger">Delete</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="plan-editor" class="tray" aria-labelledby="plan-editor-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="plan-editor-title">Plan a date</h2><button class="close round small" type="button" data-icon="close" aria-label="Close plan editor"></button></div>
+      <form id="plan-form" novalidate>
+        <label>Link, if you found it online
+          <span class="with-button"><input name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="TikTok, Reels, a map…">
+          <button id="paste-plan" type="button">Paste</button></span>
+        </label>
+        <p id="plan-twin" class="quiet" role="status"></p>
+        <div id="reader">
+          <label class="wide" id="read-picture"><i data-icon="image"></i><span>Fill it in from a picture</span><input id="read-images" class="sr-only" type="file" accept="image/*" multiple></label>
+          <p id="read-status" class="quiet" role="status">A screenshot, a menu or a poster. Up to 4.</p>
+          <div id="read-more" hidden>
+            <label>Paste the caption <textarea id="read-caption" maxlength="6000" rows="3"></textarea></label>
+            <button id="read-pasted" type="button">Read this</button>
+          </div>
+          <button id="read-link" type="button" hidden>Try the post again</button>
+        </div>
+        <label>What are we doing? <input name="title" maxlength="100" autocomplete="off" placeholder="Night market, then the pier"></label>
+        <label>Where <input name="place" maxlength="120" autocomplete="off" placeholder="Search or paste a link"></label>
+        <div id="plan-pin"></div>
+        <div class="pair-fields"><label>Day <input name="day" type="date"></label><label>Time <input name="starts" type="time"></label></div>
+        <fieldset><legend>Price</legend>
+          <div class="price-fields">
+            <select name="currency" aria-label="Currency"><option>PHP</option><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>KRW</option><option>SGD</option><option>HKD</option><option>THB</option><option>VND</option><option>IDR</option><option>MYR</option><option>TWD</option><option>AUD</option><option>CAD</option></select>
+            <input name="price_low" type="text" inputmode="decimal" autocomplete="off" aria-label="Price from" placeholder="From">
+            <input name="price_high" type="text" inputmode="decimal" autocomplete="off" aria-label="Price up to" placeholder="Up to">
+          </div>
+          <div class="switch"><label><input type="radio" name="price_for" value="person" checked><span>Each</span></label><label><input type="radio" name="price_for" value="total"><span>Total</span></label></div>
+        </fieldset>
+        <label>Itinerary, one step per line <textarea name="steps" maxlength="4000" rows="4" placeholder="6:00 pm Dinner at the stalls&#10;8:00 pm Walk to the pier"></textarea></label>
+        <label>Note <textarea name="note" maxlength="1200" rows="2" placeholder="Bring a jacket"></textarea></label>
+        <p id="plan-error" class="feedback" role="status"></p>
+        <button id="save-plan" class="primary">Save plan</button>
+        <div class="actions"><button id="drop-plan" type="button" class="danger" hidden>Delete this plan</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="letter-sheet" class="tray" aria-labelledby="letter-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="letter-title">Leave a note</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="letter-form">
+        <label class="letter"><span class="sr-only">Your note</span><textarea id="letter-text" name="note" maxlength="160" rows="4" placeholder="You left your charger here. Also, I miss you."></textarea></label>
+        <p id="letter-message" class="feedback" role="status"></p>
+        <button id="send-letter" class="primary">Send note</button>
+      </form>
+      <h3 id="letters-title" hidden>Lately</h3>
+      <ul id="letters" class="removed-list"></ul>
+    </div>
+  </dialog>
+
+  <dialog id="widget-sheet" class="tray" aria-labelledby="widget-title-head">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="widget-title-head">Widgets</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div class="widget-live">
+      <div class="widget-stage"><canvas id="widget-view" role="img" aria-label="Your widget"></canvas></div>
+      <div id="widget-size" class="switch" role="group" aria-label="Widget size"><button type="button" data-size="wide" aria-pressed="true">Wide</button><button type="button" data-size="small" aria-pressed="false">Small</button></div>
+      <div id="widget-editor">
+        <h3 id="widget-style-name">Style</h3>
+        <div id="widget-styles" class="widget-styles" role="group" aria-labelledby="widget-style-name"></div>
+        <h3 id="widget-layout-name">What it shows</h3>
+        <div id="widget-layouts" class="widget-layouts" role="group" aria-labelledby="widget-layout-name"></div>
+        <h3 id="widget-ground-name">Color</h3>
+        <div id="widget-grounds" class="widget-grounds" role="group" aria-labelledby="widget-ground-name"></div>
+        <h3 id="widget-veil-name">See-through</h3>
+        <div id="widget-veils" class="widget-feet" role="group" aria-labelledby="widget-veil-name"></div>
+        <div><h3 id="widget-foot-name">Bottom line</h3><div id="widget-feet" class="widget-feet" role="group" aria-labelledby="widget-foot-name"></div></div>
+        <label>Name on it<input id="widget-title" type="text" maxlength="14" autocomplete="off" placeholder="No name"></label>
+      </div>
+      <p id="widget-message" class="feedback" role="status"></p>
+      <label class="check"><input type="checkbox" id="hide-photos" checked>Hide photos in this preview</label>
+      </div>
+      <h3>One-tap widgets</h3>
+      <p class="quiet">Small ones that do one thing. Tap one here to try it.</p>
+      <div id="widget-buttons" class="widget-buttons" role="group" aria-label="One-tap widgets"></div>
+      <h3>Put it on your phone</h3>
+      <div id="widget-phone" class="switch" role="group" aria-label="Which phone"><button type="button" data-phone="iphone" aria-pressed="true">iPhone</button><button type="button" data-phone="android" aria-pressed="false">Android</button></div>
+      <div id="phone-iphone">
+        <ol class="howto">
+          <li>Get <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener noreferrer">Scriptable</a>. It’s free.</li>
+          <li>Copy the widget with the button below.</li>
+          <li>In Scriptable tap +, paste, then play. Sign in once.</li>
+          <li>Hold your home screen, add a Scriptable widget, hold it, tap Edit Widget and choose the script.</li>
+        </ol>
+        <button id="copy-iphone" type="button" class="primary">Copy the iPhone widget</button>
+        <p id="copy-message" class="feedback" role="status"></p>
+        <p class="quiet">For a one-tap widget, type one of these words in Parameter on that same screen: <b>photo</b>, <b>note</b>, <b>song</b>, <b>date</b>, <b>ask</b>, or <b>buttons</b> for all five on a wide one. They work on the lock screen, too.</p>
+        <p class="quiet">A see-through widget needs one picture of your wallpaper, because iPhones don’t let widgets look behind themselves. Play the script and tap <b>Set your wallpaper</b>. It keeps a blurry copy, only on this iPhone. Then type where the widget sits in Parameter, such as <b>top</b> or <b>bottom right</b>.</p>
+      </div>
+      <div id="phone-android" hidden>
+        <a id="set-up-widgets" class="primary" href="us-here://widgets" hidden>Set up the widgets</a>
+        <a id="get-widgets" class="primary" href="./us-here.apk" download="us-here.apk" hidden>Download the Android app</a>
+        <ol class="howto">
+          <li id="get-first">Install the Android app. The widgets come with it.</li>
+          <li>Hold its icon, tap Widgets and sign in once more. Widgets keep their own sign-in.</li>
+          <li>Hold the home screen, tap Widgets and find Us, Here.</li>
+          <li>Pick the big one, the row of buttons, or a single button.</li>
+        </ol>
+        <p class="quiet">Each phone has its own switch for photos.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="note-sheet" class="tray" aria-labelledby="note-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="note-title">Add a note</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="note-form">
+        <label>It stays with the photo, on both phones<textarea id="note-text" name="note" maxlength="300" rows="3" placeholder="What was happening here?"></textarea></label>
+        <p id="note-message" class="feedback" role="status"></p>
+        <button id="save-note" class="primary">Save note</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="viewer" aria-label="Photo">
+    <div class="viewer-top"><strong id="viewer-name"></strong><span id="viewer-count"></span><button class="close round" type="button" data-icon="close" aria-label="Close photo"></button></div>
+    <div id="viewer-stage"><img id="full" alt="" draggable="false"><img id="beside" alt="" draggable="false" hidden>
+      <button id="viewer-back" type="button" class="round" data-icon="back" aria-label="Previous photo" hidden></button><button id="viewer-next" type="button" class="round" data-icon="next" aria-label="Next photo" hidden></button></div>
+    <div class="viewer-foot"><p id="viewer-note"></p><p id="viewer-said" role="status"></p><div id="viewer-actions"></div></div>
+  </dialog>
+
+  <dialog id="memory-dialog" class="tray" aria-labelledby="memory-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="memory-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close album"></button></div>
+      <p id="memory-meta" class="quiet"></p>
+      <p id="memory-note"></p>
+      <a id="memory-song" class="song-pill" target="_blank" rel="noopener noreferrer" hidden></a>
+      <div id="failed-files"></div>
+      <div id="album-bar" class="album-bar"><span id="album-count" aria-live="polite"></span><button id="save-all" type="button">Save all</button><button id="pick-start" type="button">Select</button><button id="pick-all" type="button" hidden></button><button id="pick-end" type="button" hidden>Cancel</button></div>
+      <p id="memory-message" class="feedback" role="status"></p>
+      <div id="memory-photos" class="photo-grid"></div>
+      <div id="pick-bar" class="pick-bar" hidden><p id="pick-hint" role="status"></p><div><button id="pick-save" class="primary" type="button">Save</button><button id="pick-delete" class="danger" type="button">Delete</button></div></div>
+      <div id="memory-actions" class="actions">
+        <button id="add-photos" type="button">Add photos</button>
+        <button id="edit-memory" type="button">Edit</button>
+        <button id="delete-memory" type="button" class="danger">Delete album</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="editor" class="tray" aria-labelledby="editor-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="editor-title">Add a date</h2><button class="close round small" type="button" data-icon="close" aria-label="Close editor"></button></div>
+      <form id="editor-form">
+        <label>Photos <small id="files-hint">The day and the place fill in from them.</small><input id="files" type="file" accept="image/*,.heic,.heif" multiple></label>
+        <ul id="file-notes" class="file-notes"></ul>
+        <fieldset id="details-fields">
+          <label>Title <input name="title" maxlength="100" required placeholder="Rainy Sunday"></label>
+          <label>Date <input name="date" type="date" required></label>
+          <div id="date-ahead" hidden><p>That day hasn’t come yet, so this is a plan.</p><button id="make-plan" type="button">Plan it instead</button></div>
+          <label>Place <input name="place" maxlength="120" autocomplete="off" placeholder="Search or paste a link"></label>
+          <div id="editor-pin"><div id="pin-tools">
+          <div class="actions">
+            <button type="button" id="locate">I’m here now</button>
+            <button type="button" id="show-picker" aria-expanded="false">Pick on the map</button>
+          </div>
+          <div id="picker-panel" hidden>
+            <div id="picker" class="map picker" role="region" aria-label="Choose a date location"></div>
+          </div>
+          <div class="pin-line"><p id="pin-status" class="quiet" role="status"></p><button type="button" id="clear-pin" hidden>Remove pin</button></div>
+          </div></div>
+          <label>Note <textarea name="note" maxlength="5300" rows="2" placeholder="What do you remember?"></textarea></label>
+        </fieldset>
+        <label id="quality-label">Save as
+          <select id="quality"><option value="fit">Phone size, about 1 MB</option><option value="original">Exact file, may include its location</option><option value="clean">Full size, location removed</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="photo-places" checked>Put them on our map, where they were taken</label>
+        <p id="editor-message" class="feedback" role="status"></p>
+        <button id="save-memory" class="primary">Save date</button>
+      </form>
+    </div>
   </dialog>
 </body>
 </html>

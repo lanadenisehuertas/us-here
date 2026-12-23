@@ -1,0 +1,45 @@
+plugins { id 'com.android.application' }
+
+def config = new Properties()
+def own = rootProject.file('us-here.properties')
+(own.exists() ? own : rootProject.file('us-here.example.properties')).withInputStream { config.load(it) }
+def site = new URI(config.siteUrl.trim().replaceAll('/+$', '') + '/')
+if (site.scheme != 'https') throw new GradleException('siteUrl has to start with https://')
+def origin = 'https://' + site.rawAuthority
+def text = { value -> '"' + groovy.json.JsonOutput.toJson(value).replace('"', '\\"') + '"' }
+
+android {
+    namespace 'us.here.widget'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'us.here.app'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'SUPABASE_URL', '"' + config.supabaseUrl.trim() + '"'
+        buildConfigField 'String', 'SUPABASE_KEY', '"' + config.supabaseKey.trim() + '"'
+        buildConfigField 'String', 'SITE_URL', '"' + site + '"'
+        manifestPlaceholders = [siteUrl: site.toString(), siteHost: site.host]
+        // The site names this app in .well-known/assetlinks.json, and this app names the site back.
+        resValue 'string', 'asset_statements', text([[relation: ['delegate_permission/common.handle_all_urls'], target: [namespace: 'web', site: origin]]])
+        // The same share target as in site/manifest.webmanifest.
+        resValue 'string', 'share_target', text([action: site.toString() + 'share-music', method: 'POST', enctype: 'multipart/form-data', params: [title: 'title', text: 'text', url: 'url', files: [[name: 'photo', accept: ['image/*']]]]])
+    }
+    buildFeatures { buildConfig true; resValues true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // Installed by hand on one phone, so this computer's own key is enough. Use the same computer for updates.
+    buildTypes { release { signingConfig signingConfigs.debug; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    testOptions { unitTests {
+        includeAndroidResources = true
+        // gradlew testDebugUnitTest -Dpictures=FOLDER saves every widget and page as a picture there.
+        all { test -> if (System.getProperty('pictures')) test.systemProperty 'pictures', System.getProperty('pictures') }
+    } }
+}
+
+dependencies {
+    // Google's own helper for showing a site as an app. The widgets themselves use no libraries.
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
+}

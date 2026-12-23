@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Us, Here</string>
+    <string name="widgets">Widgets</string>
+    <string name="widget_name">Us, Here</string>
+    <string name="widget_about">Today’s two photos and your next date.</string>
+    <string name="buttons_name">Us, Here buttons</string>
+    <string name="buttons_about">Photo, note, song, date and ask, one tap each.</string>
+    <string name="do_photo">Take today’s photo</string>
+    <string name="do_note">Send a note</string>
+    <string name="do_song">Send a song</string>
+    <string name="do_date">Plan a date</string>
+    <string name="do_ask">Ask for something</string>
+    <color name="app">#8636CE</color>
+    <color name="ground_soft">#F1E6FA</color>
+    <color name="ground">#0C0B0D</color>
+    <color name="slot">#2F2A33</color>
+    <color name="ink">#F6EFE7</color>
+    <color name="quiet">#B3A89F</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app</item>
+        <item name="android:statusBarColor">@color/app</item>
+        <item name="android:navigationBarColor">@color/app</item>
+    </style>
+    <style name="Dots" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@color/ground</item>
+        <item name="android:navigationBarColor">@color/ground</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:fontFamily">@font/gabarito</item>
+    </style>
+    <style name="Field">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:background">@drawable/slot</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="Label">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">18dp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="Press" parent="@android:style/Widget.Material.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:background">@drawable/press</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:fontFamily">@font/gabarito</item>
+        <item name="android:fontVariationSettings">\'wght\' 650</item>
+    </style>
+</resources>

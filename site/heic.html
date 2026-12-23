@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- The page loads this in a closed frame when a phone can't read an iPhone photo by itself. The library needs eval, which the page itself never allows. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-eval' blob: https://cdn.jsdelivr.net/npm/heic2any@0.0.4/ 'sha256-ksl2lZz5K6xGxISpMCxT1OcQhNfx7D/Y4ir9USqzghI='; worker-src blob:; img-src blob: data:; base-uri 'none'; form-action 'none'">
+  <title>Photo converter</title>
+</head>
+<body>
+  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" integrity="sha256-CWPPpQ6eHn5q+SmkCoHj6Jimc/EnDq+mkX3RN+SWgWQ=" crossorigin="anonymous"></script>
+  <script>
+    // One photo in, one JPEG out. Nothing here can reach the app, its session or the network beyond this one library.
+    addEventListener("message", async (event) => {
+      if (event.source !== parent || !(event.data?.photo instanceof ArrayBuffer)) return;
+      const { id, photo, type } = event.data;
+      try {
+        const made = await heic2any({ blob: new Blob([photo], { type }), toType: "image/jpeg", quality: .92 });
+        const jpeg = await [made].flat()[0].arrayBuffer();
+        parent.postMessage({ id, jpeg }, "*", [jpeg]);
+      } catch { parent.postMessage({ id, failed: true }, "*"); }
+    });
+    parent.postMessage({ ready: typeof heic2any === "function" }, "*");
+  </script>
+</body>
+</html>
