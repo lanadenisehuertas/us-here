@@ -18,62 +18,69 @@ await db.exec(`create unique index on storage.objects (bucket_id, name);
   do $$ declare t text; begin for t in select tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' loop
     execute format('create trigger test_changed after insert or update or delete on public.%I for each statement execute function public.test_changed()', t); end loop; end $$;`);
 
-const accounts = new Map(), tokens = new Map(), files = new Map(), signed = new Map(), sockets = new Set(), log = [];
+const tokens = new Map(), files = new Map(), signed = new Map(), sockets = new Set(), log = [];
 let down = false, quiet = false;
 const quote = (value) => value === null || value === undefined ? "null" : "'" + String(value).replaceAll("'", "''") + "'";
 const name = (word) => { if (!/^[a-z_][a-z0-9_]*$/.test(word)) throw problem(400, "PGRST100", "Bad name " + word); return '"' + word + '"'; };
 const problem = (status, code, message, extra = {}) => Object.assign(new Error(message), { status, code, ...extra });
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-/** Runs one request as one person, all or nothing, like PostgREST does. */
-function as(person, work) {
+/** Runs one request as one person, all or nothing, like PostgREST does. The claims say when that person last typed the password. */
+function as(person, work, since = 0) {
   return db.transaction(async (run) => {
-    await run.exec(`set local role ${person ? "authenticated" : "anon"}; select set_config('request.jwt.claim.sub', ${quote(person ?? "")}, true)`);
+    await run.exec(`set local role ${person ? "authenticated" : "anon"}; select set_config('request.jwt.claim.sub', ${quote(person ?? "")}, true), set_config('request.jwt.claims', ${quote(JSON.stringify(person ? { sub: person, amr: [{ method: "password", timestamp: since }] } : {}))}, true)`);
     return work(async (sql) => (await run.query(sql)).rows);
   });
 }
 const admin = async (sql) => (await db.query(sql)).rows;
 
-function session(account) {
+// Accounts live in auth.users, so the SQL that moves or empties one is tested with it. The passwords are made up and stay as they are.
+const account = async (test) => (await admin(`select id, email, encrypted_password password from auth.users where ${test}`))[0];
+const byEmail = (email) => account(`email = ${quote(email)} and (banned_until is null or banned_until < now())`), byId = (id) => account(`id = ${quote(id)}`);
+async function open(account) {
+  const [{ id }] = await admin(`insert into auth.sessions (user_id) values (${quote(account.id)}) returning id`);
+  return session(account, id, Math.floor(Date.now() / 1000));
+}
+function session(account, id, since) {
   const now = Math.floor(Date.now() / 1000), user = { id: account.id, aud: "authenticated", role: "authenticated", email: account.email, identities: [{ id: account.id }], app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
-  const access_token = [encode({ alg: "HS256", typ: "JWT" }), encode({ sub: account.id, role: "authenticated", iat: now, exp: now + 3600, session_id: randomUUID() }), "test"].join("."), refresh_token = randomUUID();
-  tokens.set(access_token, account.id); tokens.set(refresh_token, account.id);
+  const access_token = [encode({ alg: "HS256", typ: "JWT" }), encode({ sub: account.id, role: "authenticated", iat: now, exp: now + 3600, session_id: id, amr: [{ method: "password", timestamp: since }] }), "test"].join("."), refresh_token = randomUUID();
+  for (const token of [access_token, refresh_token]) tokens.set(token, { person: account.id, session: id, since });
   return { access_token, refresh_token, token_type: "bearer", expires_in: 3600, expires_at: now + 3600, user };
 }
 const auth = {
   async signup({ body }) {
-    if (accounts.has(body.email)) throw problem(422, "user_already_exists", "User already registered");
+    if (await byEmail(body.email)) throw problem(422, "user_already_exists", "User already registered");
     const [{ answer }] = await admin("select public.guard_signups('{}') answer");
     if (answer.error) throw problem(answer.error.http_code, "hook", answer.error.message);
-    const account = { id: randomUUID(), email: body.email, password: body.password };
-    await admin(`insert into auth.users (id) values (${quote(account.id)})`);
-    accounts.set(body.email, account);
-    return session(account);
+    const id = randomUUID();
+    await admin(`insert into auth.users (id, email, encrypted_password) values (${quote(id)}, ${quote(body.email)}, ${quote(body.password)})`);
+    return open(await byId(id));
   },
   async token({ body, query }) {
     if (query.get("grant_type") === "refresh_token") {
-      const account = [...accounts.values()].find(({ id }) => id === tokens.get(body.refresh_token));
-      if (!account) throw problem(400, "refresh_token_not_found", "Invalid Refresh Token");
-      return session(account);
+      const kept = tokens.get(body.refresh_token), alive = kept && (await admin(`select 1 from auth.sessions where id = ${quote(kept.session)}`)).length;
+      if (!alive) throw problem(400, "refresh_token_not_found", "Invalid Refresh Token");
+      return session(await byId(kept.person), kept.session, kept.since);
     }
-    const account = accounts.get(body.email);
-    if (account?.password !== body.password) throw problem(400, "invalid_credentials", "Invalid login credentials");
-    return session(account);
+    const account = await byEmail(body.email);
+    if (!account || account.password !== body.password) throw problem(400, "invalid_credentials", "Invalid login credentials");
+    return open(account);
   },
-  async user({ body, person, method }) {
-    const account = [...accounts.values()].find(({ id }) => id === person);
-    if (!account) throw problem(401, "no_authorization", "No session");
-    if (method === "PUT" && body.password) account.password = body.password;
-    return session(account).user;
+  async user({ body, person, method, token }) {
+    if (!person || !(await byId(person))) throw problem(401, "no_authorization", "No session");
+    if (method === "PUT" && body.email && await byEmail(body.email)) throw problem(422, "email_exists", "A user with this email address has already been registered");
+    for (const [key, column] of method === "PUT" ? [["password", "encrypted_password"], ["email", "email"]] : []) if (body[key]) await admin(`update auth.users set ${column} = ${quote(body[key])} where id = ${quote(person)}`);
+    return session(await byId(person), tokens.get(token).session, tokens.get(token).since).user;
   },
   async logout({ query, person, token }) {
-    for (const [key, id] of tokens) if (id === person && (query.get("scope") === "others" ? key !== token : true)) if (query.get("scope") !== "local" || key === token) tokens.delete(key);
+    const mine = tokens.get(token)?.session, scope = query.get("scope");
+    await admin(`delete from auth.sessions where user_id = ${quote(person)} and ${scope === "others" ? "id <>" : scope === "local" ? "id =" : "id is distinct from null or id ="} ${quote(mine)}`);
     return null;
   },
   async recover() { return {}; }
 };
 
-const comparisons = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
+const comparisons = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=", like: "like" };
 function where(query) {
   const found = [];
   for (const [key, text] of query) {
@@ -95,7 +102,7 @@ function columns(text, table) {
     return one === "*" ? `public.${name(table)}.*` : name(one);
   }).join(", ");
 }
-async function rest({ method, route, query, body, person, headers }) {
+async function rest({ method, route, query, body, person, since, headers }) {
   const wantsOne = /vnd\.pgrst\.object/.test(headers.accept ?? ""), back = /return=representation/.test(headers.prefer ?? "");
   const finish = (rows) => {
     if (!wantsOne) return rows;
@@ -114,7 +121,7 @@ async function rest({ method, route, query, body, person, headers }) {
       if (found.proretset || found.made === "c") return finish((await run(`select coalesce(json_agg(x), '[]') answer from public.${name(call)}(${list}) x`))[0].answer);
       const [{ answer }] = await run(`select to_json(public.${name(call)}(${list})) answer`);
       return found.back === "void" ? null : { scalar: answer };
-    });
+    }, since);
   }
   const table = route;
   return as(person, async (run) => {
@@ -206,7 +213,7 @@ function listen(socket) {
       me.list = Array.isArray(said);
       if (event === "phx_join") {
         const wants = (payload.config?.postgres_changes ?? []).map((one, n) => ({ ...one, id: n + 1 }));
-        me.joined.set(topic, { wants, person: tokens.get(payload.access_token) });
+        me.joined.set(topic, { wants, person: tokens.get(payload.access_token)?.person });
         send(join, ref, topic, "phx_reply", { status: "ok", response: { postgres_changes: wants } });
         send(null, null, topic, "system", { status: "ok", extension: "postgres_changes", channel: topic.replace("realtime:", ""), message: "Subscribed to PostgreSQL" });
       } else {
@@ -219,7 +226,7 @@ function listen(socket) {
 await db.listen("changed", async (text) => {
   const { table, type } = JSON.parse(text);
   if (quiet) return;
-  const members = new Set((await admin("select user_id from public.gallery_members")).map(({ user_id }) => user_id));
+  const members = new Set((await admin("select user_id from public.gallery_members where left_at is null")).map(({ user_id }) => user_id));
   for (const me of sockets) for (const [topic, { wants, person }] of me.joined) {
     const ids = wants.filter((one) => one.table === table).map(({ id }) => id);
     if (ids.length && members.has(person)) me.send(null, null, topic, "postgres_changes", { ids, data: { schema: "public", table, type, commit_timestamp: new Date().toISOString(), errors: null, columns: [], record: {}, old_record: {} } });
@@ -233,8 +240,8 @@ const server = http.createServer(async (request, response) => {
   const parts = [];
   for await (const part of request) parts.push(part);
   const raw = Buffer.concat(parts), text = /json/.test(request.headers["content-type"] ?? "") && raw.length ? JSON.parse(raw) : null;
-  const token = request.headers.authorization?.replace("Bearer ", ""), person = tokens.get(token) ?? null;
-  const about = { method: request.method, query: url.searchParams, body: text, raw, person, token, headers: request.headers, response };
+  const token = request.headers.authorization?.replace("Bearer ", ""), { person = null, since = 0 } = tokens.get(token) ?? {};
+  const about = { method: request.method, query: url.searchParams, body: text, raw, person, since, token, headers: request.headers, response };
   try {
     // For the test itself: a question to the database as its owner, two people who are in already, what went wrong so far, pulling the plug, and saying nothing about changes.
     if (area === "test") {
@@ -242,10 +249,9 @@ const server = http.createServer(async (request, response) => {
       if (url.pathname === "/test/quiet") { quiet = text.quiet; return response.end("{}"); }
       if (url.pathname === "/test/pair") {
         for (const [email, password, called, color] of text.people) {
-          const account = { id: randomUUID(), email, password };
-          accounts.set(email, account);
-          await db.exec(`insert into auth.users (id) values (${quote(account.id)}); insert into public.gallery_members values (${quote(account.id)});
-            insert into public.member_profiles (user_id, name, color) values (${quote(account.id)}, ${quote(called)}, ${quote(color)})`);
+          const id = randomUUID();
+          await db.exec(`insert into auth.users (id, email, encrypted_password) values (${quote(id)}, ${quote(email)}, ${quote(password)}); insert into public.gallery_members values (${quote(id)});
+            insert into public.member_profiles (user_id, name, color) values (${quote(id)}, ${quote(called)}, ${quote(color)})`);
         }
         return response.end("{}");
       }

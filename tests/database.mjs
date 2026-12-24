@@ -4,7 +4,10 @@ import {PGlite} from '@electric-sql/pglite'; import fs from 'fs';
 const R=process.argv[2]??'.'; const db=new PGlite();
 const A='00000000-0000-4000-8000-00000000000a',B='00000000-0000-4000-8000-00000000000b',C='00000000-0000-4000-8000-00000000000c';
 await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create schema storage;
-create table auth.users(id uuid primary key);
+create table auth.users(id uuid primary key,email text unique,encrypted_password text,email_confirmed_at timestamptz,banned_until timestamptz,phone text,raw_user_meta_data jsonb,email_change text,recovery_token text,confirmation_token text,updated_at timestamptz);
+create table auth.identities(id uuid primary key default gen_random_uuid(),provider_id text,user_id uuid references auth.users(id) on delete cascade,identity_data jsonb,provider text,last_sign_in_at timestamptz,created_at timestamptz,updated_at timestamptz,unique(provider_id,provider));
+create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id) on delete cascade);
+create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,metadata jsonb); alter table storage.objects enable row level security;
@@ -13,7 +16,7 @@ grant usage on schema public,auth,storage to authenticated,anon; grant select,in
 create publication supabase_realtime;
 -- As on Supabase: everything new in public starts out open to the API roles, and each file has to close it again.
 create role supabase_auth_admin; alter default privileges in schema public grant all on tables to anon,authenticated,service_role; alter default privileges in schema public grant all on functions to anon,authenticated,service_role;`);
-for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
+for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
 console.log('migrations ok');
 await db.exec(`insert into auth.users values('${A}'),('${B}'),('${C}'); insert into gallery_members values('${A}'),('${B}');`);
 const day=(await db.query(`select (now() at time zone 'Asia/Manila')::date::text d`)).rows[0].d;
@@ -108,7 +111,7 @@ try{await db.exec(fs.readFileSync(`${R}/tests/access.sql`,'utf8'));console.log('
 // Notifications
 const server=async(sql)=>{await db.exec(`reset role; select set_config('request.jwt.claim.sub','',false); set role service_role`);try{return (await db.query(sql)).rows}catch(e){return 'ERR '+e.message}};
 const phone=(n)=>`select save_notice_device('https://web.push.apple.com/${n}','${'k'.repeat(87)}','${'a'.repeat(22)}')`;
-await db.exec(`reset role; update daily_photos set removed_at=null; delete from daily_photos where day='${day}'; insert into daily_photos(day,user_id,photo_path) values('${day}','${A}','${p(A,1)}'); update plans set removed_at=now()`);
+await db.exec(`reset role; update daily_photos set removed_at=null; delete from day_shots; delete from daily_photos where day='${day}'; insert into daily_photos(day,user_id,photo_path) values('${day}','${A}','${p(A,1)}'); update plans set removed_at=now()`);
 r=await as(C,phone('c'));ok('outsider cannot add a phone',/Invite/.test(r),r);
 r=await as(B,`select save_notice_device('http://web.push.apple.com/x','${'k'.repeat(87)}','${'a'.repeat(22)}')`);ok('phone address must be https',/check/.test(r),r);
 r=await server(`select * from claim_photo_notice('${A}')`);ok('nothing to send without a phone',r.length===0,r);
@@ -188,7 +191,7 @@ r=await as(A,`select place_day('${day}',91,0)`);ok('no place off the globe',/che
 r=await as(A,`select place_day('${day}',14.6,null)`);ok('half a place is refused',/whole/.test(r),r);
 r=await as(C,`select place_day('${day}',1,1)`);ok('outsider places nothing',/Invite/.test(r),r);
 r=await as(A,`update daily_photos set latitude=1,longitude=1`);ok('no direct place write',/denied/.test(r),r);
-r=await as(A,`select set_daily_photo('${day}','${p(A,3)}')`);r=await as(A,`select latitude from daily_photos where day='${day}' and user_id='${A}'`);ok('a retake forgets the old place',r[0]?.latitude===null,r);
+await db.exec(`reset role; insert into storage.objects(bucket_id,name) values('date-photos','${p(A,"a")}')`);r=await as(A,`select set_daily_photo('${day}','${p(A,"a")}')`);r=await as(A,`select latitude from daily_photos where day='${day}' and user_id='${A}'`);ok('a new photo starts without the old one’s place',r[0]?.latitude===null,r);
 r=await as(B,`select id from photos where uploaded_by='${B}' and removed_at is null limit 1`);const Z=r[0]?.id;
 r=await as(A,`select place_photo('${Z}',35.6,139.7)`);r=await as(B,`select latitude,longitude from photos where id='${Z}'`);ok('an album photo is placed by either',r[0]?.latitude===35.6,r);
 r=await as(A,`select place_photo('${Z}',null,null)`);r=await as(B,`select latitude from photos where id='${Z}'`);ok('and taken off again',r[0]?.latitude===null,r);
@@ -307,7 +310,11 @@ r=await as(E,`select is_gallery_member() m`);ok('lets nobody in',r[0]?.m===false
 const typed=code.toLowerCase().replace(' ','-').replaceAll('0','o').replaceAll('1','l');
 r=await as(E,`select join_pair(' ${typed} ') j`);ok('small letters, dashes, O for 0 and l for 1 are fine',r[0]?.j==='in',{r,typed,code});
 r=await as(E,`select user_id,color from pair_profiles()`);ok('the first person is in, with a color',r.length===1&&/^#/.test(r[0].color),r);
-r=await as(F,`select join_pair('${code}') j`);ok('a code works once',r[0]?.j==='none',r);
+r=await as(E,`select pair_code_open('${code}') o`);ok('the same code still waits for the other one',r[0]?.o===true,r);
+r=await as(F,`select pair_code_open('${code}') o`);ok('a stranger learns nothing about it',/Invite/.test(r),r);
+r=await root(`select round(extract(epoch from expires_at-now())/86400)::int d,seats from pair_invites where used_at is null`);ok('for a week, for one person',r.length===1&&r[0].d===7&&r[0].seats===1,r);
+ok('and they can make an account',await guard()==='{}');
+r=await as(E,`select join_pair('${code}') j`);ok('typing it twice doesn’t use it up',r[0]?.j==='in'&&(await as(E,`select pair_code_open('${code}') o`))[0].o===true,r);
 r=await as(F,`select invite_partner()`);ok('a stranger cannot invite',/Invite/.test(r),r);
 const old=(await as(E,`select invite_partner() c`))[0].c;code=(await as(E,`select invite_partner() c`))[0].c;
 r=await as(F,`select join_pair('${old}') j`);ok('a new code cancels the old one',r[0]?.j==='wrong',r);
@@ -320,6 +327,7 @@ ok('one person gets six tries an hour',r.join()==='wrong,wrong,wrong,wrong,wrong
 await root(`update pair_tries set since=now()-interval '61 minutes'`);
 r=await as(F,`select join_pair('${code}') j`);ok('and in they are',r[0]?.j==='in',r);r=await as(F,`select join_pair('nonsense') j`);ok('trying again changes nothing',r[0]?.j==='in',r);
 r=await as(E,`select color from pair_profiles()`);ok('two different colors',r.length===2&&r[0].color!==r[1].color,r);
+r=await as(E,`select pair_code_open('${code}') o`);ok('the code is closed once both are in',r[0]?.o===false,r);
 r=await as(C,`select join_pair('${code}') j`);ok('never a third',r[0]?.j==='full',r);
 // questions: nobody sees the other answer first.
 const now=(await root(`select (now() at time zone 'Asia/Manila')::date::text d`))[0].d,tell=(b,q='What made you smile?',d=now)=>`select answer_question('${d}','${q}','${b}')`,hear=`select user_id,question,body from read_answers('${now}','${now}')`;
@@ -354,6 +362,59 @@ r=await goes(E,id('12'));ok('it moves and names the old file',r[0]?.old===`${E}/
 r=await goes(E,id('12'));ok('once',/Not yours/.test(r),r);
 await place(E,farOf(E,id('01'),id('16')),1);await server(`select confirm_room('${E}','${farOf(E,id('01'),id('16'))}',1)`);r=await goes(E,id('16'));ok('one without a small copy stays',/No small copy/.test(r),r);
 r=await as(C,`select move_original('${id('12')}','x')`);ok('outsider moves nothing',/Invite/.test(r),r);
+// shots: more than one photo a day. E and F are the two members by now.
+const today=(await root(`select (now() at time zone 'Asia/Manila')::date::text d`))[0].d,snap=(u,n,d=today)=>`${u}/daily/${d}/${String(n).padStart(8,'0')}-0000-4000-8000-000000000000.jpg`,file=(u,n)=>root(`insert into storage.objects(bucket_id,name) values('date-photos','${snap(u,n)}')`);
+const send=(u,n)=>as(u,`select set_daily_photo('${today}','${snap(u,n)}')`),mainOf=async(u)=>(await root(`select photo_path p,note,latitude,removed_at from daily_photos where day='${today}' and user_id='${u}'`))[0],rest=async(u)=>(await root(`select photo_path p from day_shots where day='${today}' and user_id='${u}' and removed_at is null order by taken_at,photo_path`)).map(x=>x.p);
+await root(`delete from photos where memory_id in (select id from memories where pair_day='${today}')`);await root(`delete from memories where pair_day='${today}'`);await root(`delete from daily_photos where day='${today}'`);
+for(let n=1;n<=16;n++)await file(E,n);await file(F,1);await file(F,2);
+r=await send(E,1);await as(E,`select note_shot('${snap(E,1)}','first light')`);await as(E,`select place_shot('${snap(E,1)}',14.5,121)`);
+r=await send(E,2);ok('a second photo',Array.isArray(r),r);
+r=await mainOf(E);ok('the newest is the photo of the day, with a clean slate',r.p===snap(E,2)&&r.note===''&&r.latitude===null,r);
+r=await as(F,`select photo_path,note,latitude from day_shots where user_id='${E}'`);ok('the first one is kept with its note and place, and the other one sees it',r.length===1&&r[0].photo_path===snap(E,1)&&r[0].note==='first light'&&r[0].latitude===14.5,r);
+await send(E,2);await send(E,1);ok('sending either again changes nothing',(await mainOf(E)).p===snap(E,2)&&(await rest(E)).length===1,await rest(E));
+r=await as(C,`select * from day_shots`);ok('a stranger sees none',Array.isArray(r)&&!r.length,r);
+r=await as(E,`delete from day_shots`);ok('nobody deletes one directly',/denied/.test(r),r);
+r=await as(F,`select set_shot_removed('${snap(E,1)}',true)`);ok('the other one cannot remove it',/Not yours/.test(r),r);
+r=await as(F,`select top_shot('${snap(E,1)}')`);ok('nor choose it',/Not yours/.test(r),r);
+r=await as(F,`select note_shot('${snap(E,1)}','x')`);ok('nor write on it',/Not yours/.test(r),r);
+r=await as(E,`select swap_shot((select id from day_shots limit 1))`);ok('the inner function is closed',/denied/.test(r),r);
+r=await as(E,`select top_shot('${snap(E,1)}')`);r=await mainOf(E);ok('the sender picks the photo of the day, note and all',r.p===snap(E,1)&&r.note==='first light'&&r.latitude===14.5&&(await rest(E)).join()===snap(E,2),r);
+r=await as(E,`select set_shot_removed('${snap(E,1)}',true)`);r=await mainOf(E);ok('take the day’s photo away and the next steps up',r.p===snap(E,2)&&r.removed_at===null&&!(await rest(E)).length,r);
+r=await as(E,`select set_shot_removed('${snap(E,1)}',false)`);ok('undo brings it back beside it',(await rest(E)).join()===snap(E,1),await rest(E));
+await as(E,`select set_shot_removed('${snap(E,1)}',true)`);await as(E,`select set_shot_removed('${snap(E,2)}',true)`);ok('both can go',(await mainOf(E)).removed_at!==null);
+await as(E,`select set_shot_removed('${snap(E,1)}',false)`);r=await mainOf(E);ok('and the one that comes back is the day’s photo',r.p===snap(E,1)&&r.removed_at===null,r);await as(E,`select set_shot_removed('${snap(E,2)}',false)`);
+await send(F,1);r=await as(F,`select save_pair('${today}') id`);const kept=r[0]?.id;r=await root(`select original_path p,uploaded_by u,note,latitude from photos where memory_id='${kept}' order by original_path`);ok('keeping the day keeps all three',r.length===3&&r.find(x=>x.p===snap(E,1)).note==='first light'&&r.find(x=>x.p===snap(E,1)).latitude===14.5,r);
+await send(F,2);r=await root(`select count(*)::int n from photos where memory_id='${kept}'`);ok('a photo sent after that is kept too',r[0].n===4,r);
+await as(E,`select note_shot('${snap(E,2)}','late')`);r=await root(`select note from photos where original_path='${snap(E,2)}'`);ok('a note on an earlier photo reaches its kept copy',r[0].note==='late',r);
+const copy=(await root(`select id from photos where original_path='${snap(E,2)}'`))[0].id;await as(E,`select note_photo('${copy}','later')`);r=await root(`select note from day_shots where photo_path='${snap(E,2)}'`);ok('and back',r[0].note==='later',r);
+for(let n=3;n<=12;n++)await send(E,n);ok('twelve a day',(await rest(E)).length===11,(await rest(E)).length);r=await send(E,13);ok('and no more',/Enough photos/.test(r),r);
+await as(E,`select set_shot_removed('${snap(E,5)}',true)`);r=await send(E,13);ok('taking one away makes room',Array.isArray(r),r);
+r=await as(E,`delete from storage.objects where name='${snap(E,5)}' returning name`);ok('a photo’s file stays, even a removed one',Array.isArray(r)&&!r.length,r);
+r=await as(E,`delete from storage.objects where name='${snap(E,16)}' returning name`);ok('a file nothing points to can go',r.length===1,r);
+r=await as(E,`select place_day('${today}',1,2)`);r=await root(`select count(*)::int n from day_shots where day='${today}' and removed_at is null and latitude is distinct from 1`);ok('placing the day places all of them',r[0].n===0,r);
+// account: leaving. F leaves the memories, E would erase.
+const fresh=(u,ago=5,how='password')=>root(`select set_config('request.jwt.claims','${JSON.stringify({amr:[{method:how,timestamp:Math.floor(Date.now()/1000)-ago}]})}',false)`);
+await root(`update auth.users set email=id::text||'@x.test',encrypted_password='hash-'||id::text`);await root(`insert into auth.identities(provider_id,user_id,provider) select id::text,id,'email' from auth.users`);await root(`insert into auth.sessions(user_id) values('${E}'),('${F}')`);
+await root(`select set_config('request.jwt.claims','',false)`);
+r=await as(F,`select leave_pair()`);ok('leaving needs the password',/Password needed/.test(r),r);await fresh(F,900);r=await as(F,`select leave_pair()`);ok('a password from a quarter of an hour ago is too old',/Password needed/.test(r),r);
+await fresh(F,5,'otp');r=await as(F,`select erase_mine()`);ok('an email link is not a password',/Password needed/.test(r),r);await fresh(F);r=await as(C,`select leave_pair()`);ok('a stranger has nothing to leave',/Invite/.test(r),r);
+const had=(await root(`select count(*)::int n from photos where uploaded_by='${F}'`))[0].n;await fresh(F);r=await as(F,`select leave_pair()`);ok('F leaves',Array.isArray(r),r);
+r=await root(`select email,encrypted_password p,banned_until>now()+interval '9 years' b,(select count(*)::int from auth.sessions where user_id='${F}') s,(select count(*)::int from auth.identities where user_id='${F}') i from auth.users where id='${F}'`);ok('no email, no password, no phone still signed in',/@us-here[.]invalid$/.test(r[0].email)&&r[0].p===''&&r[0].b&&!r[0].s&&!r[0].i,r);
+r=await as(F,`select * from memories`);ok('F sees nothing any more',Array.isArray(r)&&!r.length,r);r=await as(F,`select pair_profiles()`);ok('and runs nothing',/Invite/.test(r),r);
+r=await root(`select count(*)::int n from photos where uploaded_by='${F}'`);ok('what F sent stays',r[0].n===had&&had>0,r);
+r=await as(E,`select user_id,gone from pair_profiles()`);ok('E still sees who F was, and that they left',r.length===2&&r.find(x=>x.user_id===F).gone===true&&r.find(x=>x.user_id===E).gone===false,r);
+r=await as(E,`select widget_snapshot() s`);ok('E’s widget still works',!!r[0]?.s,r);
+code=(await as(E,`select invite_partner() c`))[0]?.c;ok('E can invite again',!!code,code);await root(`delete from pair_tries`);
+const G='00000000-0000-4000-8000-0000000000ab';await root(`insert into auth.users(id,email,encrypted_password) values('${G}','back@x.test','new-hash')`);await root(`insert into auth.identities(provider_id,user_id,provider) values('${G}','${G}','email')`);
+r=await as(G,`select join_pair('${code}') j`);ok('coming back takes the old place',r[0]?.j==='again',r);
+r=await root(`select u.email,u.encrypted_password p,u.banned_until b,(select count(*)::int from auth.users where id='${G}') g,(select provider_id from auth.identities where user_id='${F}') i,(select left_at from gallery_members where user_id='${F}') l from auth.users u where id='${F}'`);ok('with the new email and password',r[0].email==='back@x.test'&&r[0].p==='new-hash'&&r[0].b===null&&r[0].g===0&&r[0].i===F&&r[0].l===null,r);
+r=await as(F,`select count(*)::int n from photos where uploaded_by='${F}'`);ok('and everything they had sent',r[0].n===had,r);r=await as(C,`select join_pair('${code}') j`);ok('still never a third',r[0]?.j==='full',r);
+await fresh(E);r=await as(E,`select erase_mine() f`);ok('E erases, and hears which files are left over',Array.isArray(r)&&r.length>5&&r.every(x=>x.f.startsWith(E+'/')),r);
+r=await root(`select (select count(*)::int from photos where uploaded_by='${E}')+(select count(*)::int from daily_photos where user_id='${E}')+(select count(*)::int from day_shots where user_id='${E}')+(select count(*)::int from music_shares where user_id='${E}')+(select count(*)::int from asks where from_user='${E}')+(select count(*)::int from day_answers where user_id='${E}')+(select count(*)::int from member_profiles where user_id='${E}') n`);ok('nothing of E is left',r[0].n===0,r);
+r=await root(`select count(*)::int n from photos where uploaded_by='${F}'`);ok('and nothing of F is touched',r[0].n===had,r);
+r=await as(E,`delete from storage.objects where bucket_id='date-photos' and split_part(name,'/',1)='${E}' returning name`);ok('the files can go now',r.length>5,r);r=await as(E,`select erase_mine() f`);ok('a second time finds nothing',Array.isArray(r)&&!r.length,r);
+await fresh(E);r=await as(E,`select leave_pair()`);await fresh(F);r=await as(F,`select leave_pair()`);ok('the last one can leave too',Array.isArray(r),r);
+code=(await root(`select new_pair_code() c`))[0].c;r=await root(`select seats from pair_invites where used_at is null`);ok('and the owner can open it again for two',r[0].seats===2,r);await root(`select set_config('request.jwt.claims','',false)`);
 // Everything at once: what a stranger with the public key could reach.
 r=await root(`select p.proname from pg_proc p where p.pronamespace='public'::regnamespace and has_function_privilege('anon',p.oid,'execute')`);ok('nobody runs a function without signing in',!r.length,r.map?.(x=>x.proname));
 r=await root(`select c.relname,p.priv from pg_class c cross join (values('select'),('insert'),('update'),('delete')) p(priv) where c.relnamespace='public'::regnamespace and c.relkind='r' and has_table_privilege('anon',c.oid,p.priv)`);ok('nor touches a table',!r.length,r);
