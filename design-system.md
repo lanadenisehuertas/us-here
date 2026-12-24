@@ -102,10 +102,13 @@ Type: Gabarito for everything, 500 for notes up to 900 for titles and counts. Do
 Corners: buttons are pills, fields 22 px, cards and trays rounder than what they hold, so the corners stay concentric. Characters, days and round tools are circles. Nothing is a box.
 Layout: one column up to 480 px, 18 to 20 px at the sides. The two photos stay side by side at 320 px.
 Motion: transform and opacity only, 140 ms for presses, about 460 ms for trays. A sent photo takes about a second to print. Reduced motion shows the finished position.
+A photo just taken: it settles in the middle for about 0.8 seconds over a shade, then the same card flies into its tile in 0.56 seconds, sideways and down on two clocks so it curves. The tile's own picture is painted before the card lets go. Nothing fades into the background and nothing is swapped halfway.
 
 Depth: layers you can see through, not dark shadows. Things that float use `--glass` or `--veil` with `--frost`, and one faint, wide shadow. Buttons have a bright top edge (`--lift`), fields a hairline (`--sunk`). A press shrinks to 97 %. In Dots a shadow can't show on black, so the edges carry the light. With reduced transparency every layer is solid. Never put words on a see-through layer over a photo or a busy drawing without checking the contrast, and never put one see-through layer on another. A selected segment is always ink on white or white on ink, never a person's color.
 Background: `worlds.js` draws ridges at three distances in one hue, with mist between them, thin clouds and one light. Things further away are paler. The hour changes the whole set of tones together. In Dots the same land is drawn at night.
 Moving background: ridges and clouds drift slowly and grass sways. It never stops by itself, but it does under a tray and with reduced motion. Measured idle: 4 to 16 % of one processor core in the app, up to 31 % in the welcome.
+It also waits while something else moves: `data-moving` on the page while it scrolls, changes tabs or shows a photo, `data-tray` while a tray is open, `data-map-busy` while the map plays. With **Keep the background still** (`data-still`), which a slow phone gets by itself, the scenery stands and see-through layers are solid. Characters and trays still move.
+Sizes: **Small, Normal, Large** in Us lay the page out 12 % wider or 13 % narrower than the phone, and the phone scales it to fit (fit.js). Every part keeps its proportions, and the page is never narrower than 320 px. So a screen that works from 320 to 480 px works in every size.
 Characters: they blink, breathe and look at what is touched, one short movement at a time.
 
 ## Components
@@ -118,7 +121,12 @@ Characters: they blink, breathe and look at what is touched, one short movement 
 - **The terrace**: both people on one rug, under string lights. Below each stand their name, color and, for the other one, the button to dress them.
 - **Navigation**: one floating, see-through bar with five tabs. The open one has your color behind it. The page fades out under it, so words never show through.
 - **Round buttons on Today**: five in a row, each with one word under it: the ask, the question, the note, the song and the next date. The word is the state, such as Asked, On it or Answered. A dot means something is waiting.
-- **Photo tiles**: white-edged prints held by hands, with a name tag at the bottom. States: empty, sending, in, couldn't load.
+- **Photo tiles**: white-edged prints held by hands, with a name tag at the bottom. States: empty, sending, in, couldn't load. With more than one photo that day a number sits in the outer top corner.
+- **Same brain**: when both send the same thing, one tray shows the two next to each other, each with its sender on top. A high five is the whole celebration. It waits until no other tray is open.
+- **Steps**: a how-to is at most three numbered lines with the verb first and one short line under it (`.how`). The button that does it comes before the steps, never after.
+- **No color**: parts that can go without a color offer a crossed-out circle first, with the word None for screen readers.
+- **Passwords**: every password field has an open or crossed-out eye at its end.
+- **After sending**: a tray stays open and says it was sent. The person closes it.
 - **Promise cards**: cards in the maker's color that stack while scrolling. A shared promise shows both. Keeping one makes its flower in the garden open, and that is the whole celebration.
 - **Songs**: a record that spins only while it plays.
 - **Buttons**: 48 px high or more. One primary per screen. The words change in place while something happens.

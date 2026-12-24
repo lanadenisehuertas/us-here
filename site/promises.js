@@ -174,7 +174,11 @@ function createPromiseBook(client, { people, remove, changed }) {
   // and only the beds that are in view or next to it are drawn.
   const fill = (box) => { if (!box.firstChild) box.innerHTML = worlds.bed(box.bed, plot.tones); };
   const gardener = new IntersectionObserver((seen) => { for (const { target, isIntersecting } of seen) if (isIntersecting) fill(target); else target.replaceChildren(); }, { root: garden, rootMargin: "0px 60%" });
+  let due = false;
   function draw() {
+    // Nobody sees it on another screen, so it waits until this one opens.
+    due = view.hidden;
+    if (due) return;
     const beds = worlds.beds(plot.kinds), same = beds.length === garden.childElementCount, was = garden.scrollLeft;
     gardener.disconnect();
     garden.classList.toggle("many", beds.length > 1);
@@ -429,6 +433,7 @@ function createPromiseBook(client, { people, remove, changed }) {
         .subscribe();
     },
     refresh() {
+      if (due) draw();
       return load();
     },
     // From Look back: who made it, and the way to it.

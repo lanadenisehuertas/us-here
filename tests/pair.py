@@ -3,7 +3,7 @@
 One phone is WebKit in the size of an iPhone 13 mini, the other is Chrome in the size of a Nothing Phone.
 npm install --no-save @electric-sql/pglite && python tests/pair.py
 
-Each part has a project of its own. PART picks one (linking, people, today, asks, promises, plans, albums, trouble, leaving), and PORT its
+Each part has a project of its own. PART picks one (linking, people, today, shots, asks, promises, plans, albums, trouble, leaving, account), and PORT its
 address, so several can run at the same time. ENGINE=chrome gives both phones Chrome, for a computer where the two browsers next to each other crash. SHOTS names a folder for pictures of a failure.
 """
 from pathlib import Path
@@ -112,8 +112,9 @@ def linking(a, b, c):
     a.nav("style")
     a.p.click("#invite")
     expect(a.p.locator("#invite-code b")).to_have_count(8)
-    code = "".join(a.p.locator("#invite-code b").all_inner_texts())
-    # The first code is used up, and a wrong one is refused without an end to it.
+    # One code for both of them: the first phone shows the one it came in with.
+    assert "".join(a.p.locator("#invite-code b").all_inner_texts()) == code.replace(" ", ""), code
+    # A wrong one is refused without an end to it.
     b.join("second@pair.test", "ZZZZ ZZZZ", "#join=" + code)
     expect(b.p.locator("#gate-message")).to_contain_text("isn’t right")
     b.p.fill("#join-code", code)
@@ -188,7 +189,9 @@ def today(a, b):
     b.p.fill("#music-link", "https://open.spotify.com/track/abc?si=1")
     b.p.fill("#music-label", "Ours")
     b.p.click("#send-music")
-    expect(b.p.locator("#song-sheet")).to_be_hidden()
+    # The record stays up until they leave it.
+    expect(b.p.locator("#player")).to_contain_text("Ours")
+    b.close("#song-sheet")
     expect(a.p.locator("#open-song")).to_have_attribute("aria-label", re.compile("Ours"))
     # The question of the day: hidden until both are in.
     a.p.click("#open-question")
@@ -210,22 +213,25 @@ def asks(a, b):
     a.p.click("#open-ask")
     a.p.fill("#ask-own", "Back rub")
     a.p.click('#ask-form button[type="submit"], #ask-form button')
-    expect(a.p.locator("#ask-sheet")).to_be_hidden()
+    expect(a.p.locator("#ask-own")).to_have_value("")
+    a.close("#ask-sheet")
     b.until("() => document.querySelector('#open-ask').dataset.state !== 'idle' || document.querySelector('#answer-sheet').open")
     if b.p.locator("#answer-sheet").is_hidden():
         b.p.click("#open-ask")
     expect(b.p.locator("#answer-own, #answer-title").first).to_be_visible()
     b.p.click("#answer-yes")
-    expect(b.p.locator("#answer-sheet")).to_be_hidden()
+    expect(b.p.locator("#answer-message")).not_to_be_empty()
+    b.close("#answer-sheet")
     a.until("async () => { const { data } = await client.from('asks').select('answer'); return data.length === 1 && Boolean(data[0].answer); }")
     b.p.click("#open-note")
     b.p.fill("#letter-text", "You left your charger here")
     b.p.click("#send-letter")
-    expect(b.p.locator("#letter-sheet")).to_be_hidden()
+    expect(b.p.locator("#letter-text")).to_have_value("")
+    b.close("#letter-sheet")
     a.until("async () => (await client.from('asks').select('id').eq('kind', 'note')).data.length === 1")
     if a.p.locator("#answer-sheet").is_visible():
         a.p.click("#answer-yes")
-        expect(a.p.locator("#answer-sheet")).to_be_hidden()
+        a.close("#answer-sheet")
     # The list of everything grows while it is open on the other phone, and a note that is taken back leaves it.
     a.nav("gallery"); a.p.click("#open-past")
     expect(a.p.locator("#past-list")).to_contain_text("You left your charger here")
@@ -233,7 +239,7 @@ def asks(a, b):
     b.p.fill("#letter-text", "Second note, for the list")
     b.p.click("#send-letter")
     expect(a.p.locator("#past-list")).to_contain_text("Second note, for the list")
-    b.p.click("#open-note")
+    expect(b.p.locator("#letter-text")).to_have_value("")
     b.p.click('#letter-sheet [data-past="note"]')
     b.p.locator('#past-list .past-main:has-text("Second note")').click()
     b.p.click('#past-list button:text-is("Take back")')
@@ -250,8 +256,9 @@ def keeping(a, b):
     a.p.evaluate("document.querySelector('#save-day').click()")
     b.p.evaluate("document.querySelector('#save-day').click()")
     for phone in (a, b):
-        expect(phone.p.locator("#keep-sheet")).to_be_hidden()
-        expect(phone.p.locator("#gallery-view")).to_be_visible()
+        expect(phone.p.locator("#keep-open")).to_be_visible()
+        phone.close("#keep-sheet")
+        phone.nav("gallery")
         expect(phone.p.locator("#kept-count")).to_have_text("1")
     kept = sql("select count(*)::int n, min(note) note from memories where pair_day is not null")[0]
     assert kept["n"] == 1 and "Rain" in kept["note"] and "soup" in kept["note"], kept
@@ -284,6 +291,7 @@ def plans(a, b):
     a.p.click("#new-plan")
     a.p.fill('#plan-form [name="title"]', "Stargazing")
     a.p.fill('#plan-form [name="day"]', a.p.evaluate("new Date(Date.parse(coupleDay()) + 3 * 864e5).toISOString().slice(0, 10)"))
+    a.p.click('[data-add="plan-price"]')
     a.p.fill('#plan-form [name="price_low"]', "1,500")
     a.p.click("#save-plan")
     expect(a.p.locator("#plan-editor")).to_be_hidden()
@@ -292,6 +300,7 @@ def plans(a, b):
     for phone, words in ((a, "Blanket"), (b, "Tea")):
         phone.p.locator("#plan-list button, #plan-list .plan").first.click()
         phone.p.click("#plan-edit")
+        phone.p.click('[data-add="plan-words"]')
         phone.p.fill('#plan-form [name="note"]', words)
     a.p.click("#save-plan")
     expect(a.p.locator("#plan-editor")).to_be_hidden()
@@ -385,8 +394,10 @@ def leaving(a, b):
     expect(a.p.locator("#workspace")).to_be_visible()
     expect(a.p.locator("#pair-count")).to_have_text("2 of 2")
     a.nav("style")
+    a.p.click("#open-account")
     a.p.click("#logout-others")
-    expect(a.p.locator("#toast")).to_contain_text("Signed out everywhere else")
+    expect(a.p.locator("#account-message")).to_contain_text("Only this phone")
+    a.close("#account-sheet")
     a.p.click("#logout")
     expect(a.p.locator("#gate")).to_be_visible()
     assert not a.p.locator("#gallery img, .daily-tile img").count()
@@ -394,12 +405,146 @@ def leaving(a, b):
     expect(a.p.locator("#name-theirs")).to_have_text("Kai")
 
 
+def several(a, b):
+    """Several photos in one day, on both phones."""
+    tile = lambda phone, which: phone.p.locator(".daily-tile", has=phone.p.locator("#daily-" + which))
+    a.post("icon-192.png")
+    b.post("icon-192.png")
+    a.post("icon-512.png")
+    # The newest one is on top on both phones, with the count.
+    for phone, which in ((a, "mine"), (b, "theirs")):
+        expect(tile(phone, which)).to_have_attribute("data-count", "2")
+    b.p.click("#daily-theirs")
+    expect(b.p.locator("#viewer")).to_be_visible()
+    b.close("#viewer")
+    # Kept with all three. One that is taken afterwards joins the day by itself.
+    a.p.click("#keep-day"); a.p.click("#save-day")
+    expect(a.p.locator("#keep-open")).to_be_visible()
+    a.close("#keep-sheet")
+    assert sql("select count(*)::int n from photos")[0]["n"] == 3
+    b.post("icon-512.png")
+    expect(tile(a, "theirs")).to_have_attribute("data-count", "2")
+    assert sql("select count(*)::int n from photos")[0]["n"] == 4
+    a.p.click("#keep-day")
+    expect(a.p.locator("#memory-photos .photo")).to_have_count(4)
+    a.close("#memory-dialog")
+    # Deleting the newest brings the one before it back, on both phones.
+    a.p.click("#daily-mine")
+    a.p.locator("#viewer-actions").get_by_text("Delete").click()
+    a.p.click("#confirm-yes")
+    for phone, which in ((a, "mine"), (b, "theirs")):
+        expect(tile(phone, which)).not_to_have_attribute("data-count", re.compile("."))
+        expect(phone.p.locator("#pair-count")).to_have_text("2 of 2")
+    # A photo sent without a connection waits, and goes by itself later.
+    ask("down", {"down": True})
+    a.p.set_input_files("#daily-file", root / "icon-192.png")
+    expect(a.p.locator("#retry-daily")).to_be_visible(timeout=20000)
+    ask("down", {"down": False})
+    a.p.click("#retry-daily")
+    expect(tile(b, "theirs")).to_have_attribute("data-count", "2", timeout=20000)
+
+
+def account(a, b):
+    """A new email, a new password, and leaving in both ways."""
+    form = lambda phone, name: phone.p.locator("#" + name + "-form")
+    a.post("icon-192.png")
+    b.post("icon-512.png")
+    expect(b.p.locator("#pair-count")).to_have_text("2 of 2")
+    b.p.click("#keep-day"); b.p.click("#save-day")
+    expect(b.p.locator("#keep-open")).to_be_visible()
+    b.close("#keep-sheet")
+
+    def open_account(phone, button):
+        phone.nav("style")
+        phone.p.click("#open-account")
+        phone.p.click(button)
+
+    # The email of the other one is taken, and a wrong password changes nothing.
+    open_account(a, "#change-email")
+    form(a, "email").locator('[name="email"]').fill("second@pair.test")
+    form(a, "email").locator('[name="password"]').fill("not the password")
+    form(a, "email").locator("button.primary").click()
+    expect(a.p.locator("#email-message")).to_contain_text("not your password")
+    form(a, "email").locator('[name="password"]').fill(password)
+    form(a, "email").locator("button.primary").click()
+    expect(a.p.locator("#email-message")).to_contain_text("already has an account")
+    form(a, "email").locator('[name="email"]').fill("new@pair.test")
+    form(a, "email").locator('[name="password"]').fill(password)
+    form(a, "email").locator("button.primary").click()
+    expect(a.p.locator("#email-sheet")).to_be_hidden()
+    expect(a.p.locator("#toast")).to_contain_text("new@pair.test")
+    # The eye shows the password and hides it again.
+    open_account(a, "#change-password")
+    a.p.fill('#password-form [name="now"]', password)
+    eye = form(a, "password").locator(".secret button").first
+    eye.click()
+    expect(a.p.locator('#password-form [name="now"]')).to_have_attribute("type", "text")
+    eye.click()
+    expect(a.p.locator('#password-form [name="now"]')).to_have_attribute("type", "password")
+    a.p.fill('#password-form [name="next"]', "another long password")
+    form(a, "password").locator("button.primary").click()
+    expect(a.p.locator("#password-sheet")).to_be_hidden()
+    assert sql("select count(*)::int n from auth.users where email = 'new@pair.test' and encrypted_password = 'another long password'")[0]["n"] == 1
+    # Leaving, with everything left for the other one. A password that is wrong keeps the account.
+    was = sql("select id from auth.users where email = 'new@pair.test'")[0]["id"]
+    open_account(a, "#delete-account")
+    form(a, "leave").locator("button.primary, button.danger").first.click()
+    expect(a.p.locator("#leave-message")).to_contain_text("Pick")
+    a.p.locator('#leave-form label:has([value="leave"])').click()
+    a.p.fill('#leave-form [name="password"]', password)
+    form(a, "leave").locator("button.primary, button.danger").first.click()
+    expect(a.p.locator("#leave-message")).to_contain_text("not your password")
+    a.p.fill('#leave-form [name="password"]', "another long password")
+    form(a, "leave").locator("button.primary, button.danger").first.click()
+    expect(a.p.locator("#gate")).to_be_visible()
+    assert not a.p.locator("#gallery img, .daily-tile img").count()
+    assert sql("select count(*)::int n from auth.sessions s join auth.users u on u.id = s.user_id where u.email like 'left-%'")[0]["n"] == 0
+    a.p.fill('#login [name="email"]', "new@pair.test") if a.p.locator("#login").is_visible() else None
+    # The other one still has the day, and can let someone in again.
+    b.back()
+    b.nav("gallery")
+    expect(b.p.locator("#kept-count")).to_have_text("1")
+    b.nav("style")
+    expect(b.p.locator("#invite")).to_be_visible()
+    b.p.click("#invite")
+    expect(b.p.locator("#invite-code b")).to_have_count(8)
+    code = "".join(b.p.locator("#invite-code b").all_inner_texts())
+    b.close("#invite-sheet")
+    # Coming back with another email finds everything again.
+    a.p.goto(home + "#join=" + code)
+    a.p.reload()
+    a.p.goto(home + "#join=" + code)
+    expect(a.p.locator("#join")).to_be_visible()
+    a.p.fill("#join-code", code)
+    a.p.fill('#join [name="email"]', "back@pair.test")
+    a.p.fill('#join [name="password"]', password)
+    a.p.click("#join-now")
+    expect(a.p.locator("#gate")).to_be_hidden()
+    assert sql("select id from auth.users where email = 'back@pair.test'")[0]["id"] == was
+    if a.p.locator("#welcome").is_visible():
+        a.p.click("#welcome-skip")
+    a.nav("gallery")
+    expect(a.p.locator("#kept-count")).to_have_text("1")
+    # The other way of leaving takes along everything that person sent.
+    theirs = sql("select id from auth.users where email = 'second@pair.test'")[0]["id"]
+    assert sql(f"select count(*)::int n from storage.objects where name like '{theirs}/%'")[0]["n"] > 0
+    open_account(b, "#delete-account")
+    b.p.locator('#leave-form label:has([value="erase"])').click()
+    b.p.fill('#leave-form [name="password"]', password)
+    form(b, "leave").locator("button.primary, button.danger").first.click()
+    expect(b.p.locator("#gate")).to_be_visible()
+    assert sql(f"select (select count(*) from storage.objects where name like '{theirs}/%')::int + (select count(*) from photos where uploaded_by = '{theirs}')::int + (select count(*) from daily_photos where user_id = '{theirs}')::int n")[0]["n"] == 0
+    a.back()
+    a.nav("today")
+    expect(a.p.locator("#pair-count")).to_have_text("1 of 2")
+
+
 def keep(a, b):
     today(a, b)
     keeping(a, b)
 
 
-parts = {"linking": linking, "people": people, "today": keep, "asks": asks, "promises": promises, "plans": plans, "albums": albums, "trouble": trouble, "leaving": leaving}
+parts = {"linking": linking, "people": people, "today": keep, "shots": several, "asks": asks, "promises": promises, "plans": plans, "albums": albums, "trouble": trouble, "leaving": leaving, "account": account}
 
 
 def run(chrome, webkit, name):

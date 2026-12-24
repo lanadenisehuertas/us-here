@@ -68,7 +68,7 @@ function createBackup(client, bucket, { limit, more, today, person, memories, an
     button.disabled = true;
     message.textContent = "Gathering…";
     try {
-      const dates = await memories(), daily = await rows("daily_photos", "day", "user_id");
+      const dates = await memories(), daily = await rows("daily_photos", "day", "user_id"), shots = await rows("day_shots", "taken_at", "id").catch(() => []);
       const [promises, plans, songs] = [await rows("promises", "created_at", "id"), await rows("plans", "created_at", "id"), await rows("music_shares", "created_at", "id")];
       const asks = await rows("asks", "created_at", "id"), questions = await answers();
       const { data: people, error: unnamed } = await client.rpc("pair_profiles");
@@ -77,6 +77,13 @@ function createBackup(client, bucket, { limit, more, today, person, memories, an
       if (stopped()) return;
       const files = new Map();
       for (const photo of daily) files.set(photo.photo_path, "Every day/" + photo.day + " " + safe(person(photo.user_id)) + ".jpg");
+      // The others of a day are numbered by the time they were sent.
+      const counted = new Map();
+      for (const photo of [...shots].sort((a, b) => a.taken_at.localeCompare(b.taken_at))) {
+        const name = photo.day + " " + safe(person(photo.user_id)), n = (counted.get(name) ?? 0) + 1;
+        counted.set(name, n);
+        files.set(photo.photo_path, "Every day/" + name + " (" + n + ").jpg");
+      }
       for (const memory of dates) for (const photo of memory.photos ?? []) {
         if (!photo.removed_at && !files.has(photo.original_path)) files.set(photo.original_path, safe(memory.date + " " + memory.title) + "/" + safe(photo.filename));
       }
@@ -90,7 +97,7 @@ function createBackup(client, bucket, { limit, more, today, person, memories, an
         message.textContent = "Photo " + done + " of " + files.size + ". Keep this page open.";
       }
       if (missing.length && missing.length === files.size) throw new Error("No photos arrived.");
-      await zip.add("us-here.json", new Blob([JSON.stringify({ saved: new Date().toISOString(), people, since, dates, daily, promises, plans, songs, asks, questions, missing }, null, 2)]));
+      await zip.add("us-here.json", new Blob([JSON.stringify({ saved: new Date().toISOString(), people, since, dates, daily, shots, promises, plans, songs, asks, questions, missing }, null, 2)]));
       if (stopped()) return;
       const file = zip.finish();
       ready = new File([file], "us-here-" + today() + ".zip", { type: "application/zip" });

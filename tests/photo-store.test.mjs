@@ -12,8 +12,8 @@ registerHooks({
 });
 const env = { SUPABASE_URL: "https://project.test", SUPABASE_SECRET_KEYS: '{"default":"server-key"}', STORE_ENDPOINT: "https://store.test/", STORE_REGION: "auto", STORE_BUCKET: "photos", STORE_KEY_ID: "id", STORE_KEY: "very-secret" };
 globalThis.Deno = { env: { get: (name) => env[name] }, serve() {} };
-let held = "1234";
-globalThis.fetch = async (url, options) => { stand.sent.push([String(url), options.method]); return new Response(null, held ? { status: 200, headers: { "content-length": held } } : { status: 404 }); };
+let held = "1234", version = "";
+globalThis.fetch = async (url, options) => { stand.sent.push([String(url), options.method]); return new Response(null, held ? { status: 200, headers: { "content-length": held, ...version && { "x-amz-version-id": version } } } : { status: 404 }); };
 const { handle, link } = await import("../supabase/functions/photo-store/index.ts");
 const me = stand.person.id, path = me + "/far/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002-original";
 const call = async (body, headers = { authorization: "Bearer me" }) => { stand.calls = []; stand.sent = []; const reply = await handle(new Request("https://project.test/functions/v1/photo-store", { method: "POST", headers, body: JSON.stringify(body) })), text = await reply.text(); assert.ok(!text.includes("very-secret")); return [reply.status, JSON.parse(text)]; };
@@ -60,6 +60,26 @@ test("only a stored photo can be opened", async () => {
   stand.rows.place_of_file = 1;
   const [code, body] = await call({ get: path });
   assert.deepEqual([code, new URL(body.url).searchParams.get("X-Amz-Expires")], [200, "300"]);
+});
+
+test("only your own photo can be erased, right after your password, and for good", async () => {
+  const token = (way, age) => ({ authorization: "Bearer x." + Buffer.from(JSON.stringify({ amr: [{ method: way, timestamp: Math.floor(Date.now() / 1000) - age }] })).toString("base64url") + ".x" });
+  stand.rows.place_of_file = 1;
+  held = "5";
+  for (const headers of [token("password", 700), token("otp", 5)]) assert.deepEqual(await call({ drop: path }, headers), [403, { problem: "password" }]);
+  assert.equal((await call({ drop: path.replace(/a\//, "b/") }, token("password", 5)))[0], 403);
+  assert.equal(stand.sent.length, 0);
+  assert.deepEqual(await call({ drop: path }, token("password", 5)), [200, { ok: true }]);
+  assert.deepEqual(stand.sent.map(([, method]) => method), ["HEAD", "DELETE"]);
+  version = "4_z27c88f1d_u=1";
+  await call({ drop: path }, token("password", 5));
+  const url = new URL(stand.sent[1][0]);
+  assert.deepEqual([url.pathname, url.searchParams.get("versionId")], ["/photos/" + path, version]);
+  assert.match(url.search, /versionId=4_z27c88f1d_u%3D1&X-Amz-Signature=/);
+  // Already gone counts as done.
+  held = version = "";
+  assert.deepEqual(await call({ drop: path }, token("password", 5)), [200, { ok: true }]);
+  assert.equal(stand.sent.length, 1);
 });
 
 test("several stores stand in a row", async () => {

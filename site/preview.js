@@ -26,6 +26,8 @@ function createPreview(day, member = "a", state = null) {
         { id: "pt", body: "Stop leaving dishes for tomorrow.", made_by: "partner", created_by: "b", kind: "keep", target_date: null, kept_at: null, created_at: back(6) }
       ],
       daily_photos: [{ user_id: "b", day, photo_path: "beach", note: "Saved you a seat." }],
+      day_shots: [{ id: "shot-1", user_id: "b", day, photo_path: "coffee", note: "", taken_at: new Date(Date.now() - 72e5).toISOString() },
+        { id: "shot-2", user_id: "b", day: back(1), photo_path: "flowers", note: "", taken_at: new Date(Date.now() - 9e7).toISOString() }],
       music_shares: [{ id: "song-1", user_id: "b", link: "https://music.apple.com/us/album/gymnopedie-no-1/847714522?i=847718927", label: "Heard this in the cab and thought of you", title: "Gymnopédie No. 1", clip: "847718927", created_at: new Date(Date.now() - 864e5).toISOString() }],
       asks: [{ id: "note-1", from_user: "b", kind: "note", body: "Your jacket’s still at my place. I’m keeping it.", send_at: new Date(Date.now() - 9e5).toISOString(), answer: null }, { id: "ask-1", from_user: "b", kind: "hug", body: "", send_at: new Date(Date.now() - 24e4).toISOString(), answer: null }],
       day_answers: [
@@ -103,8 +105,18 @@ function createPreview(day, member = "a", state = null) {
     };
   }
   const refuse = { error: { message: "Not available in the preview" } };
+  const stray = { error: { message: "Not yours to change" } };
+  // The day's photo and an earlier one change places, each with everything that belongs to it.
+  const mainOf = (date, who = member) => db.daily_photos.find((row) => row.day === date && row.user_id === who);
+  function swapShot(shot) {
+    const main = mainOf(shot.day, shot.user_id), own = ["photo_path", "note", "latitude", "longitude", "removed_at"], was = own.map((key) => main[key]);
+    own.forEach((key, n) => { main[key] = shot[key]; shot[key] = was[n]; });
+    const at = main.updated_at; main.updated_at = shot.taken_at; shot.taken_at = at ?? stamp();
+  }
+  const shotAt = (path) => mainOf(day)?.photo_path === path ? mainOf(day) : db.daily_photos.find((row) => row.photo_path === path && row.user_id === member) ?? db.day_shots.find((row) => row.photo_path === path && row.user_id === member);
   const calls = {
     is_gallery_member: () => ({ data: true }),
+    pair_code_open: ({ p_code }) => ({ data: p_code === "K7QM2XPA" }),
     pair_profiles: () => ({ data: structuredClone(db.member_profiles) }),
     save_profile({ p_user, p_name, p_color, p_hair }) {
       Object.assign(db.member_profiles.find((row) => row.user_id === p_user), { name: p_name, color: p_color, hair: p_hair });
@@ -155,9 +167,37 @@ function createPreview(day, member = "a", state = null) {
       return { data: plan.memory_id };
     },
     set_daily_removed({ p_day, p_removed }) {
-      const row = db.daily_photos.find((item) => item.user_id === member && item.day === p_day);
+      const row = mainOf(p_day);
       if (!row) return refuse;
       row.removed_at = p_removed ? stamp() : null;
+      const next = p_removed && db.day_shots.filter((shot) => shot.day === p_day && shot.user_id === member && !shot.removed_at).sort((a, b) => b.taken_at.localeCompare(a.taken_at))[0];
+      if (next) swapShot(next);
+      return {};
+    },
+    set_shot_removed({ p_path, p_removed }) {
+      const main = db.daily_photos.find((row) => row.photo_path === p_path && row.user_id === member), shot = db.day_shots.find((row) => row.photo_path === p_path && row.user_id === member);
+      if (main) return calls.set_daily_removed({ p_day: main.day, p_removed });
+      if (!shot) return stray;
+      shot.removed_at = p_removed ? stamp() : null;
+      if (!p_removed && mainOf(shot.day)?.removed_at) swapShot(shot);
+      return {};
+    },
+    top_shot({ p_path }) {
+      const shot = db.day_shots.find((row) => row.photo_path === p_path && row.user_id === member && !row.removed_at);
+      if (shot) swapShot(shot);
+      return shot || shotAt(p_path) ? {} : stray;
+    },
+    note_shot({ p_path, p_note }) {
+      const shot = shotAt(p_path);
+      if (!shot) return stray;
+      shot.note = p_note.trim();
+      for (const copy of db.photos) if (copy.original_path === p_path && copy.uploaded_by === member) copy.note = shot.note;
+      return {};
+    },
+    place_shot({ p_path, p_latitude, p_longitude }) {
+      const shot = shotAt(p_path);
+      if (!shot) return stray;
+      for (const row of [shot, ...db.photos.filter((copy) => copy.original_path === p_path && copy.uploaded_by === member)]) Object.assign(row, { latitude: p_latitude, longitude: p_longitude });
       return {};
     },
     place_photo({ p_id, p_latitude, p_longitude }) {
@@ -183,8 +223,15 @@ function createPreview(day, member = "a", state = null) {
       return {};
     },
     set_daily_photo({ p_day, p_path }) {
-      db.daily_photos = db.daily_photos.filter((row) => row.user_id !== member || row.day !== p_day);
-      insert("daily_photos", { day: p_day, user_id: member, photo_path: p_path });
+      const main = mainOf(p_day);
+      if (!main) insert("daily_photos", { day: p_day, user_id: member, photo_path: p_path, note: "", updated_at: stamp() });
+      else if (main.photo_path !== p_path) {
+        if (db.day_shots.filter((row) => row.day === p_day && row.user_id === member && !row.removed_at).length > 10) return { error: { message: "Enough photos for one day" } };
+        insert("day_shots", { day: p_day, user_id: member, photo_path: main.photo_path, note: main.note ?? "", latitude: main.latitude, longitude: main.longitude, removed_at: main.removed_at, taken_at: main.updated_at ?? stamp() });
+        Object.assign(main, { photo_path: p_path, note: "", latitude: null, longitude: null, removed_at: null, updated_at: stamp() });
+      }
+      const album = db.memories.find((row) => row.pair_day === p_day);
+      if (album) insert("photos", { memory_id: album.id, uploaded_by: member, original_path: p_path, preview_path: p_path, note: "", filename: p_day + ".jpg", rendition: "daily" });
       return {};
     },
     save_pair({ p_day, p_song, p_note = "" }) {
@@ -198,7 +245,7 @@ function createPreview(day, member = "a", state = null) {
       if (pair.length !== 2) return refuse;
       const song = db.music_shares.find((row) => row.id === p_song && !row.removed_at);
       const memory = insert("memories", { title: say(p_day), date: p_day, pair_day: p_day, note: p_note, created_by: member, song_label: song?.label, song_link: song?.link });
-      for (const photo of pair) insert("photos", { memory_id: memory.id, uploaded_by: photo.user_id, original_path: photo.photo_path, preview_path: photo.photo_path, latitude: photo.latitude, longitude: photo.longitude, note: photo.note ?? "",
+      for (const photo of [...pair, ...db.day_shots.filter((row) => row.day === p_day && !row.removed_at)]) insert("photos", { memory_id: memory.id, uploaded_by: photo.user_id, original_path: photo.photo_path, preview_path: photo.photo_path, latitude: photo.latitude, longitude: photo.longitude, note: photo.note ?? "",
         filename: p_day + (files.get(photo.photo_path)?.type === "image/jpeg" ? ".jpg" : ".svg"), rendition: "daily" });
       return { data: memory.id };
     }
@@ -223,7 +270,6 @@ function createPreview(day, member = "a", state = null) {
     },
     channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {},
     auth: {
-      updateUser: () => ({ error: { message: "The preview has no password." } }),
       resetPasswordForEmail: () => ({ error: null }),
       onAuthStateChange() {},
       async getSession() { return { data: { session: { user: { id: member } } } }; },

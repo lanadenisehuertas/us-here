@@ -40,6 +40,10 @@ function createFarStore(client, bucket, { on }) {
       if (error && String(error.statusCode) !== "409") throw new Error("Upload failed");
       return path;
     },
+    // Only for someone who erases everything they sent.
+    async drop(path) {
+      try { return Boolean((await ask({ drop: path })).ok); } catch (problem) { return problem.message === "missing"; }
+    },
     async download(path) {
       if (!far.test(path)) return bucket.download(path);
       try {

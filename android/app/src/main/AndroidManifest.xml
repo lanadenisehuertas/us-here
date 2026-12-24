@@ -40,6 +40,10 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <!-- The library switches this page on every time the app opens, and Android closes an app that names a page it doesn't have. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false" android:theme="@style/App">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="${siteUrl}" />
+        </activity>
         <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" android:exported="true">
             <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/pair_small" />
             <intent-filter>
@@ -50,7 +54,7 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
         </provider>
-        <activity android:name=".MainActivity" android:exported="true" android:label="@string/widgets" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:exported="true" android:label="@string/widgets" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <!-- The button in the site's Widgets tray. It only shows this page. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

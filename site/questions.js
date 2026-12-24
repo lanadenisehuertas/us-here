@@ -211,6 +211,8 @@ function createQuestions(client, { people, today, seen, remember, changed }) {
 
   return {
     render, refresh, open,
+    // Only once both were opened here, so nothing is told before it is seen.
+    lately: () => { const now = pick(rows, today()); return now.mine?.body && now.theirs?.body && seen("answers-seen") === now.day ? [now.mine, now.theirs] : []; },
     // Two answers without their question, for a list that already says it.
     block: ({ mine, theirs }) => pair({ mine, theirs }),
     // The answers of one day, for its page. Nothing when there aren't two.

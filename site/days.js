@@ -56,7 +56,7 @@ function createCalendar({ today, load, people, saved, marked, open, history }) {
     const current = ++request, asked = month;
     const found = await load(asked + "-01", asked + "-" + pad(lastDay(asked)));
     if (current !== request || asked !== month) return;
-    byId("calendar-message").textContent = !found ? "Couldn’t load this month. Reopen Days to try again." : found.length || asked < today().slice(0, 7) ? "" : "Every stone is a day. Send a photo and today’s fills in.";
+    byId("calendar-message").textContent = !found ? "Couldn’t load this month. Reopen Days to try again." : found.length || asked < today().slice(0, 7) ? "" : "Every stone is a day. A photo fills in today’s.";
     if (found) rows = found;
     render();
   }

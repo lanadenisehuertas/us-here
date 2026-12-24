@@ -26,7 +26,7 @@ let selectedPin;
 let saving = false;
 let heicLoader;
 let imageObserver;
-let promiseBook, planBook, notices, backup, welcome, asks, questions, widget, link, past;
+let promiseBook, planBook, notices, backup, welcome, asks, questions, widget, link, account, past, matches;
 let authCheck = 0;
 let view = "gate";
 let previewing = false;
@@ -139,16 +139,16 @@ function drawFigures() {
   for (const who of ["me", "them"]) $("figure-" + who).innerHTML = '<span class="breath">' + wholePerson(people[who]) + "</span>";
 }
 // One of the two hasn't come in yet.
-const isAlone = () => Boolean(user && people.me.id && !people.them.id);
+const isAlone = () => Boolean(user && people.me.id && (!people.them.id || people.them.gone));
 async function loadPeople() {
-  const owner = user, waited = isAlone();
+  const owner = user, waited = isAlone(), together = user && people.me.id && !waited;
   const { data, error } = await client.rpc("pair_profiles");
   if (user !== owner) return;
   if (error || !data) return applyPeople();
   const next = {};
   data.forEach((row, index) => {
     next[row.user_id === owner.id ? "me" : "them"] = {
-      id: row.user_id, name: row.name ?? "", look: readLook(row.look), lookAt: row.look_at ?? "", hair: row.hair ?? (index ? "tuft" : "none"),
+      id: row.user_id, gone: row.gone === true, name: row.name ?? "", look: readLook(row.look), lookAt: row.look_at ?? "", hair: row.hair ?? (index ? "tuft" : "none"),
       chosen: safeColor(row.color, starterColors[index % 2]), color: safeColor(row.color, starterColors[index % 2])
     };
   });
@@ -156,13 +156,15 @@ async function loadPeople() {
   // Until they come in, they are drawn in the color join_pair in link.sql is going to give them.
   if (people.me.id && !people.them.id) people.them.chosen = people.them.color = starterColors[people.me.chosen === starterColors[1] ? 0 : 1];
   applyPeople();
-  if (waited && people.them.id) {
+  if (together && isAlone()) toast.show((people.them.name || "They") + " left. What you made together is still here.");
+  if (waited && !isAlone()) {
     link.arrived();
     toast.show((people.them.name || "They") + (people.them.name ? "’s in." : "’re in.") + " It’s the two of you now.");
     feel.play("reveal");
     scene.cheer();
     void refreshToday();
   }
+  if (people.me.id && !isAlone() && preference("code", "")) remember("code", "");
   const { look, lookAt } = people.me;
   if (look && lookAt !== preference("look-seen", "")) {
     remember("look-seen", lookAt);
@@ -321,7 +323,7 @@ for (const who of ["them", "me"]) $("figure-" + who).onclick = (event) => poke.r
 async function saveLook(look, said, undo) {
   if (!user) return;
   const owner = user, before = people.them.look && packLook(people.them.look);
-  if (!people.them.id) throw new Error("Your partner isn’t on the invite list yet.");
+  if (isAlone()) throw new Error("Your partner isn’t on the invite list yet.");
   const { error } = await client.rpc("dress_partner", { p_look: look });
   if (user !== owner) return;
   if (error) throw new Error("Couldn’t save. Check your connection and try again.");
@@ -382,7 +384,8 @@ async function loadRemoved() {
       gone("memories", "id, title, date, removed_at"), gone("promises", "id, body, removed_at"),
       gone("photos", "id, filename, uploaded_by, removed_at").eq("uploaded_by", owner.id),
       gone("music_shares", "id, label, link, user_id, removed_at").eq("user_id", owner.id),
-      gone("daily_photos", "day, user_id, removed_at").eq("user_id", owner.id), gone("plans", "id, title, removed_at")
+      gone("daily_photos", "day, user_id, photo_path, removed_at").eq("user_id", owner.id), gone("plans", "id, title, removed_at"),
+      gone("day_shots", "day, user_id, photo_path, removed_at").eq("user_id", owner.id).then((result) => result.error ? { data: [] } : result)
     ]);
     if (found.some((part) => part.error)) throw new Error("Load failed");
   } catch {
@@ -390,7 +393,7 @@ async function loadRemoved() {
     return;
   }
   if (user !== owner) return;
-  const [dates, promises, photos, songs, daily, plans] = found.map((part) => part.data);
+  const [dates, promises, photos, songs, daily, plans, shots] = found.map((part) => part.data);
   const byKind = (kind) => (id) => () => client.rpc("set_removed", { p_kind: kind, p_id: id, p_removed: false });
   const rows = [
     ...dates.map((row) => [row, row.title, "Date", byKind("date")(row.id)]),
@@ -398,7 +401,7 @@ async function loadRemoved() {
     ...plans.map((row) => [row, row.title, "Plan", byKind("plan")(row.id)]),
     ...photos.map((row) => [row, row.filename, "Photo", byKind("photo")(row.id)]),
     ...songs.map((row) => [row, row.label || readMusicLink(row.link)?.service || "Song", "Song", byKind("song")(row.id)]),
-    ...daily.map((row) => [row, formatDate.format(new Date(row.day + "T00:00:00Z")), "Daily photo", () => client.rpc("set_daily_removed", { p_day: row.day, p_removed: false })])
+    ...[...daily, ...shots].map((row) => [row, formatDate.format(new Date(row.day + "T00:00:00Z")), "Daily photo", () => client.rpc("set_shot_removed", { p_path: row.photo_path, p_removed: false })])
   ].sort((a, b) => b[0].removed_at.localeCompare(a[0].removed_at));
   $("removed-list").replaceChildren(...rows.map(([, title, kind, restore]) => {
     const item = element("li"), text = element("div");
@@ -455,8 +458,25 @@ $("make-room").onclick = async () => {
   }
 };
 $("install").hidden = installedApp();
-$("get-android").hidden = !androidDownload;
-$("install").onclick = async () => { if (androidDownload) return trays.open($("about"), people.me, "happy"); if (await askInstall() === null) trays.open($("about"), people.me, "happy"); };
+function aboutPhone(name) {
+  for (const button of $("about-phone").children) button.setAttribute("aria-pressed", String(button.dataset.phone === name));
+  $("about-iphone").hidden = name !== "iphone";
+  $("about-android").hidden = name !== "android";
+  $("about-message").textContent = "";
+}
+for (const button of $("about-phone").children) button.onclick = () => { feel.play("tap"); aboutPhone(button.dataset.phone); };
+$("get-android").hidden = $("get-steps").hidden = settings?.androidApp !== true;
+$("install-plain").textContent = settings?.androidApp === true ? "Add it without the download" : "Add to home screen";
+$("install-plain").onclick = async () => {
+  if (await askInstall() === null) $("about-message").textContent = "In Chrome, open the menu and tap Add to home screen.";
+};
+$("install").onclick = () => {
+  const phone = /Android/.test(navigator.userAgent) ? "android" : "iphone";
+  aboutPhone(phone);
+  // On a computer it says where to go first.
+  $("about-where").textContent = matchMedia("(pointer: coarse)").matches ? "Full screen, one tap away." : "On your phone, open " + location.host;
+  trays.open($("about"), people.me, "happy");
+};
 
 /* Dates and albums */
 // One address per photo while it works, so coming back to the app doesn't load every picture again. In memory only, and gone at sign-out.
@@ -592,7 +612,7 @@ function renderGallery() {
   const years = [...new Set(dates.map((memory) => memory.date.slice(0, 4)))];
   const lines = years.length < 2 ? dates : years.flatMap((year) => [{ year }, ...dates.filter((memory) => memory.date.startsWith(year))]);
   inPages(gallery, lines, albumCard, { size: 12, first: Math.max(12, gallery.drawn ?? 0) });
-  if (!dates.length) gallery.append(element("p", "Trips, dinners, first times. Add one with photos and a map pin.", "quiet"));
+  if (!dates.length) gallery.append(element("p", "Trips, dinners, first times. Add one.", "quiet"));
   scene.aim();
 }
 function albumCard(memory) {
@@ -705,11 +725,12 @@ const notePhoto = (photo) => openNote(photo.note, async (text) => {
   if (error) throw error;
   await Promise.all([loadMemories(), refreshToday()]);
 });
-const noteDay = (date, text, after) => openNote(text, async (words) => {
-  const { error } = await client.rpc("note_day", { p_day: date, p_note: words });
+const noteShot = (photo, after) => openNote(photo.note, async (words) => {
+  const { error } = await client.rpc("note_shot", { p_path: photo.photo_path, p_note: words });
   if (error) throw error;
+  photo.note = words;
   after?.(words);
-  await Promise.all([refreshToday(), savedDay(date) ? loadMemories() : null, view === "gallery" ? calendar.refresh() : null]);
+  await Promise.all([refreshToday(), savedDay(shotDay(photo)) ? loadMemories() : null, view === "gallery" ? calendar.refresh() : null]);
 });
 $("note-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -758,11 +779,53 @@ const calendar = createCalendar({
   open(day, mine, theirs, kept) {
     if (kept) return openAlbum(kept.id);
     if (day === renderedDay && waiting()) return switchView("today");
-    openDay(day, mine, theirs);
+    void openDay(day, mine, theirs);
   }
 });
+/* More than one photo a day. Each person's newest one is the photo of the day and carries the others in "more", newest first. */
+const shotDay = (photo) => photo.photo_path.split("/")[2] ?? renderedDay;
+const pile = (photo) => photo ? [photo, ...photo.more ?? []] : [];
+const plural = (count, one, many = one + "s") => count + " " + (count === 1 ? one : many);
+function withShots(rows, shots) {
+  for (const row of rows) row.more = (shots ?? []).filter((shot) => shot.user_id === row.user_id && (shot.day ?? row.day) === (row.day ?? shot.day)).sort((a, b) => b.taken_at.localeCompare(a.taken_at));
+  return rows;
+}
+// Before shots.sql has run there is one photo a day, and everything else works as it did.
+const readShots = (date) => client.from("day_shots").select("id, day, user_id, photo_path, note, taken_at").eq("day", date).is("removed_at", null).then(({ data }) => data ?? [], () => []);
+// Both photos of one day with all that came before them, or null when they can't be read.
+async function readDay(date) {
+  const owner = user, [{ data, error }, shots] = await Promise.all([client.from("daily_photos").select("day, user_id, photo_path, note").eq("day", date).is("removed_at", null).then((result) => result, (failure) => ({ error: failure })), readShots(date)]);
+  if (error || !data || user !== owner) return null;
+  withShots(data, shots);
+  return { mine: data.find((row) => row.user_id === owner?.id), theirs: data.find((row) => row.user_id !== owner?.id) };
+}
+// What the full screen shows for one photo of someone's day.
+function shotItem(who, photo, all, more) {
+  const own = who === "me", at = all.indexOf(photo);
+  return {
+    url: () => signedUrl(photo.photo_path), name: nameOf(who), note: photo.note, place: all.length > 1 ? at + 1 + " of " + all.length : "",
+    actions: own ? [
+      noteAction(photo.note, () => noteShot(photo, more.noted)),
+      ...at ? [action("Put on top", () => void topShot(photo))] : [],
+      action("Delete", () => removeShot(photo, more.from))
+    ] : [], ...more.image ? { image: more.image } : {}
+  };
+}
+async function topShot(photo) {
+  $("viewer").close();
+  const { error } = await client.rpc("top_shot", { p_path: photo.photo_path }).then((result) => result, (failure) => ({ error: failure }));
+  if (error) return toast.show("Couldn’t move it. Try again.");
+  if (daySheet.open) trays.close(daySheet);
+  toast.show("On top now.");
+  await Promise.all([refreshToday(), view === "gallery" ? calendar.refresh() : null]);
+}
 const daySheet = $("day-sheet");
-function openDay(day, mine, theirs) {
+async function openDay(day, mine, theirs) {
+  if ([mine, theirs].some((photo) => photo && !photo.more)) {
+    const shots = await readShots(day);
+    withShots([mine, theirs].filter(Boolean).map((photo) => Object.assign(photo, { day })), shots);
+  }
+  if (!user) return;
   $("day-title").textContent = new Date(day + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
   $("day-message").textContent = "";
   $("day-answers").replaceChildren();
@@ -779,17 +842,16 @@ function openDay(day, mine, theirs) {
     cover.tabIndex = 0;
     cover.setAttribute("role", "button");
     cover.setAttribute("aria-label", "View " + (who === "me" ? "your" : "their") + " photo");
-    const words = who === "me" ? action("", () => write()) : element("p");
+    const all = pile(photo), words = who === "me" ? action("", () => write()) : element("p");
+    if (all.length > 1) { item.dataset.count = all.length; cover.setAttribute("aria-label", "View " + (who === "me" ? "your " : "their ") + all.length + " photos"); }
     const say = () => {
       words.textContent = photo.note || (who === "me" ? "Add a note" : "");
       words.className = photo.note ? "photo-note" : "photo-note empty";
     };
-    const write = () => noteDay(day, photo.note, (text) => { photo.note = text; say(); });
+    const write = () => noteShot(photo, say);
     say();
-    const place = seen.push(() => ({
-      image: cover.querySelector("img"), url: () => signedUrl(photo.photo_path), name: nameOf(who), note: photo.note,
-      actions: who === "me" ? [noteAction(photo.note, write), action("Delete my photo", () => removeDaily(day, daySheet))] : []
-    })) - 1;
+    const place = seen.length;
+    seen.push(...all.map((one) => () => shotItem(who, one, all, { from: daySheet, noted: say, image: one === photo ? cover.querySelector("img") : null })));
     cover.onclick = () => lightbox.open(place, (at) => seen[at]?.());
     cover.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); cover.click(); } };
     item.append(cover);
@@ -801,12 +863,12 @@ function openDay(day, mine, theirs) {
   $("day-keep").onclick = () => openKeep(day, daySheet);
   trays.open(daySheet, people[mine ? "me" : "them"], mine && theirs ? "happy" : "calm");
 }
-function removeDaily(day, from) {
+function removeShot(photo, from) {
   $("viewer").close();
   remove({
-    from, title: "Delete your photo?", said: "Photo deleted.",
-    text: "It goes away on both phones." + (savedDay(day) ? " The copy in the kept day stays." : ""),
-    call: (removed) => client.rpc("set_daily_removed", { p_day: day, p_removed: removed }),
+    from, title: "Delete this photo?", said: "Photo deleted.",
+    text: "It goes away on both phones." + (savedDay(shotDay(photo)) ? " The copy in the kept day stays." : ""),
+    call: (removed) => client.rpc("set_shot_removed", { p_path: photo.photo_path, p_removed: removed }),
     done: async () => { await Promise.all([refreshToday(), view === "gallery" ? calendar.refresh() : null]); }
   });
 }
@@ -824,10 +886,10 @@ async function saveDay(day, song, note, sheet, message, button) {
     await loadMemories();
     if (owner !== user) return;
     message.textContent = "";
-    if (sheet.open) trays.close(sheet);
-    if (view === "today") switchView("gallery");
     feel.play("success");
-    toast.show("Day kept.", "Open it", () => openAlbum(data));
+    renderToday();
+    if (!sheet.open) return void toast.show("Day kept.", "Open it", () => openAlbum(data));
+    showKept(data);
   } catch (error) {
     if (owner !== user) return;
     feel.play("error");
@@ -839,6 +901,16 @@ async function saveDay(day, song, note, sheet, message, button) {
     archiveBusy = false;
     button.disabled = false;
   }
+}
+
+// The tray says it's done and stays until they leave it.
+function showKept(id) {
+  keepSheet.dataset.state = "kept";
+  $("keep-title").textContent = "Kept";
+  $("keep-form").hidden = true;
+  $("keep-open").hidden = false;
+  $("keep-open").onclick = () => { trays.swap(keepSheet); openAlbum(id); };
+  play($("keep-photos"), [{ transform: "none" }, { transform: "scale(1.05) rotate(-1.5deg)", offset: .4 }, { transform: "none" }], { duration: 420, easing: "ease-in-out", fill: "none" });
 }
 
 /* Map */
@@ -870,9 +942,9 @@ const atlas = createAtlas({
   base: baseMap, shrink: (blob, edge) => jpegPreview(blob, false, edge), cover: makeCover, link: (path) => signedUrl(path), openDate: (id) => openAlbum(id),
   tiles: tileAddress, credit: tileCredit.replace(/<[^>]*>/g, "").replace("&copy;", "©"),
   async openDaily(day) {
-    const owner = user, { data } = await client.from("daily_photos").select("day, user_id, photo_path, note").eq("day", day).is("removed_at", null).then((result) => result, () => ({}));
-    if (user !== owner || !data?.length) return void (trays.swapping = false);
-    openDay(day, data.find((photo) => photo.user_id === user.id), data.find((photo) => photo.user_id !== user.id));
+    const owner = user, both = await readDay(day);
+    if (user !== owner || !both?.mine && !both?.theirs) return void (trays.swapping = false);
+    void openDay(day, both.mine, both.theirs);
   }
 });
 
@@ -900,6 +972,7 @@ function switchView(next) {
   if (changed) records.stop();
   if (next === "style") drawFigures();
   shell.dataset.view = next;
+  if (changed) settleLand(800);
   window.scrollTo(0, 0);
   toast.hide();
   for (const name of viewOrder) $(name + "-view").hidden = name !== next;
@@ -1024,8 +1097,10 @@ function renderDailyTile(tile, photo) {
   const nudging = !photo && !mine && Boolean(day.mine) && notices?.ready, nudged = preference("nudged", "") === renderedDay;
   const inviting = !photo && !mine && isAlone();
   tile.disabled = !photo && !mine && !inviting && (!nudging || nudged);
-  tile.setAttribute("aria-label", inviting ? "Invite them" : photo ? "View " + (mine ? "your" : "their") + " photo" : mine ? "Take your photo" : nudging && !nudged ? "Nudge them for a photo" : "Their photo isn’t in yet");
-  tile.onclick = () => inviting ? link.invite() : photo ? openDailyPhoto(tile, mine) : nudging ? void nudge() : !postingPhoto && $("daily-camera").click();
+  const count = pile(photo).length;
+  if (count > 1) tile.parentElement.dataset.count = count; else delete tile.parentElement.dataset.count;
+  tile.setAttribute("aria-label", inviting ? "Invite them" : photo ? "View " + (mine ? "your " : "their ") + (count > 1 ? count + " photos" : "photo") : mine ? "Take your photo" : nudging && !nudged ? "Nudge them for a photo" : "Their photo isn’t in yet");
+  tile.onclick = () => tile.hasAttribute("data-sending") ? undefined : inviting ? link.invite() : photo ? openDailyPhoto(tile, mine) : nudging ? void nudge() : !postingPhoto && $("daily-camera").click();
   if (!photo) {
     delete tile.dataset.path;
     tile.replaceChildren();
@@ -1058,7 +1133,9 @@ function renderDailyTile(tile, photo) {
   }
   image.onerror = unavailable;
   image.onload = () => { fallback.remove(); updateWidget(); };
-  signedUrl(photo.photo_path).then((url) => {
+  // The photo just taken is still on this phone, so its tile never waits for the network.
+  if (printer.has(photo.photo_path)) image.src = printer.has(photo.photo_path);
+  else signedUrl(photo.photo_path).then((url) => {
     if (tile.dataset.path === photo.photo_path && user) image.src = url;
   }).catch(unavailable);
 }
@@ -1082,7 +1159,8 @@ function veil() {
     }, later);
   }
 }
-async function nudge() {
+// Gives back what happened, for a tray that says it itself.
+async function nudge(quiet = false) {
   const owner = user, date = renderedDay, tile = $("daily-theirs");
   tile.disabled = true;
   const said = await notices.nudge();
@@ -1091,12 +1169,14 @@ async function nudge() {
   feel.play(said === "sent" ? "send" : "error");
   if (said === "sent") scene.boop("them");
   const partner = people.them.name;
-  toast.show({
+  const words = {
     sent: "Nudged. Now we wait.", done: "One nudge a day. They got it.", in: "Theirs just came in.", nobody: "Your partner isn’t on the invite list yet.",
     off: (partner ? partner + " has" : "They have") + " nudges off."
-  }[said] ?? "Couldn’t nudge them. Try again.");
+  }[said] ?? "Couldn’t nudge them. Try again.";
+  if (!quiet) toast.show(words);
   if (!day.theirs) renderDailyTile(tile, null);
   if (said === "in") void refreshToday();
+  return words;
 }
 // Opened from a reminder: your own character hops above the button, and one tap opens the camera.
 function callForPhoto() {
@@ -1110,17 +1190,10 @@ function openDailyPhoto(tile, mine) {
   if (!mine && waiting()) return postingPhoto ? undefined : void $("daily-camera").click();
   const image = tile.querySelector("img");
   if (!image?.naturalWidth) return;
-  const date = renderedDay, both = [["me", day.mine], ["them", waiting() ? null : day.theirs]].filter(([, photo]) => photo);
+  const both = [["me", pile(day.mine)], ["them", waiting() ? [] : pile(day.theirs)]].flatMap(([who, all]) => all.map((photo) => [who, photo, all]));
   lightbox.open(both.findIndex(([who]) => who === (mine ? "me" : "them")), (at) => {
-    const [who, photo] = both[at] ?? [];
-    return photo ? {
-      image: $(who === "me" ? "daily-mine" : "daily-theirs").querySelector("img"), url: () => signedUrl(photo.photo_path), name: nameOf(who), note: photo.note,
-      actions: who === "me" ? [
-        noteAction(photo.note, () => noteDay(date, photo.note)),
-        action("Retake", () => { $("viewer").close(); $("daily-camera").click(); }),
-        action("Delete", () => removeDaily(date))
-      ] : []
-    } : null;
+    const [who, photo, all] = both[at] ?? [];
+    return photo ? shotItem(who, photo, all, { image: photo === all[0] ? $(who === "me" ? "daily-mine" : "daily-theirs").querySelector("img") : null }) : null;
   });
 }
 
@@ -1170,9 +1243,9 @@ function renderToday() {
         : theirs ? (partner ? partner + "’s in." : "They’re in.") + "\nYour turn." : "No photos yet.\nGo first.";
   $("pair-count").textContent = Number(Boolean(mine)) + Number(Boolean(theirs)) + " of 2";
   $("today-view").dataset.pair = both ? "both" : mine ? "mine" : theirs ? "theirs" : "none";
-  $("take-label").textContent = mine ? "Retake" : "Take yours";
+  $("take-label").textContent = mine ? "Another" : "Take yours";
   $("keep-day").hidden = !both;
-  $("keep-day").textContent = saved ? "Open today" : "Keep this day";
+  $("keep-day").textContent = saved ? "Open today" : "Keep today";
   const latest = songs.find((song) => readMusicLink(song.link)), fresh = latest && latest.user_id !== user.id && preference("song-heard", "") !== latest.id;
   $("open-song").dataset.state = fresh ? "new" : latest ? "some" : "none";
   // Short words that always fit. The whole title is on the record inside, and read out here.
@@ -1214,20 +1287,22 @@ async function refreshToday() {
     renderToday();
   }
   $("day-ends").textContent = dayEnds();
-  const [daily, music, open] = await Promise.allSettled([
+  const [daily, music, open, shots] = await Promise.allSettled([
     client.from("daily_photos").select("user_id, photo_path, note").eq("day", date).is("removed_at", null),
     client.from("music_shares").select("*").is("removed_at", null).order("created_at", { ascending: false }).limit(8),
     client.from("promises").select("id").eq("kind", "keep").is("kept_at", null).is("removed_at", null).limit(99),
+    readShots(date),
   ]);
   if (request !== todayRequest || user?.id !== viewer) return;
   const good = (part) => part.status === "fulfilled" && !part.value.error;
-  let arrived = false;
+  let arrived = 0;
   if (good(daily)) {
+    withShots(daily.value.data, shots.value);
     const mine = daily.value.data.find((photo) => photo.user_id === viewer) ?? null;
     const theirs = daily.value.data.find((photo) => photo.user_id !== viewer) ?? null;
-    arrived = day.loaded && !day.theirs && Boolean(theirs);
+    arrived = day.loaded ? pile(theirs).length - pile(day.theirs).length : 0;
     Object.assign(day, { mine, theirs, loaded: true });
-    renderDailyTile($("daily-mine"), mine);
+    showMine();
     renderDailyTile($("daily-theirs"), theirs);
     $("app-message").textContent = "";
   } else if (navigator.onLine) $("app-message").textContent = "Couldn’t load today’s photos. Reopen Today to retry.";
@@ -1238,10 +1313,10 @@ async function refreshToday() {
   } else if (!$("music-message").textContent) $("music-message").textContent = "Couldn’t load songs. Reopen Today to retry.";
   renderToday();
   updateWidget();
-  if (arrived) {
+  if (arrived > 0) {
     scene.boop("them");
     if (day.mine) feel.play("arrive");
-    toast.show((people.them.name || "Their") + (people.them.name ? "’s" : "") + " photo just came in.");
+    toast.show(pile(day.theirs).length > arrived ? (people.them.name || "They") + " sent another photo." : (people.them.name || "Their") + (people.them.name ? "’s" : "") + " photo just came in.");
   }
 }
 
@@ -1262,6 +1337,16 @@ function openKeep(date, from) {
   choice.selectedIndex = Math.min(1, choice.length - 1);
   if (keepSheet.dataset.day !== date) $("archive-note").value = "";
   keepSheet.dataset.day = date;
+  delete keepSheet.dataset.state;
+  $("keep-title").textContent = date === renderedDay ? "Keep today" : "Keep this day";
+  $("keep-form").hidden = false;
+  $("keep-open").hidden = true;
+  void (date === renderedDay ? Promise.resolve(day) : readDay(date)).then((both) => {
+    if (keepSheet.dataset.day !== date || !both) return;
+    $("keep-photos").replaceChildren(...[both.mine, both.theirs].filter(Boolean).map((photo) => makeCover({ preview_path: photo.photo_path })));
+    const extra = pile(both.mine).length + pile(both.theirs).length - 2;
+    if (extra > 0) $("keep-photos").append(element("b", "+" + extra));
+  });
   $("archive-message").textContent = "";
   if (from) trays.swap(from);
   trays.open(keepSheet, people.them, "happy");
@@ -1272,6 +1357,12 @@ for (const kind of ["touch", "sound"]) {
   $("feel-" + kind).checked = feel.on[kind];
   $("feel-" + kind).onchange = (event) => feel.set(kind, event.currentTarget.checked, !sample);
 }
+for (const input of document.querySelectorAll('#app-size [name="size"]')) {
+  input.checked = input.value === (comfort.size() || "");
+  input.onchange = () => { remember("size", input.value); comfort.resize(input.value); feel.play("tap"); repaintMaps(); };
+}
+$("calm-scenery").checked = comfort.calm();
+$("calm-scenery").onchange = (event) => { remember("still", event.currentTarget.checked ? "yes" : "no"); comfort.keepStill(event.currentTarget.checked); };
 $("wait-mine").checked = preference("wait", "yes") !== "no";
 $("wait-mine").onchange = (event) => { remember("wait", event.currentTarget.checked ? "yes" : "no"); veil(); updateWidget(); };
 $("hide-photos").checked = preference("hidden", "yes") !== "no";
@@ -1295,36 +1386,106 @@ function widgetFacts() {
 }
 function updateWidget() { if (user) widget?.paint(); }
 
-/* Posting a photo */
-$("retry-daily").onclick = () => { if (retryPhoto) void postDailyPhoto(retryPhoto.file, retryPhoto); };
-$("drop-daily").onclick = () => { retryPhoto = null; printer.clear(); };
-// Off until its switch is on. The photo's own notes win; the phone's position is only used for one just taken.
-async function placeDaily(file, date, fresh) {
-  if (preference("map-mine", "no") !== "yes") return;
-  const owner = user, at = await placeOf(file) ?? (fresh && await new Promise((resolve) => navigator.geolocation?.getCurrentPosition(
-    ({ coords }) => resolve([coords.latitude, coords.longitude]), () => resolve(null), { timeout: 10000, maximumAge: 120000 }) ?? resolve(null)));
-  if (!at || user !== owner) return;
-  const [latitude, longitude] = roughly(at);
-  // A query has then() but no catch(), so a failure is caught here.
-  await client.rpc("place_day", { p_day: date, p_latitude: latitude, p_longitude: longitude, p_mine: true }).then(() => {}, () => {});
+// Everything fresh that could turn out to be the same thing twice. match.js compares it.
+function sameNow() {
+  const mine = (row) => (row.user_id ?? row.from_user) === user.id, photo = (one) => ({ id: one.photo_path, type: "note", mine: one === day.mine || pile(day.mine).includes(one), at: Date.parse(one.updated_at ?? one.taken_at ?? "") || Date.now(), text: one.note });
+  return [
+    ...asks.lately().map((ask) => ({ id: ask.id, type: ask.kind === "note" || ask.kind === "own" ? "note" : "ask", mine: mine(ask), at: Date.parse(ask.send_at), kind: ask.kind, text: ask.body })),
+    ...questions.lately().map((row) => ({ id: row.day + row.user_id, type: "answer", mine: mine(row), day: row.day, at: Date.now(), text: row.body })),
+    ...day.songs.map((song) => ({ id: song.id, type: "song", mine: mine(song), at: Date.parse(song.created_at), title: song.title, link: song.link })),
+    ...[...pile(day.mine), ...waiting() ? [] : pile(day.theirs)].filter((one) => one.note).map(photo)
+  ];
 }
-$("map-mine").checked = preference("map-mine", "no") === "yes";
-$("map-mine").onchange = (event) => {
-  const on = event.currentTarget.checked;
-  remember("map-mine", on ? "yes" : "no");
-  $("map-mine-message").textContent = "";
-  if (!on) return;
-  const refused = () => { $("map-mine-message").textContent = "Location is off for this app, so only photos that already know their place will show."; };
-  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, refused, { timeout: 10000 }); else refused();
+
+/* Posting photos. Several can go in a row, one after another. Each one flies into its tile at once, and the network catches up behind it. */
+const mostShots = 12;
+let queue = [], sending = null, flying = null;
+// While a photo is in the air its tile still shows what was there before.
+const mineNow = () => sending?.date === renderedDay ? sending : flying && day.mine?.photo_path === flying.path ? flying.before : day.mine;
+function showMine() {
+  const tile = $("daily-mine");
+  renderDailyTile(tile, mineNow());
+  tile.toggleAttribute("data-sending", Boolean(sending) && tile.dataset.path === sending.photo_path);
+}
+function postPhotos(files, fresh = false) {
+  const room = mostShots - pile(day.mine).length - queue.length - Number(postingPhoto), list = [...files].slice(0, Math.max(0, room));
+  if (list.length < files.length) toast.show(room > 0 ? "Only " + room + " more fit today." : "That’s twelve today. Delete one to make room.");
+  // Where the phone is right now is where a photo just taken belongs.
+  const spot = fresh && list.length && preference("map-mine", "") === "yes" ? hereNow() : null;
+  queue.push(...list.map((file) => ({ file, fresh, spot })));
+  void nextPhoto();
+}
+async function nextPhoto() {
+  if (postingPhoto || retryPhoto || !queue.length) return;
+  const { file, fresh, spot } = queue.shift();
+  await postDailyPhoto(file, null, fresh, spot);
+  void nextPhoto();
+}
+$("retry-daily").onclick = async () => {
+  if (!retryPhoto) return;
+  await postDailyPhoto(retryPhoto.file, retryPhoto);
+  void nextPhoto();
 };
-async function postDailyPhoto(file, draft, fresh = false) {
+$("drop-daily").onclick = () => { retryPhoto = null; printer.clear(); void nextPhoto(); };
+
+/* Where a photo was taken. The photo's own notes win, and the phone's position is only used for one just taken. */
+async function placeShot(file, path, spot) {
+  const owner = user, own = await placeOf(file), found = own ? null : await spot, at = own ? precisely(own) : found?.at;
+  if (!at || user !== owner) return;
+  // A query has then() but no catch(), so a failure is caught here.
+  await client.rpc("place_shot", { p_path: path, p_latitude: at[0], p_longitude: at[1] }).then(() => {}, () => {});
+  if (found?.rough && user === owner && preference("rough-told", "") !== "yes") {
+    remember("rough-told", "yes");
+    toast.show("Your phone only gives a rough spot.", "Fix it", () => openWhere(null, found.problem ?? "rough"));
+  }
+}
+const whereSheet = $("where-sheet");
+let placing = null;
+// Asked once, right after the first photo from the camera, while they still stand where they took it.
+function openWhere(path, problem = "") {
+  placing = path;
+  $("where-text").textContent = problem ? locationHelp(problem) : "Each photo lands on your map where you took it. Only you two see it.";
+  $("where-yes").textContent = problem ? "Try again" : "Use my location";
+  $("where-yes").disabled = false;
+  trays.open(whereSheet, people.me, "happy");
+}
+async function allowPlaces(path) {
+  const found = await hereNow();
+  $("map-mine").checked = !found.problem || found.problem === "rough";
+  remember("map-mine", $("map-mine").checked ? "yes" : "no");
+  if (found.at && path) await client.rpc("place_shot", { p_path: path, p_latitude: found.at[0], p_longitude: found.at[1] }).then(() => {}, () => {});
+  return found;
+}
+$("where-yes").onclick = async () => {
+  const owner = user;
+  $("where-yes").disabled = true;
+  $("where-text").textContent = "Finding you…";
+  const found = await allowPlaces(placing);
+  if (user !== owner || !whereSheet.open) return;
+  if (!found.at || found.rough) return openWhere(placing, found.problem ?? "rough");
+  feel.play("success");
+  trays.close(whereSheet);
+  toast.show(placing ? "Pinned on your map." : "Your photos will land on the map.");
+};
+$("where-no").onclick = () => { if (!preference("map-mine", "")) remember("map-mine", "no"); trays.close(whereSheet); };
+$("map-mine").checked = preference("map-mine", "") === "yes";
+$("map-mine").onchange = async (event) => {
+  $("map-mine-message").textContent = "";
+  if (!event.currentTarget.checked) return remember("map-mine", "no");
+  $("map-mine-message").textContent = "Finding you…";
+  const found = await allowPlaces(null);
+  $("map-mine-message").textContent = found.at && !found.rough ? "" : locationHelp(found.problem ?? "rough");
+};
+
+// "still" is for a tray that stays open over Today: nothing flies, and the tile is simply right once the tray is gone.
+async function postDailyPhoto(file, draft, fresh = false, spot = null, still = false) {
   if (!file || !user || postingPhoto) return;
   const viewer = user.id;
   // A photo that waited past the end of the next day has no day left to go to. It is offered for today instead.
   if (draft && draft.date < coupleDay(new Date(Date.now() - 864e5))) {
     retryPhoto = null;
     printer.clear();
-    return toast.show("That photo missed its day.", "Send it for today", () => void postDailyPhoto(file));
+    return toast.show("That photo missed its day.", "Send it for today", () => postPhotos([file]));
   }
   const date = draft?.date || coupleDay();
   const type = readType(file);
@@ -1344,35 +1505,54 @@ async function postDailyPhoto(file, draft, fresh = false) {
       toast.show("Couldn’t read that photo. Try the camera or a JPEG.");
       return;
     }
-    draft = { file, date, path, photo, again: Boolean(draft), fresh: draft ? draft.fresh : fresh };
-    $("daily-message").textContent = "Sending";
-    printer.show(URL.createObjectURL(photo));
-    feel.play("shutter");
+    draft = { file, date, path, photo, again: Boolean(draft), fresh: draft ? draft.fresh : fresh, spot: draft ? draft.spot : spot };
+    if (view !== "today") switchView("today");
+    const today = date === renderedDay, held = flying = { path, before: day.mine };
+    $("daily-message").textContent = today ? "" : "Sending…";
+    if (!still) feel.play("shutter");
+    const land = () => {
+      if (flying === held) flying = null;
+      if (user?.id !== viewer || !postingPhoto) return;
+      sending = { photo_path: path, date, note: "", more: pile(held.before) };
+      showMine();
+      if (!still) scene.boop("me");
+    };
+    const landed = still ? void (printer.keep(URL.createObjectURL(photo), path), land()) : printer.show(URL.createObjectURL(photo), path, today ? $("daily-mine") : null, land);
     const upload = await bucket.upload(path, photo, { contentType: "image/jpeg" });
     if (upload.error && !(draft.again && (String(upload.error.statusCode) === "409" || upload.error.error === "Duplicate")))
       throw new Error("Didn’t send.");
     if (user?.id !== viewer) return;
     const saved = await client.rpc("set_daily_photo", { p_day: date, p_path: path });
     if (saved.error) {
+      if (/Enough photos/.test(saved.error.message)) throw new Error("That’s twelve today. Delete one to make room.");
       const current = await client.from("daily_photos").select("photo_path")
         .eq("day", date).eq("user_id", viewer).is("removed_at", null).maybeSingle();
       if (current.data?.photo_path !== path) throw new Error("Couldn’t confirm it was sent.");
     }
     if (user?.id !== viewer) return;
     notices.posted();
-    void placeDaily(file, date, draft.fresh);
-    feel.play("send");
-    $("daily-message").textContent = date === coupleDay() ? "Sent" : "Sent for " + date;
-    if (view !== "today") switchView("today");
-    await refreshToday();
+    if (preference("map-mine", "") === "yes") void placeShot(file, path, draft.spot);
+    await landed;
     if (user?.id !== viewer) return;
-    if (date === renderedDay) await printer.land($("daily-mine")); else setTimeout(() => printer.clear(), 1400);
-    if (user?.id !== viewer || document.querySelector("dialog[open]")) return;
-    const kept = savedDay(date);
-    toast.show(kept ? "Sent. The kept day still has the first one." : "Sent.", kept ? "" : "Add a note", () => noteDay(date, ""));
+    feel.play("send");
+    sending = flying = null;
+    await Promise.all([refreshToday(), savedDay(date) ? loadMemories().catch(() => {}) : null]);
+    if (user?.id !== viewer) return;
+    showMine();
+    if (still) return true;
+    if (!today) {
+      $("daily-message").textContent = "Sent for " + dayWords(date, { weekday: "long" });
+      setTimeout(() => printer.clear(), 1400);
+    }
+    if (queue.length || document.querySelector("dialog[open]")) return;
+    // The first photo from the camera is the moment to ask about the map.
+    if (draft.fresh && navigator.geolocation && !preference("map-mine", "")) return openWhere(path);
+    toast.show("Sent.", "Add a note", () => { const shot = pile(day.mine).find((one) => one.photo_path === path); if (shot) noteShot(shot); });
   } catch (error) {
     if (user?.id === viewer) {
       retryPhoto = draft;
+      sending = flying = null;
+      showMine();
       $("daily-message").textContent = navigator.onLine ? error.message : "No connection. Keep the app open and it sends when you’re back.";
       printer.fail();
       feel.play("error");
@@ -1387,9 +1567,9 @@ async function postDailyPhoto(file, draft, fresh = false) {
 for (const [button, input] of [["take-daily", "daily-camera"], ["pick-daily", "daily-file"]]) {
   $(button).onclick = () => $(input).click();
   $(input).onchange = () => {
-    const file = $(input).files[0];
+    const files = [...$(input).files];
     $(input).value = "";
-    void postDailyPhoto(file, null, input === "daily-camera");
+    postPhotos(files, input === "daily-camera");
   };
 }
 
@@ -1398,15 +1578,24 @@ const moodSheet = $("mood-sheet");
 $("mood-daily").onclick = () => {
   $("mood-list").replaceChildren(...moods.map((mood) => {
     const button = action("", async () => {
-      if (postingPhoto) return;
-      trays.close(moodSheet);
-      try { await postDailyPhoto(await moodFile(people.me, mood)); }
-      catch { toast.show("Couldn’t draw that one. Try another."); }
+      if (postingPhoto || retryPhoto) return;
+      const owner = user, list = $("mood-list");
+      $("mood-message").textContent = "Sending…";
+      for (const other of list.children) other.toggleAttribute("data-picked", other === button);
+      list.dataset.state = "sending";
+      const sent = await moodFile(people.me, mood).then((file) => postDailyPhoto(file, null, false, null, true)).catch(() => false);
+      if (user !== owner) return;
+      list.dataset.state = sent ? "sent" : "";
+      $("mood-message").textContent = sent ? "Sent. " + (people.them.name || "They") + " can see how you are." : "";
+      // The card with "Try again" stands on Today, so the tray makes room for it.
+      if (!sent) trays.close(moodSheet);
     });
     button.innerHTML = moodPicture(people.me, mood);
     button.append(element("span", mood.words));
     return button;
   }));
+  delete $("mood-list").dataset.state;
+  $("mood-message").textContent = "";
   trays.open(moodSheet, people.me, "calm");
 };
 
@@ -1427,8 +1616,8 @@ async function takeShared() {
 function offerPhoto(file) {
   const url = URL.createObjectURL(file);
   $("shared-photo").src = url;
-  $("shared-note").textContent = day.mine ? "It replaces the one you sent today." : "It becomes your photo for today.";
-  $("shared-send").onclick = () => { trays.close(sharedSheet); void postDailyPhoto(file); };
+  $("shared-note").textContent = day.mine ? "It joins the ones you sent today." : "It becomes your photo for today.";
+  $("shared-send").onclick = () => { trays.close(sharedSheet); postPhotos([file]); };
   sharedSheet.addEventListener("close", () => { $("shared-photo").removeAttribute("src"); $("shared-send").onclick = null; URL.revokeObjectURL(url); }, { once: true });
   trays.open(sharedSheet, people.me, "happy");
 }
@@ -1436,7 +1625,7 @@ function offerPhoto(file) {
 /* Songs. The record on Today opens this tray and plays what's on top of the pile. */
 const discs = { today: makeRecord(document.querySelector("#open-song .record")), tray: makeRecord(document.querySelector("#player-disc .record")) };
 const musicField = $("music-link"), musicFinds = $("music-finds");
-let onDeck = null, found = [], picked = null, findTimer = 0, findRun = 0;
+let onDeck = null, justSent = "", found = [], picked = null, findTimer = 0, findRun = 0;
 const songTitle = (share) => share.title || share.label || (readMusicLink(share.link)?.service ?? "") + " song";
 const records = createRecords({ changed: drawPlayer });
 const topSong = () => day.songs.find((song) => readMusicLink(song.link));
@@ -1458,6 +1647,7 @@ function drawPlayer() {
   const on = Boolean(onDeck) && id === onDeck.id;
   $("player").hidden = !onDeck;
   $("song-again").hidden = !onDeck;
+  $("song-again").textContent = onDeck?.user_id === user?.id ? "Send another" : "Send one back";
   $("song-title").textContent = onDeck ? "On the record" : "Send a song";
   $("player").classList.toggle("playing", on && playing);
   $("player").classList.toggle("loading", on && loading);
@@ -1466,7 +1656,7 @@ function drawPlayer() {
     $("player-title").textContent = known ? known.title : songTitle(onDeck);
     $("player-by").textContent = (known ? known.artist + ", from " : "From ") + from;
     $("player-note").textContent = known || onDeck.title ? onDeck.label : "";
-    $("player-message").textContent = on ? problem : "";
+    $("player-message").textContent = on && problem || (onDeck.id === justSent ? "Sent to " + (people.them.name || "them") + "." : "");
     $("player-link").href = link.url;
     $("player-link").textContent = "Open in " + link.service.replace(" Music", "");
     $("player-play").innerHTML = icon(on && playing ? "pause" : "play");
@@ -1483,6 +1673,7 @@ function drawPlayer() {
   for (const find of musicFinds.children) find.querySelector("em").textContent = playing && find.dataset.song === id ? "Pause" : "Play";
 }
 function openSong(play = true) {
+  justSent = "";
   onDeck = topSong() ?? null;
   if (onDeck && onDeck.user_id !== user.id) remember("song-heard", onDeck.id);
   drawPlayer();
@@ -1531,7 +1722,7 @@ async function findSongs() {
   // An Apple Music link says exactly which song it is.
   picked = link?.service === "Apple Music" ? songs[0] ?? null : null;
   drawFinds();
-  $("music-message").textContent = songs.length ? (link && !picked ? "Pick the right one and they can hear a bit of it. Or just send the link." : "")
+  $("music-message").textContent = songs.length ? (link && !picked ? "Pick the right one, or just send the link." : "")
     : link ? "Link ready. It opens in " + link.service + "." : failed ? "Couldn’t search. Check your connection, or paste a link." : "Nothing by that name. Try the artist too, or paste a link.";
 }
 musicField.oninput = () => { clearFinds(); $("music-message").textContent = ""; findTimer = setTimeout(findSongs, 500); };
@@ -1543,7 +1734,7 @@ $("paste-music").onclick = async () => {
     clearFinds();
     void findSongs();
   } catch {
-    $("music-message").textContent = "No music link copied. Copy one in your music app, or type the song’s name.";
+    $("music-message").textContent = "No music link copied. Type the song’s name.";
     musicField.focus();
   }
 };
@@ -1554,7 +1745,7 @@ $("music-form").addEventListener("submit", async (event) => {
   const viewer = user.id, song = picked;
   const music = readMusicLink(musicField.value) ?? readMusicLink(song?.link ?? "");
   if (!music || music.url.length > 1024) {
-    $("music-message").textContent = found.length ? "Tap the song you mean first." : "Type a song’s name and pick it, or paste a Spotify, Apple Music or YouTube Music link.";
+    $("music-message").textContent = found.length ? "Tap the song you mean first." : "Type a song, or paste its link.";
     return;
   }
   const label = $("music-label").value.trim();
@@ -1578,10 +1769,17 @@ $("music-form").addEventListener("submit", async (event) => {
     $("music-form").reset();
     clearFinds();
     $("music-message").textContent = "";
-    trays.close(songSheet);
     feel.play("send");
-    toast.show("Song sent.");
+    justSent = id;
     await refreshToday();
+    if (user?.id !== viewer) return;
+    // The tray stays, and the song that was just sent is the one on the record.
+    onDeck = day.songs.find((share) => share.id === id) ?? { ...row, title: song ? song.title + " by " + song.artist : "", clip: song?.clip, created_at: new Date().toISOString() };
+    drawPlayer();
+    if (!songSheet.open) return void toast.show("Song sent.");
+    songSheet.querySelector(".tray-body").scrollTo({ top: 0, behavior: calmMotion.matches ? "auto" : "smooth" });
+    play($("player-disc"), [{ transform: "translateY(60px) rotate(-30deg) scale(.86)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 520, easing: easeOut, fill: "none" });
+    void records.play(onDeck);
   } catch (error) {
     if (user?.id === viewer) $("music-message").textContent = error.message;
   } finally {
@@ -1595,6 +1793,10 @@ function setupToday() {
     .on("postgres_changes", { event: "*", schema: "public", table: "daily_photos" }, () => {
       void refreshToday();
       if (view === "gallery") void calendar.refresh();
+      if (view === "map") void atlas.refresh();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "day_shots" }, () => {
+      void refreshToday();
       if (view === "map") void atlas.refresh();
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "music_shares" }, refreshToday)
@@ -1684,7 +1886,7 @@ function receiveShare() {
     clearFinds();
     musicField.value = music.url;
     void findSongs();
-  } else $("music-message").textContent = "That share didn’t include a supported music link. Copy the link and paste it here.";
+  } else $("music-message").textContent = "That wasn’t a music link. Paste one here.";
   pendingShare = new URLSearchParams();
   onDeck = null;
   drawPlayer();
@@ -1692,7 +1894,9 @@ function receiveShare() {
 }
 
 function clearToday() {
-  printer.clear();
+  queue = [];
+  sending = flying = null;
+  printer.clear(true);
   todayRequest += 1;
   renderedDay = null;
   day = { mine: null, theirs: null, songs: [], promises: 0, loaded: false };
@@ -1750,7 +1954,7 @@ $("files").onchange = async () => {
   if (editorMode !== "new" || !files.length) return;
   const [days, spots] = [await Promise.all(files.map(dayOf)), $("photo-places").checked ? await Promise.all(files.map(placeOf)) : []];
   if (id !== editorId || !editor.open) return;
-  const taken = days.filter((found) => found && found <= coupleDay()).sort()[0], spot = roughly(spots.find(Boolean)), filled = [];
+  const taken = days.filter((found) => found && found <= coupleDay()).sort()[0], spot = precisely(spots.find(Boolean)), filled = [];
   if (taken && !date.dataset.typed) { date.value = taken; filled.push("day"); }
   if (spot && !selectedPin) { pinTool.place(spot); filled.push("place on the map"); }
   if (filled.length) $("files-hint").textContent = "The " + filled.join(" and the ") + " came from your photos.";
@@ -2043,21 +2247,15 @@ function showPicker(open) {
 }
 $("show-picker").onclick = () => showPicker($("picker-panel").hidden);
 $("clear-pin").onclick = () => choosePin(null);
-$("locate").onclick = () => {
-  if (!navigator.geolocation) {
-    $("pin-status").textContent = "Location is unavailable. You can still tap the map.";
-    return;
-  }
+$("locate").onclick = async () => {
   const locationButton = $("locate");
   locationButton.disabled = true;
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    locationButton.disabled = false;
-    if (!(editor.open || $("plan-editor").open) || saving) return;
-    pinTool.place([coords.latitude, coords.longitude]);
-  }, () => {
-    locationButton.disabled = false;
-    $("pin-status").textContent = "Couldn’t get your location. You can still tap the map.";
-  }, { timeout: 8000, maximumAge: 0 });
+  $("pin-status").textContent = "Finding you…";
+  const found = await hereNow();
+  locationButton.disabled = false;
+  if (!(editor.open || $("plan-editor").open) || saving) return;
+  if (found.at) pinTool.place(found.at);
+  if (!found.at || found.rough) $("pin-status").textContent = locationHelp(found.at ? "rough" : found.problem);
 };
 
 trays.prepare(memoryDialog, () => saving);
@@ -2067,7 +2265,7 @@ trays.prepare(dresser.sheet, dresser.busy);
 trays.prepare(keepSheet, () => archiveBusy);
 trays.prepare(noteSheet, () => savingNote);
 trays.prepare(songSheet, () => postingMusic);
-for (const dialog of [confirmSheet, removedSheet, sinceSheet, daySheet, moodSheet, sharedSheet, atlas.sheet, $("about")]) trays.prepare(dialog);
+for (const dialog of [confirmSheet, removedSheet, sinceSheet, whereSheet, daySheet, moodSheet, sharedSheet, atlas.sheet, $("about")]) trays.prepare(dialog);
 
 for (const button of document.querySelectorAll("button[data-view]")) button.addEventListener("click", () => switchView(button.dataset.view));
 $("home-link").onclick = (event) => {
@@ -2102,8 +2300,7 @@ function showGate(message, { title = "us, here", login = true, offline = false }
     "memory-photos", "memory-title", "memory-note", "memory-meta", "app-message", "day-title", "day-photos", "day-answers", "day-message", "viewer-name", "viewer-count", "viewer-said", "viewer-note", "viewer-actions", "note-message", "file-notes",
     "look-photo", "look-title", "look-when", "look-date", "player-title", "player-by", "player-note", "player-message", "removed-list", "removed-message", "mood-list", "shared-note", "figure-them", "figure-me", "welcome-tools", "confirm-title", "confirm-text", "person-swatches", "person-message", "dress-title", "dress-parts", "dress-message", "person-look"]) $(id).replaceChildren();
   $("person-form").reset();
-  $("password-form").reset();
-  $("password-message").replaceChildren();
+  account?.clear();
   $("confirm-yes").onclick = $("confirm-no").onclick = $("day-keep").onclick = null;
   $("memory-song").removeAttribute("href");
   picker.clear();
@@ -2117,6 +2314,7 @@ function showGate(message, { title = "us, here", login = true, offline = false }
   clearToday();
   promiseBook?.clear();
   planBook?.clear();
+  matches?.clear();
   asks?.clear();
   questions?.clear();
   past?.clear();
@@ -2201,6 +2399,7 @@ async function useSession(session) {
   promiseBook.start(user.id);
   void planBook.start(user.id);
   void notices.start(user.id);
+  matches.start(user.id);
   asks.start(user.id);
   questions.start(user.id);
   void widget.start(user.id);
@@ -2211,6 +2410,7 @@ async function useSession(session) {
     $("app-message").textContent = error.message;
   }
   await named;
+  setTimeout(comfort.watch, 4000);
   if (user?.id === session.user.id && !choosingPassword) greet();
 }
 // Once per phone. Anything already open, like a shared link, goes first and the welcome waits for the next visit.
@@ -2281,40 +2481,6 @@ $("forgot").onclick = async () => {
     : "If that’s your email here, a link is on its way. Check spam too.";
 };
 
-const passwordSheet = $("password-sheet");
-let savingPassword = false;
-function openPassword() {
-  $("password-form").reset();
-  $("password-form").elements.next.type = "password";
-  $("password-email").value = user?.email ?? "";
-  $("password-message").textContent = "";
-  trays.open(passwordSheet, people.me, "happy");
-}
-$("change-password").onclick = openPassword;
-$("show-password").onchange = (event) => { $("password-form").elements.next.type = event.currentTarget.checked ? "text" : "password"; };
-$("password-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (savingPassword || !user) return;
-  const owner = user, password = event.currentTarget.elements.next.value;
-  if (password.length < 10) {
-    $("password-message").textContent = "Make it at least 10 characters.";
-    return;
-  }
-  savingPassword = true;
-  $("password-message").textContent = "Saving…";
-  const { error } = await client.auth.updateUser({ password }).then((result) => result, (failure) => ({ error: failure }));
-  savingPassword = false;
-  if (user !== owner) return;
-  if (error) {
-    $("password-message").textContent = !navigator.onLine ? "No connection. Try again when you’re online." : error.message || "Couldn’t save it. Try again.";
-    return;
-  }
-  $("password-form").reset();
-  trays.close(passwordSheet);
-  toast.show("Password changed.");
-});
-trays.prepare(passwordSheet, () => savingPassword);
-
 let leaving = false;
 $("logout").onclick = async () => {
   // The sample's own door would take any password. A reload leads back to the real one.
@@ -2330,14 +2496,16 @@ $("logout").onclick = async () => {
   } finally { leaving = false; }
 };
 
-// For a lost phone. This one stays signed in.
-$("logout-others").onclick = async (event) => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  const { error } = previewing ? {} : await client.auth.signOut({ scope: "others" });
-  button.disabled = false;
-  toast.show(error ? "Couldn’t sign the other phones out. Try again." : previewing ? "In the real app, every other phone is signed out." : "Signed out everywhere else. They need the password to come back.");
-};
+// The account was deleted. This phone forgets everything it kept for them.
+async function forgetMe() {
+  leaving = true;
+  await client.auth.signOut({ scope: "local" }).then(() => {}, () => {});
+  try { for (const key of Object.keys(localStorage)) if (key.startsWith("us-here-")) localStorage.removeItem(key); } catch {}
+  remember("intro", "yes");
+  await useSession(null);
+  $("gate-message").textContent = "Your account is deleted.";
+  leaving = false;
+}
 
 // The map comes after everything else, or at once when somebody opens it.
 let mapLoading = null;
@@ -2374,8 +2542,8 @@ async function restore() {
     choosingPassword = true;
     await useSession(data.session);
     if (user) {
-      openPassword();
-      passwordSheet.addEventListener("close", greet, { once: true });
+      account.renew();
+      account.sheet.addEventListener("close", greet, { once: true });
     }
     choosingPassword = false;
     return;
@@ -2420,12 +2588,14 @@ async function start(demo = false) {
   backup = createBackup(client, originals, { limit: (settings?.storageGb || 1) * 1e9, more: previewing ? 0 : (settings?.moreStorageGb || 0) * 1e9, today: coupleDay, memories: fetchMemories, answers: () => questions.all(), person: (id) => (id === user?.id ? people.me.name || "You" : people.them.name || "Them") });
   notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
-  questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember, changed: () => past?.changed() });
+  questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
   asks = createAsks(client, {
-    people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember, changed: () => past?.changed(),
-    photo: { missing: () => notices.ready && !day.theirs && preference("nudged", "") !== renderedDay, nudge: () => void nudge() }
+    people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); },
+    photo: { missing: () => notices.ready && !day.theirs && preference("nudged", "") !== renderedDay, nudge: () => nudge(true) }
   });
+  matches = createMatches({ people: () => people, seen: (key) => preference(key, ""), remember, items: sameNow, ready: () => Boolean(user) && $("print").hidden && !postingPhoto });
   past = createPast(client, {
+    match: matches.show,
     people: () => people, me: () => user?.id, today: coupleDay, dayOf: coupleDay, memories: () => memories, saved: savedDay, plans: () => planBook.all(), answers: () => questions.all(), block: questions.block, cover: makeCover, song: songLine, asks,
     promise: promiseBook, open: {
       date: openAlbum, plan: (id) => planBook.open(id),
@@ -2433,15 +2603,19 @@ async function start(demo = false) {
       async day(day) {
         const kept = savedDay(day);
         if (kept) return openAlbum(kept.id);
-        const { data } = await client.from("daily_photos").select("day, user_id, photo_path, note").eq("day", day).is("removed_at", null).then((result) => result, () => ({}));
-        if (data) openDay(day, data.find((row) => row.user_id === user?.id), data.find((row) => row.user_id !== user?.id));
+        const both = await readDay(day);
+        if (both) void openDay(day, both.mine, both.theirs);
       }
     }
   });
   link = createLink(client, {
     peek: () => { location.hash = "peek"; },
     partner: () => people.them, home: location.origin + location.pathname, shy: (shy) => scene.know({ shy }),
-    say: (text) => { $("gate-message").textContent = text; }, enter: (session) => useSession(session)
+    say: (text) => { $("gate-message").textContent = text; }, enter: (session) => useSession(session), kept: () => preference("code", ""), keep: (code) => remember("code", code)
+  });
+  account = createAccount(client, {
+    me: () => user, people: () => people, alone: isAlone, originals, bucket, quiet: () => notices.leave(), gone: forgetMe, sample: previewing,
+    copy: () => { switchView("style"); $("backup").click(); }
   });
   welcome = createWelcome({
     alone: isAlone, invite: () => link.invite(), introduced: () => preference("intro", "") === "yes",

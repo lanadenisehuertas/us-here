@@ -1,6 +1,10 @@
 package us.here.widget;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.net.Uri;
+import android.os.Bundle;
+import android.util.Log;
 import com.google.androidbrowserhelper.trusted.LauncherActivity;
 
 /**
@@ -8,6 +12,20 @@ import com.google.androidbrowserhelper.trusted.LauncherActivity;
  * or the browser keeps its address bar. Only the site's own addresses open here, whoever asks.
  */
 public final class AppActivity extends LauncherActivity {
+    // Phones differ, and the library asks a lot of them. If anything in it fails, the site still opens, in the browser.
+    @Override protected void onCreate(Bundle state) {
+        try { super.onCreate(state); } catch (RuntimeException problem) {
+            Log.e("UsHere", "Opening in the browser instead", problem);
+            openPlain();
+        }
+    }
+    void openPlain() {
+        // The selector keeps this app itself, which also answers to the site's address, from being picked again.
+        Intent browser = new Intent(Intent.ACTION_VIEW, getLaunchingUrl());
+        browser.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("https://")).addCategory(Intent.CATEGORY_BROWSABLE));
+        try { startActivity(browser); } catch (ActivityNotFoundException none) { Log.w("UsHere", "No browser on this phone"); }
+        finish();
+    }
     @Override protected Uri getLaunchingUrl() {
         Uri asked = getIntent().getData();
         return ours(asked) ? asked : Uri.parse(BuildConfig.SITE_URL);

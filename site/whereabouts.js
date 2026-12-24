@@ -54,6 +54,35 @@ async function placeOf(file) {
 async function dayOf(file) {
   try { return readDay(await file.slice(0, 3e6).arrayBuffer()); } catch { return null; }
 }
-// About a block. Close enough for a memory, not close enough for a doorstep.
-const roughly = (coords) => coords && coords.map((value) => Math.round(value * 1000) / 1000);
-if (typeof module !== "undefined") module.exports = { readPlace, readDay };
+// About a meter. The map belongs to the two of them alone, so a photo stands where it was taken.
+const precisely = (coords) => coords && coords.map((value) => Math.round(value * 1e5) / 1e5);
+// Where this phone is now. The first answer often comes from the network and is a street or two off, so it listens a little longer for a good one.
+// Time only counts once the phone answers, because someone may still be reading the question about permission.
+function hereNow({ good = 25, patience = 6000, geo = typeof navigator === "undefined" ? null : navigator.geolocation } = {}) {
+  return new Promise((resolve) => {
+    if (!geo) return resolve({ problem: "none" });
+    let best = null, timer = 0, watch, done = false;
+    const finish = (problem) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (watch !== undefined) geo.clearWatch(watch);
+      resolve(best ? { at: precisely([best.latitude, best.longitude]), rough: best.accuracy > 500, accuracy: best.accuracy } : { problem });
+    };
+    watch = geo.watchPosition(({ coords }) => {
+      if (!best || coords.accuracy < best.accuracy) best = coords;
+      if (best.accuracy <= good) return finish();
+      timer ||= setTimeout(finish, patience);
+    }, ({ code }) => finish(code === 1 ? "denied" : "slow"), { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 });
+    if (done) geo.clearWatch(watch);
+  });
+}
+// What to do about it, in the words the phone itself uses.
+function locationHelp(problem, agent = navigator.userAgent) {
+  const iphone = /iPhone|iPad/.test(agent);
+  if (problem === "none") return "This phone can’t share its location here. Photos that know their place still show.";
+  if (problem === "slow") return "No signal for your location. Try again near a window or outside.";
+  if (problem === "rough") return iphone ? "It’s only a rough spot. In Settings, open Privacy & Security, Location Services, Safari Websites and turn on Precise Location." : "It’s only a rough spot. In Settings, open Location, App permissions, Chrome and turn on precise location.";
+  return iphone ? "Location is off. In Settings, open Privacy & Security, Location Services, Safari Websites and pick While Using the App." : "Location is off. Hold the app’s icon, open App info, Permissions, Location and allow it. Check Chrome there too.";
+}
+if (typeof module !== "undefined") module.exports = { readPlace, readDay, precisely, hereNow, locationHelp };

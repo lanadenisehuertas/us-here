@@ -33,9 +33,15 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     if (left === -1) return "Yesterday";
     return left > 0 ? "In " + left + " days" : -left + " days ago";
   }
+  // Making one of these takes longer than using it a hundred times.
+  const purses = new Map(), moneyIn = (currency, digits) => {
+    const key = currency + digits;
+    if (!purses.has(key)) purses.set(key, new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: digits }));
+    return purses.get(key);
+  };
   function price(plan) {
     if (plan.price_low == null) return "";
-    const money = (value) => new Intl.NumberFormat("en-US", { style: "currency", currency: plan.currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: value % 1 ? 2 : 0 }).format(value);
+    const money = (value) => moneyIn(plan.currency, value % 1 ? 2 : 0).format(value);
     const low = Number(plan.price_low), high = plan.price_high == null ? null : Number(plan.price_high);
     if (!low && !high) return "Free";
     return (high != null && high !== low ? money(low) + " to " + money(high) : money(low)) + (plan.price_for === "person" ? " each" : " total");
@@ -69,7 +75,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     }
     parts.push(...now.map(ticket));
     if (ideas.length) parts.push(node("h2", "Someday"), ...ideas.map(ticket));
-    if (!rows.length) parts.push(node("p", loaded ? "Nothing planned. Saw somewhere good? Save the link before it’s lost in your likes." : "Looking for your plans.", "empty-card"));
+    if (!rows.length) parts.push(node("p", loaded ? "Nothing planned. Saw somewhere good? Save it here." : "Looking for your plans.", "empty-card"));
     byId("plan-list").replaceChildren(...parts);
     byId("ahead-count").textContent = rows.length || "";
   }
@@ -170,6 +176,23 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     }
   }
 
+  // Price, itinerary and note stay out of the way until someone wants them or the reader found one.
+  const extras = byId("plan-extras");
+  function unfold() {
+    for (const button of extras.children) {
+      const part = byId(button.dataset.add);
+      if ([...part.querySelectorAll("textarea,input[type=text]")].some((field) => field.value)) part.hidden = false;
+      button.hidden = !part.hidden;
+    }
+    extras.hidden = [...extras.children].every((button) => button.hidden);
+  }
+  for (const button of extras.children) button.onclick = () => {
+    const part = byId(button.dataset.add);
+    part.hidden = false;
+    feel.play("tap");
+    unfold();
+    part.querySelector("textarea,input").focus();
+  };
   function duplicate(typed) {
     offerReader(typed === true);
     const link = readPlanLink(fields.link.value)?.url, twin = link && rows.find((plan) => plan.link === link && plan.id !== draftId);
@@ -199,6 +222,9 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     save.textContent = plan ? "Save changes" : "Save plan";
     byId("drop-plan").hidden = !plan;
     message.textContent = "";
+    for (const button of extras.children) byId(button.dataset.add).hidden = true;
+    byId("plan-link").hidden = !from.link;
+    unfold();
     stopReading();
     pin.lend(byId("plan-pin"), from.latitude == null ? null : [from.latitude, from.longitude]);
     search.settle();
@@ -211,11 +237,10 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
 
   /* Reading a post or a picture. It starts by itself, fills only what is empty, and nothing is saved until they save it. */
   const status = byId("read-status"), more = byId("read-more"), again = byId("read-link"), pictures = byId("read-images"), readers = [again, byId("read-pasted"), pictures];
-  const hint = status.textContent;
   const readable = /^(tiktok|instagram|facebook|youtube)$/;
   let reading = 0, readLink = "", soonRead = 0;
   const problems = {
-    caption: "That post keeps its caption to itself. Paste it here, or add a screenshot.",
+    caption: "That post hides its caption. Paste it, or add a screenshot.",
     nothing: "Couldn’t find a date idea in that. Fill it in by hand.",
     unreadable: "Couldn’t read that one. Try the caption or a screenshot.",
     limit: "That’s 20 posts read today. Fill this one in by hand, or try tomorrow.",
@@ -251,7 +276,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     readLink = "";
     filled.clear();
     byId("read-caption").value = pictures.value = "";
-    status.textContent = hint;
+    status.textContent = "";
     byId("reader").classList.remove("reading");
     for (const control of readers) control.disabled = false;
   }
@@ -285,10 +310,11 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
       fields.price_for.value = draft.price_for;
       for (const key of ["price_low", "price_high"]) filled.set(key, fields[key].value);
     }
+    unfold();
     // A name isn’t a spot yet. The map is asked, and they pick.
     if (placed && !pin.value()) void search.suggest(draft.place);
     feel.play("success");
-    status.textContent = "Filled in from the " + from + ". Check it before you save." + (several ? " It lists several places, so they’re in the itinerary." : "") +
+    status.textContent = "Filled in from the " + from + ". Have a look before you save." + (several ? " The places are in the itinerary." : "") +
       (missing.length ? " Not mentioned: " + missing.join(", ") + "." : "");
   }
   async function read(what) {
@@ -377,7 +403,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     if (data) return "";
     const latest = await client.from("plans").select(columns + ", removed_at").eq("id", editing.id).maybeSingle();
     if (latest.error) throw latest.error;
-    if (!latest.data || latest.data.removed_at) return "This plan was deleted while you were editing. Bring it back from Us, under Recently deleted.";
+    if (!latest.data || latest.data.removed_at) return "This plan was just deleted. It’s in Us, under Recently deleted.";
     if (editing) editing = latest.data;
     return (people().them.name || "They") + " changed this while you were editing. Save again to use yours, or close to keep the other version.";
   }
@@ -426,17 +452,15 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
   byId("plan-delete").onclick = () => drop(sheet, opened());
   byId("drop-plan").onclick = () => drop(editor, editing);
   fields.link.addEventListener("input", () => duplicate(true));
+  // The link that was just copied goes in by itself. Without one there is a field to paste into.
   byId("paste-plan").onclick = async () => {
-    try {
-      const link = readPlanLink(await navigator.clipboard.readText());
-      if (!link) throw new Error("No link");
-      fields.link.value = link.url;
-      message.textContent = "";
-      duplicate(true);
-    } catch {
-      message.textContent = "No link copied. Copy one from the post, or paste it into the field.";
-      fields.link.focus();
-    }
+    byId("plan-link").hidden = false;
+    fields.link.focus();
+    const link = await navigator.clipboard?.readText().then(readPlanLink, () => null);
+    if (!link) return void (fields.link.value.trim() || (status.textContent = "Paste a link from TikTok, Instagram, Facebook or a map."));
+    fields.link.value = link.url;
+    fields.link.blur();
+    duplicate(true);
   };
   trays.prepare(editor, () => saving);
   trays.prepare(sheet);

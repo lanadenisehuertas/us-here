@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample). Without it, every part runs in order.
+PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -108,7 +108,10 @@ def days(browser):
     p.fill("#music-link", "Listen https://open.spotify.com/track/abc?si=tracking")
     p.fill("#music-label", "Our song")
     p.click("#send-music")
-    expect(p.locator("#song-sheet")).to_be_hidden()
+    # The record stays up after sending. Leaving is their own tap.
+    expect(p.locator("#player")).to_contain_text("Our song")
+    expect(p.locator("#song-sheet")).to_be_visible()
+    it.close("#song-sheet")
     expect(p.locator("#open-song")).to_have_attribute("aria-label", re.compile("Our song$"))
     expect(p.locator(".music-link").first).to_have_attribute("href", "https://open.spotify.com/track/abc")
     expect(p.locator("#today-line")).to_contain_text("Your turn")
@@ -116,21 +119,26 @@ def days(browser):
     expect(p.locator("#today-line")).to_contain_text("Both in")
     p.click("#keep-day")
     p.select_option("#archive-song", index=1)
+    p.fill("#archive-note", "Same bench")
     p.click("#save-day")
-    expect(p.locator("#gallery-view")).to_be_visible()
+    # Kept, and still here. Opening it is the next tap, if they want to.
+    expect(p.locator("#keep-open")).to_be_visible()
+    expect(p.locator("#today-view")).to_be_visible()
     kept = int(p.inner_text("#kept-count"))
-    p.locator("#toast button").click()
+    p.click("#keep-open")
     expect(p.locator("#memory-song")).to_contain_text("Our song")
-    expect(p.locator("#memory-photos .photo")).to_have_count(2)
-    paths = sorted(p.locator("#memory-photos img").evaluate_all("nodes=>nodes.map(node=>node.dataset.path)"))
+    # Mine and both of theirs.
+    expect(p.locator("#memory-photos .photo")).to_have_count(3)
+    paths = set(p.locator("#memory-photos img").evaluate_all("nodes=>nodes.map(node=>node.dataset.path)"))
     it.close("#memory-dialog")
-    # A retake changes Today, never the kept day.
+    # Another photo joins the kept day, and nothing in there changes.
     it.nav("today")
     it.post("icon-512.png")
     expect(p.locator("#keep-day")).to_have_text("Open today")
+    expect(p.locator(".daily-tile", has=p.locator("#daily-mine"))).to_have_attribute("data-count", "2")
     p.click("#keep-day")
-    expect(p.locator("#memory-photos img")).to_have_count(2)
-    assert sorted(p.locator("#memory-photos img").evaluate_all("nodes=>nodes.map(node=>node.dataset.path)")) == paths
+    expect(p.locator("#memory-photos img")).to_have_count(4)
+    assert paths < set(p.locator("#memory-photos img").evaluate_all("nodes=>nodes.map(node=>node.dataset.path)"))
     it.close("#memory-dialog")
     # Past days: open one that has both photos, keep it, and the count goes up.
     it.nav("gallery")
@@ -143,7 +151,8 @@ def days(browser):
     p.click("#day-keep")
     expect(p.locator("#day-sheet")).to_be_hidden()
     p.click("#save-day")
-    expect(p.locator("#keep-sheet")).to_be_hidden()
+    expect(p.locator("#keep-open")).to_be_visible()
+    it.close("#keep-sheet")
     expect(p.locator("#kept-count")).to_have_text(str(kept + 1))
     # Dates: add, delete, undo, delete again, restore from Us.
     albums = p.locator(".album").count()
@@ -198,6 +207,15 @@ def days(browser):
     expect(p.locator(".album")).to_have_count(albums + 1)
     # Deleting today's photo from the full-screen view brings the empty tile back. Undo restores it.
     it.nav("today")
+    p.click("#daily-mine")
+    p.locator("#viewer-actions").get_by_text("Delete").click()
+    p.click("#confirm-yes")
+    # The one from before takes its place. Without that one the tile is empty again.
+    tile = p.locator(".daily-tile", has=p.locator("#daily-mine"))
+    expect(tile).not_to_have_attribute("data-count", re.compile("."))
+    expect(p.locator("#pair-count")).to_have_text("2 of 2")
+    if p.locator("#viewer").is_visible():
+        it.close("#viewer")
     p.click("#daily-mine")
     p.locator("#viewer-actions").get_by_text("Delete").click()
     p.click("#confirm-yes")
@@ -338,6 +356,10 @@ def plans(browser):
     p.click("#save-plan")
     expect(p.locator("#plan-error")).to_contain_text("Give it a name")
     p.fill('#plan-form [name="title"]', "Stargazing")
+    # Price, itinerary, note and the link wait behind their buttons.
+    for extra in ["price_low", "steps", "note", "link"]:
+        expect(p.locator('#plan-form [name="' + extra + '"]')).to_be_hidden()
+    p.click("#paste-plan")
     p.fill('#plan-form [name="link"]', "javascript:alert(1)")
     p.click("#save-plan")
     expect(p.locator("#plan-error")).to_contain_text("https://")
@@ -353,6 +375,10 @@ def plans(browser):
     rows.first.click()
     expect(rows).to_have_count(0)
     assert p.evaluate("pinTool.value()") == [14.56, 121.02]
+    # What the reader found is open now, and the rest is one tap away.
+    for extra in p.locator("#plan-extras button:visible").all():
+        extra.click()
+    expect(p.locator("#plan-extras")).to_be_hidden()
     p.fill('#plan-form [name="note"]', "")
     p.fill('#plan-form [name="price_low"]', "1,500")
     p.fill('#plan-form [name="price_high"]', "900")
@@ -365,6 +391,8 @@ def plans(browser):
     # Two people editing at once: the second save is told, not silently applied.
     p.click("#plan-edit")
     p.evaluate("client.state.db.plans.find((plan) => plan.title === 'Stargazing').version += 1")
+    if p.locator('[data-add="plan-words"]').is_visible():
+        p.click('[data-add="plan-words"]')
     p.fill('#plan-form [name="note"]', "Blanket")
     p.click("#save-plan")
     expect(p.locator("#plan-error")).to_contain_text("changed this while you were editing")
@@ -399,6 +427,7 @@ def plans(browser):
     expect(p.locator('#plan-form [name="title"]')).to_have_value("New year picnic")
     expect(p.locator('#plan-form [name="day"]')).to_have_value(ahead)
     # A closed post says so and takes a caption or a picture instead. A map link needs no reader at all.
+    p.click("#paste-plan")
     p.fill('#plan-form [name="link"]', "https://www.instagram.com/reel/private1/")
     expect(p.locator("#read-status")).to_contain_text("caption")
     p.fill('#plan-form [name="link"]', "https://www.google.com/maps/place/Sample+Park/@14.5,121.1,17z/data=!3m1!3d14.51!4d121.11")
@@ -470,6 +499,9 @@ def lazy(browser):
     p.locator("#mood-list button", has_text="So sleepy").click()
     expect(p.locator("#pair-count")).to_have_text("2 of 2")
     expect(theirs).to_have_attribute("aria-label", "View their photo")
+    # The tray stays and says so.
+    expect(p.locator("#mood-message")).to_contain_text("Sent")
+    it.close("#mood-sheet")
     expect(p.locator("#mood-daily")).to_be_hidden()
     # Mine in, theirs missing: one nudge a day.
     p.evaluate("""() => { const db = client.state.db; db.daily_photos = db.daily_photos.filter((row) => row.user_id !== "b" || row.day !== coupleDay()); refreshToday(); }""")
@@ -480,7 +512,7 @@ def lazy(browser):
     expect(theirs).to_be_disabled()
     # A photo shared from another app asks first.
     p.evaluate("offerPhoto(new File([new Uint8Array([1])], 'a.jpg', { type: 'image/jpeg' }))")
-    expect(p.locator("#shared-note")).to_contain_text("replaces")
+    expect(p.locator("#shared-note")).to_contain_text("joins")
     it.close("#shared-sheet")
     it.end()
     # The blur is a choice, and each phone remembers it.
@@ -554,24 +586,22 @@ def access(browser):
     p.evaluate("""() => {
       window.sent = [];
       client.auth.resetPasswordForEmail = async (email, options) => { window.sent.push([email, options.redirectTo]); return { error: null }; };
-      client.auth.updateUser = async (change) => { window.sent.push(change.password.length); return { error: null }; };
     }""")
+    # The sample has no account to change, and says so.
     it.nav("style")
-    it.group("#change-password")
+    it.group("#open-account")
+    p.click("#open-account")
     p.click("#change-password")
-    p.fill('#password-form [name="next"]', "short")
     p.click("#password-form .primary")
-    expect(p.locator("#password-message")).to_contain_text("at least 10")
-    p.fill('#password-form [name="next"]', "long enough now")
-    p.click("#password-form .primary")
-    expect(p.locator("#password-sheet")).to_be_hidden()
+    expect(p.locator("#password-message")).to_contain_text("sample")
+    it.close("#password-sheet")
     p.evaluate("showGate('Just for the two of you.')")
     p.click("#forgot")
     expect(p.locator("#gate-message")).to_contain_text("Type your email first")
     p.fill('#login [name="email"]', "one@pair.test")
     p.click("#forgot")
     expect(p.locator("#gate-message")).to_contain_text("a link is on its way")
-    assert p.evaluate("window.sent") == [15, ["one@pair.test", "https://pair.test/"]]
+    assert p.evaluate("window.sent") == [["one@pair.test", "https://pair.test/"]]
     # Session details from a reset link never stay in the address.
     p.goto("https://pair.test/#access_token=a&refresh_token=b&type=recovery")
     p.reload()
@@ -617,12 +647,16 @@ def notes(browser):
     p.click("#keep-day")
     p.fill("#archive-note", "We stayed until closing.")
     p.click("#save-day")
-    expect(p.locator("#gallery-view")).to_be_visible()
-    p.locator("#toast button").click()
+    p.click("#keep-open")
     expect(p.locator("#memory-note")).to_have_text("We stayed until closing.")
-    expect(p.locator("#memory-photos button.photo-note")).to_have_text("Coffee first, always")
-    expect(p.locator("#memory-photos p.photo-note")).to_have_text("Saved you a seat.")
-    p.click("#memory-photos button.photo-note")
+    # Three photos are too many for words under each. A mark says which have some, and the photo itself shows them.
+    expect(p.locator("#memory-photos .noted")).to_have_count(2)
+    p.locator('#memory-photos .photo-cover[aria-label*="Saved you a seat"]').click()
+    expect(p.locator("#viewer-note")).to_have_text("Saved you a seat.")
+    p.click("#viewer .close")
+    p.locator('#memory-photos .photo-cover[aria-label*="Coffee first, always"]').click()
+    expect(p.locator("#viewer-note")).to_have_text("Coffee first, always")
+    p.click('#viewer-actions button:has-text("Edit note")')
     p.fill("#note-text", "")
     p.click("#save-note")
     expect(p.locator("#toast")).to_contain_text("Note removed")
@@ -723,7 +757,9 @@ def asks(browser):
     expect(p.locator("#answer-sheet")).to_be_visible()
     p.click("#answer-yes")
     it.until("client.state.db.asks.some((row) => row.answer === 'yes')")
-    expect(p.locator("#answer-sheet")).to_be_hidden()
+    expect(p.locator("#answer-message")).not_to_be_empty()
+    expect(p.locator("#answer-yes")).to_be_hidden()
+    it.close("#answer-sheet")
     # A note: read theirs, answer with my own, and a half-written one is kept.
     p.click("#open-note")
     expect(p.locator("#answer-sheet")).to_contain_text("jacket")
@@ -734,13 +770,15 @@ def asks(browser):
     expect(p.locator("#letter-text")).to_have_value("Keep it")
     p.click("#send-letter")
     it.until("client.state.db.asks.some((row) => row.kind === 'note' && row.body === 'Keep it')")
+    # The tray is ready for the next one.
+    expect(p.locator("#letter-text")).to_have_value("")
+    it.close("#letter-sheet")
     # Mine goes out with one tap, and my own words work too.
     before = p.evaluate("client.state.db.asks.length")
     p.click("#open-ask")
     p.locator("#ask-kinds button").first.click()
     it.until("(many) => client.state.db.asks.length === many + 1", arg=before)
-    expect(p.locator("#ask-sheet")).to_be_hidden()
-    p.click("#open-ask")
+    expect(p.locator("#ask-sheet")).to_be_visible()
     p.fill("#ask-own", "Back rub")
     p.keyboard.press("Enter")
     it.until("client.state.db.asks.some((row) => row.body === 'Back rub')")
@@ -845,6 +883,7 @@ def past(browser):
     expect(rows).to_have_count(1)
     expect(rows.first).to_contain_text("Bring a jacket.")
     p.fill("#past-search", "JACKET keeping")
+    expect(rows.first).to_contain_text("keeping it")
     # A note opens in its place, and a heart goes out from there.
     rows.first.locator(".past-main").click()
     p.click('#past-list button:text-is("Send a heart")')
@@ -1044,7 +1083,7 @@ def linking(browser):
     assert colors[0] != colors[1], colors
     p.click('nav button[data-view="style"]')
     p.click("#invite")
-    expect(p.locator("#invite-sheet")).to_contain_text("24 hours")
+    expect(p.locator("#invite-sheet")).to_contain_text("type this in")
     p.click("#invite-sheet .close")
     p.evaluate("() => { standin.members.add('a'); standin.db.member_profiles.push({ user_id: 'a', name: '', color: '#f78b64', hair: 'tuft' }); return loadPeople(); }")
     expect(p.locator("#toast")).to_contain_text("two of you now")
@@ -1126,7 +1165,98 @@ def sample(browser):
     context.close()
 
 
-parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample}
+def comfort(browser):
+    """Size, a still background, taking a color off, the same answer twice, where a photo was taken, and getting the app."""
+    phone = dict(has_touch=True, is_mobile=True, device_scale_factor=2)
+    it = Preview(browser, 375, 812, **phone)
+    p = it.page
+    it.nav("style")
+    # The whole page grows or shrinks, keeps its choice, and never scrolls sideways.
+    normal = p.evaluate("innerWidth")
+    for name, wider in [("small", True), ("large", False)]:
+        p.locator('#app-size label', has=p.locator('[value="' + name + '"]')).click()
+        until(p, "([was, wider]) => wider ? innerWidth > was : innerWidth < was", [normal, wider])
+        assert p.evaluate("innerWidth") >= 320
+        for view in views:
+            it.nav(view)
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name, view)
+        it.nav("style")
+    p.reload()
+    it.enter()
+    until(p, "(was) => innerWidth < was", normal)
+    it.nav("style")
+    p.locator('#app-size label', has=p.locator('[value=""]')).click()
+    until(p, "(was) => innerWidth === was", normal)
+    # A still background: nothing on any screen moves without end.
+    p.locator("label.row", has=p.locator("#calm-scenery")).click()
+    expect(p.locator("html")).to_have_attribute("data-still", "")
+    for view in views:
+        it.nav(view)
+        p.wait_for_timeout(500)
+        endless = p.evaluate("document.getAnimations().filter((one) => one.playState === 'running' && one.effect.getComputedTiming().iterations === Infinity).map((one) => one.animationName + ' ' + one.effect.target.className)")
+        assert not endless, (view, endless)
+    it.end()
+
+    it = Preview(browser, 375, 812)
+    p = it.page
+    # A color can be taken off, and any color puts the piece back.
+    it.nav("style")
+    p.evaluate("dresser.open(['Face', 'Cheeks'])")
+    none = p.locator("#dress-sheet .no-color")
+    expect(none).to_be_visible()
+    none.click()
+    expect(none).to_have_attribute("aria-pressed", "true")
+    p.locator("#dress-sheet .no-color ~ button, #dress-sheet button:has(+ .no-color)").first.click()
+    expect(none).to_have_attribute("aria-pressed", "false")
+    it.close("#dress-sheet")
+    # Writing the same thing they wrote is worth a moment. It waits until the tray is closed, and comes once.
+    it.nav("today")
+    said = p.evaluate("client.state.db.asks.find((row) => row.kind === 'note' && row.from_user === 'b').body")
+    p.click("#open-note")
+    p.click("#answer-later")
+    p.fill("#letter-text", said.upper() + "!!")
+    p.click("#send-letter")
+    expect(p.locator("#letter-text")).to_have_value("")
+    expect(p.locator("#match-sheet")).to_be_hidden()
+    it.close("#letter-sheet")
+    expect(p.locator("#match-sheet")).to_be_visible()
+    expect(p.locator("#match-pair .match-card")).to_have_count(2)
+    p.click("#match-five")
+    it.close("#match-sheet")
+    p.evaluate("matches.check()")
+    p.wait_for_timeout(1300)
+    expect(p.locator("#match-sheet")).to_be_hidden()
+    it.end()
+
+    # Where a photo was taken: asked once, then the exact spot by itself.
+    it = Preview(browser, 375, 812, geolocation={"latitude": 14.5571234, "longitude": 121.0234567, "accuracy": 8}, permissions=["geolocation"])
+    p = it.page
+    p.set_input_files("#daily-camera", root / "icon-192.png")
+    expect(p.locator("#where-sheet")).to_be_visible()
+    p.click("#where-yes")
+    expect(p.locator("#where-sheet")).to_be_hidden()
+    it.until("client.state.db.daily_photos.some((row) => row.user_id === 'a' && row.day === coupleDay() && Math.abs(row.latitude - 14.5571234) < .0001 && Math.abs(row.longitude - 121.0234567) < .0001)")
+    p.set_input_files("#daily-camera", root / "icon-512.png")
+    it.until("client.state.db.day_shots.filter((row) => row.user_id === 'a').length === 1 && client.state.db.daily_photos.some((row) => row.user_id === 'a' && row.day === coupleDay() && row.latitude)")
+    expect(p.locator("#where-sheet")).to_be_hidden()
+    it.end()
+
+    # Getting the app, in the words of the phone that asks.
+    for agent, shown, hidden in [("Mozilla/5.0 (Linux; Android 15; A059P) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36", "#about-android", "#about-iphone"),
+                                 ("Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Version/26.1 Mobile/15E148 Safari/604.1", "#about-iphone", "#about-android")]:
+        it = Preview(browser, 375, 740, user_agent=agent)
+        p = it.page
+        it.nav("style")
+        it.group("#install")
+        p.click("#install")
+        expect(p.locator(shown)).to_be_visible()
+        expect(p.locator(hidden)).to_be_hidden()
+        p.locator("#about-phone button[aria-pressed=false]").click()
+        expect(p.locator(hidden)).to_be_visible()
+        it.end()
+
+
+parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")

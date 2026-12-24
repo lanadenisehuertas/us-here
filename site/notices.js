@@ -36,7 +36,7 @@ function createNotices(client, { key, preview, open }) {
   }
 
   async function turnOn() {
-    if (!able) return installed || !/iPhone|iPad/.test(navigator.userAgent) ? "This browser can’t show notifications." : "On iPhone, add the app to your Home Screen first. Then open it from there and try again.";
+    if (!able) return installed || !/iPhone|iPad/.test(navigator.userAgent) ? "This browser can’t show notifications." : "Add the app to your home screen first, then turn this on there.";
     if (!preview) {
       const allowed = await Notification.requestPermission();
       if (allowed === "denied") return "Notifications are blocked. Allow them for this app in your phone’s settings.";
