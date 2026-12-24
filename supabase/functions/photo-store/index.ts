@@ -13,10 +13,10 @@ const encode = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (l
 async function hmac(key: BufferSource, text: string) {
   return crypto.subtle.sign("HMAC", await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]), bytes(text));
 }
-/** A link that allows one method on one file for a while: AWS Signature Version 4 in the address. */
+/** A link that allows one method on one file for a while: AWS Signature Version 4 in the address. A version in the address is signed too. */
 export async function link(method: string, address: string, seconds: number, store: { region: string; id: string; key: string }, now = new Date()) {
   const url = new URL(address), stamp = now.toISOString().replace(/[-:]|\.\d{3}/g, ""), day = stamp.slice(0, 8), scope = day + "/" + store.region + "/s3/aws4_request";
-  const query = [["X-Amz-Algorithm", "AWS4-HMAC-SHA256"], ["X-Amz-Credential", store.id + "/" + scope], ["X-Amz-Date", stamp], ["X-Amz-Expires", String(seconds)], ["X-Amz-SignedHeaders", "host"]]
+  const query = [["X-Amz-Algorithm", "AWS4-HMAC-SHA256"], ["X-Amz-Credential", store.id + "/" + scope], ["X-Amz-Date", stamp], ["X-Amz-Expires", String(seconds)], ["X-Amz-SignedHeaders", "host"], ...url.searchParams]
     .map(([name, value]) => encode(name) + "=" + encode(value)).join("&");
   const request = [method, url.pathname, query, "host:" + url.host + "\n", "host", "UNSIGNED-PAYLOAD"].join("\n");
   const wanted = ["AWS4-HMAC-SHA256", stamp, scope, hex(await crypto.subtle.digest("SHA-256", bytes(request)))].join("\n");
@@ -50,8 +50,8 @@ export async function handle(request: Request): Promise<Response> {
   const { data: person, error: unknown } = await server.auth.getUser(token);
   if (unknown || !person.user) return answer({ problem: "member" }, 401);
 
-  const { put, done, get, bytes: size } = await request.json().catch(() => ({}));
-  const path = String(put ?? done ?? get ?? "");
+  const { put, done, get, drop, bytes: size } = await request.json().catch(() => ({}));
+  const path = String(put ?? done ?? get ?? drop ?? "");
   if (!file.test(path)) return answer({ problem: "path" }, 400);
 
   if (put !== undefined) {
@@ -75,8 +75,18 @@ export async function handle(request: Request): Promise<Response> {
     const { data, error } = await server.rpc("confirm_room", { p_from: person.user.id, p_path: path, p_bytes: held });
     return error || !data ? answer({ problem: "busy" }, 500) : answer({ ok: true });
   }
+  // Someone who erases everything clears their own files, and only in the minutes after typing the password. account.sql asks for the same.
+  const typed = drop === undefined || JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).amr?.some((way: { method?: string; timestamp?: number }) => way.method === "password" && Number(way.timestamp) > Date.now() / 1000 - 600);
+  if (!typed || drop !== undefined && !path.startsWith(person.user.id + "/")) return answer({ problem: "password" }, 403);
   const { data, error } = await server.rpc("place_of_file", { p_from: person.user.id, p_path: path }), store = stores[Number(data) - 1];
   if (error) return answer({ problem: "busy" }, 500);
+  if (drop !== undefined && store?.ready) {
+    // Backblaze only hides a file that is deleted by its name. Deleted by its version, it is gone.
+    const reach = async (method: string, version = "") => fetch(await link(method, store.home + "/" + path + version, 60, store), { method, redirect: "error", signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    const found = await reach("HEAD"), version = found?.headers.get("x-amz-version-id");
+    const gone = found?.ok ? await reach("DELETE", version ? "?versionId=" + encode(version) : "") : found;
+    return gone?.ok || gone?.status === 404 ? answer({ ok: true }) : answer({ problem: "busy" }, 502);
+  }
   return store?.ready ? answer({ url: await link("GET", store.home + "/" + path, 300, store) }) : answer({ problem: "missing" }, 404);
 }
 
