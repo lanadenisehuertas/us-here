@@ -425,6 +425,7 @@ const lidPoint = (e, s, angle, out = 0) => {
 const spot = (point) => point.map((value) => value.toFixed(1)).join(" ");
 // A line along the upper lid that starts as nothing at the nose and gets heavier toward the outer corner.
 const lidLine = (e, s, heavy, from = 158) => {
+  if (e.lined) return "";
   const steps = [...Array(13).keys()].map((n) => from * (1 - n / 12));
   return shape("M" + steps.map((angle) => spot(lidPoint(e, s, angle, -1.5))).join("L") + "L" + steps.reverse().map((angle, n) => spot(lidPoint(e, s, angle, heavy * (1 - n / 12)))).join("L") + "Z", LASH, 'stroke="' + LASH + '" stroke-width="1.5" stroke-linejoin="round"');
 };
@@ -447,36 +448,79 @@ const lashStyles = {
   flutter: (e, s) => e.end ? shutLashes(e, s, 2, 12) : lidLine(e, s, 4) + many(e, s, [[46, 8, 16], [24, 12, 14], [2, 10, 10]]),
   wing: (e, s) => e.end ? shutLashes(e, s, 1, 13) : lidLine(e, s, 3) + flick(e, s, 11)
 };
-// Eyeliner has its own color. A wing leaves the outer corner toward a point that is "out" past the eye and "up" above it.
-const lidStroke = (e, s, heavy, c, from = 165, to = 0) => {
-  const steps = [...Array(13).keys()].map((n) => from + (to - from) * n / 12);
-  return shape("M" + steps.map((angle) => spot(lidPoint(e, s, angle, -1.5))).join("L") + "L" + steps.reverse().map((angle, n) => spot(lidPoint(e, s, angle, heavy * (1 - n / 13)))).join("L") + "Z", c, 'stroke="' + c + '" stroke-width="1.5" stroke-linejoin="round"');
-};
-const lidRim = (e, s, from, to, c, wide, out = 1) => line("M" + [...Array(11).keys()].map((n) => spot(lidPoint(e, s, from + (to - from) * n / 10, out))).join("L"), c, wide);
-// It stops short of the temple, where hair would cover it.
-const wingTip = (e, s, out, up) => [s * Math.min(57, 25 + e.rx + out), -up];
-const innerTip = (e) => Math.max(3.5, 25 - e.rx - 6);
-const wing = (e, s, out, up, c, from = 38) => {
-  const tip = wingTip(e, s, out, up), under = up < 0 ? 24 : -4;
-  return shape("M" + spot(lidPoint(e, s, from, 3.5)) + "Q" + spot([s * (25 + e.rx * .98), up < 0 ? -e.t * .5 : -Math.max(up * .55, e.t * .42)]) + " " + spot(tip) + "Q" + spot([s * (25 + e.rx + out * .4), up < 0 ? 1.5 : -up * .22]) + " " + spot(lidPoint(e, s, under, -1)) + "Z", c, 'stroke="' + c + '" stroke-width="2" stroke-linejoin="round"');
-};
-// A closed eye keeps only the stroke that leaves its corner.
-const shutWing = (e, s, out, up, c) => line("M" + s * 39 + " " + e.end + "l" + s * out + " " + -up, c, 4);
-const winged = (out, up, heavy, more = () => "", from = 27) => (e, s, c) => e.end ? shutWing(e, s, out * .8, up * .6, c) : lidStroke(e, s, heavy, c) + wing(e, s, out, up, c, from) + more(e, s, c);
+// Eyeliner has its own color, and it belongs on an eyelid. So a wide open eye lowers one a little, to about the same height on every eye,
+// and each style is one brush stroke along its edge: a hair's width at the nose, heaviest past the middle, then out into the wing in one curve.
+// heavy: how thick. wing: how far out and up it goes. corner and inner: where the lid ends, 0 is the middle of the eye. low: how much further the lid comes down.
+// tear: the point at the nose. crease: the same stroke again, up in the fold. bare: the lid stays up.
 const linerStyles = {
-  none: () => "",
-  thin: (e, s, c) => e.end ? "" : lidStroke(e, s, 2.2, c), bold: (e, s, c) => e.end ? "" : lidStroke(e, s, 7.5, c, 172, -8),
-  kitten: winged(7, 8, 3, undefined, 20), cat: winged(14, 16, 5), siren: winged(14, 5, 3.5, (e, s, c) => shape("M" + spot(lidPoint(e, s, 168, 1)) + "L" + spot([s * innerTip(e), 3.5]) + "L" + spot(lidPoint(e, s, -166, 0)) + "Z", c, 'stroke="' + c + '" stroke-width="2" stroke-linejoin="round"') + lidRim(e, s, -4, -62, c, 2.4)),
-  straight: winged(13, 0, 4), puppy: winged(9, -8, 4),
-  double: winged(12, 14, 4, (e, s, c) => line("M" + spot(lidPoint(e, s, -20, 2)) + "Q" + spot([s * (25 + e.rx + 3), 5]) + " " + spot(wingTip(e, s, 11, 2)), c, 3)),
-  fishtail: winged(12, 12, 4, (e, s, c) => wing({ ...e, t: e.b * .6 }, s, 9, -8, c, 20)),
-  hollow: (e, s, c) => e.end ? shutWing(e, s, 11, 9, c) : lidStroke(e, s, 2.5, c) + line("M" + spot(lidPoint(e, s, 48, 2)) + "L" + spot(wingTip(e, s, 13, 16)) + "L" + spot(lidPoint(e, s, -14, 2)), c, 3),
-  crease: (e, s, c) => e.end ? "" : lidRim(e, s, 146, 14, c, 2.8, 5.5) + lidStroke(e, s, 2, c), floating: (e, s, c) => e.end ? "" : line("M" + [...Array(9).keys()].map((n) => spot(lidPoint(e, s, 120 - n * 11, 5.5))).join("L") + "L" + spot(wingTip(e, s, 14, e.t * .5 + 7)), c, 3.2),
-  under: (e, s, c) => e.end ? "" : lidRim(e, s, -6, -172, c, 3.4), rimmed: (e, s, c) => e.end ? "" : lidStroke(e, s, 4.5, c, 178, -4) + lidRim(e, s, 0, -180, c, 3.4),
-  lifted: (e, s, c) => e.end ? shutWing(e, s, 9, 7, c) : lidRim(e, s, -100, -14, c, 3.4) + wing(e, s, 12, 14, c, 12),
-  dotted: (e, s, c) => (e.end ? "" : lidStroke(e, s, 3, c)) + [-34, -62, -90].map((angle, n) => { const [x, y] = lidPoint(e, s, angle, 6); return round(x.toFixed(1), y.toFixed(1), 2.3 - n * .3, c); }).join(""),
-  inner: (e, s, c) => e.end ? "" : winged(8, 9, 3.5)(e, s, c) + shape("M" + spot(lidPoint(e, s, 150, 1)) + "Q" + spot([s * (25 - e.rx - 1), 0]) + " " + spot([s * innerTip(e), 6]) + "Q" + spot([s * (25 - e.rx + 1), 5]) + " " + spot(lidPoint(e, s, -150, 1)) + "Z", c, 'stroke="' + c + '" stroke-width="1.5" stroke-linejoin="round"')
+  none: null,
+  thin: { heavy: 2.2, wing: [1.5, 2] }, bold: { heavy: 6.5, wing: [3.5, 5] },
+  kitten: { heavy: 3.4, wing: [6, 7] }, cat: { heavy: 5, wing: [10, 13] }, siren: { heavy: 3.8, low: 3.5, corner: .1, inner: 0, wing: [11, 9], tear: 5 },
+  straight: { heavy: 4, corner: .12, wing: [10.5, 2] }, puppy: { heavy: 4.4, corner: -.2, wing: [7, -4] },
+  double: { heavy: 4, wing: [10, 13], second: [10, 9.5] }, fishtail: { heavy: 4, wing: [9.5, 11], second: [8.5, -8] }, hollow: { heavy: 2.4, wing: [1, 1], open: [10, 15] },
+  crease: { heavy: 3.2, wing: [6, 7], crease: 2.6 }, floating: { bare: true, crease: 3.6, wing: [9, 6] },
+  under: { bare: true, below: 2.8 }, rimmed: { heavy: 5.5, wing: [4, 5], below: 2 }, lifted: { heavy: 2, wing: [1, 1], flick: [10, 9] },
+  dotted: { heavy: 3.2, wing: [5, 6], dots: true }, inner: { heavy: 3, inner: 0, wing: [7, 7], tear: 8 }
 };
+// The lid under a style, measured from the middle of the eye. Both ends lie on the outline of the eye itself.
+const linerLid = (e, { low = 0, inner = .3, corner = .3 }) => {
+  const high = Math.max(.8, (e.lid ? e.t - e.lid * (e.t + e.b) : Math.min(e.t, 12 + Math.max(0, e.t - 12) * .2)) - low), edge = (y) => e.rx * Math.sqrt(Math.max(0, 1 - (y / (y < 0 ? e.t : e.b)) ** 2));
+  return { high, nose: [-edge(high * inner), -high * inner], out: [edge(high * corner) - .6, -high * corner] };
+};
+const linerAt = (s) => (x, y) => (s * (25 + x)).toFixed(1) + " " + y.toFixed(1);
+const inked = (d, c) => shape(d, c, 'stroke="' + c + '" stroke-width="1.2" stroke-linejoin="round"');
+// Hair hangs at the temples, so no wing goes further than this.
+const wingEnd = (e, [far, up], from) => [Math.min(29.5, e.rx + far), from - up - (e.tilt ?? 0) * .3];
+function lidBrush(e, s, c, lid, heavy, wing, tear = 0) {
+  const at = linerAt(s), { high, nose, out } = lid, rx = e.rx, tip = wingEnd(e, wing, out[1]), far = Math.max(1, tip[0] - rx), up = out[1] - tip[1], roof = -high - heavy * .82, lean = Math.atan2(up, far), pull = Math.hypot(far, up) * .8, point = Math.min(tear, Math.max(0, 22.5 - rx));
+  return inked("M" + (point ? at(nose[0] - point, nose[1] + point * .45) + "Q" + at(nose[0], nose[1] - .5) + " " + at(nose[0] + rx * .1, -high * .5) : at(...nose)) +
+    "C" + at(nose[0] + rx * .16, Math.min(nose[1] - 2, roof * .78)) + " " + at(-rx * .42, roof) + " " + at(rx * .1, roof) +
+    "C" + at(rx * .58, roof) + " " + at(tip[0] - Math.cos(lean) * pull, tip[1] + Math.sin(lean) * pull - heavy * .5) + " " + at(...tip) +
+    "Q" + at(out[0] + (tip[0] - out[0]) * .5, out[1] - up * .26 + 1) + " " + at(...out) + lidEdge(e, s, lid, true) + "Z", c);
+}
+// The edge of the lid, from the outer corner to the nose or back.
+const lidEdge = (e, s, { high, nose, out }, back) => {
+  const at = linerAt(s), rx = e.rx, points = [[out[0] - rx * .14, -high * .82], [rx * .5, -high], [rx * .06, -high], [-rx * .46, -high], [nose[0] + rx * .12, Math.min(nose[1] - 1, -high * .72)], nose];
+  const way = back ? points : [...points.slice(0, -1).reverse(), out];
+  return "C" + way.slice(0, 3).map((point) => at(...point)).join(" ") + "C" + way.slice(3).map((point) => at(...point)).join(" ");
+};
+// Along the lower lashes: nothing at the nose, fullest below the outer corner.
+const lowerBrush = (e, s, c, heavy, from = -168, to = -4) => {
+  const steps = Array.from({ length: 15 }, (_, n) => n / 14), angle = (n) => from + (to - from) * n;
+  return inked("M" + steps.map((n) => spot(lidPoint(e, s, angle(n), -.6))).join("L") + "L" + steps.reverse().map((n) => spot(lidPoint(e, s, angle(n), heavy * Math.sin(Math.PI * n ** 1.7)))).join("L") + "Z", c);
+};
+const leaf = (s, c, from, tip, to, sag = 1.5) => inked("M" + linerAt(s)(...from) + "Q" + linerAt(s)((from[0] + tip[0]) / 2, (from[1] + tip[1]) / 2 + sag) + " " + linerAt(s)(...tip) + "Q" + linerAt(s)((to[0] + tip[0]) / 2, (to[1] + tip[1]) / 2 + sag) + " " + linerAt(s)(...to) + "Z", c);
+function drawLiner(e, s, c, kind) {
+  const style = linerStyles[kind];
+  if (!style) return "";
+  const { heavy, wing = [0, 0], tear, second, open, crease, below, flick, dots } = style, reach = open ?? flick ?? wing;
+  const spots = dots ? [-34, -62, -90].map((angle, n) => { const [x, y] = lidPoint(e, s, angle, 6); return round(x.toFixed(1), y.toFixed(1), 2.3 - n * .3, c); }).join("") : "";
+  // A closed eye is one curve. It keeps the wing, which carries on from its outer end.
+  if (e.end) return (style.bare && style.below ? "" : line(e.path, c, 5.5, 'transform="translate(' + s * 25 + ' 0)"')) +
+    (reach[0] < 3 ? "" : e.end > 0 ? leaf(s, c, [7, e.end - 9], [14 + reach[0], e.end - 4 - reach[1] * .45], [13, e.end + 2.4], 1.8) : leaf(s, c, [8.5, e.end + 2], [14 + reach[0], e.end - 3 - Math.max(2, reach[1]) * .6], [12, e.end + 5], 2.4)) + spots;
+  const lid = linerLid(e, style), at = linerAt(s), corner = [lid.out[0], lid.out[1]];
+  let drawn = heavy ? lidBrush(e, s, c, lid, heavy, wing, tear) : "";
+  if (crease) {
+    const fold = Math.max(e.t + (style.bare ? 3 : 1), lid.high + (heavy ?? 0) + 4);
+    drawn += lidBrush({ ...e, rx: e.rx - 1 }, s, c, { high: fold, nose: [-e.rx * .6, -fold * .86], out: [e.rx * .86, -fold * .52] }, crease, style.bare ? wing : [2, 3]);
+  }
+  if (second) { const [x, y] = second[1] < 0 ? [e.rx * .96, e.b * .26] : [e.rx * .9, e.b * .42]; drawn += leaf(s, c, [x + .8, y - 1.8], wingEnd(e, second, y), [x - 3, y + 3], second[1] < 0 ? -1 : 2.2); }
+  if (open) { const tip = wingEnd(e, open, corner[1]); drawn += line("M" + at(e.rx * .3, -lid.high - 2) + "C" + at(e.rx * .7, -lid.high - 2) + " " + at(tip[0] - 7, tip[1] + 5) + " " + at(...tip) + "Q" + at((tip[0] + e.rx) / 2 + 1, corner[1] + 1) + " " + at(e.rx - .2, corner[1] + 5.5), c, 2.3); }
+  if (below) drawn += lowerBrush(e, s, c, below);
+  // Turned around: it grows out of the lower lashes and lifts the corner from below.
+  if (flick) {
+    const tip = wingEnd(e, flick, 0), steps = Array.from({ length: 9 }, (_, n) => -112 + n * 11.5);
+    drawn += inked("M" + steps.map((angle, n) => spot(lidPoint(e, s, angle, n * .5 - .4))).join("L") + "Q" + at(e.rx + 4.5, 0) + " " + at(...tip) + "Q" + at(e.rx + 1.5, -3) + " " + spot(lidPoint(e, s, 4, -.4)) + "L" + steps.reverse().map((angle) => spot(lidPoint(e, s, angle, -.6))).join("L") + "Z", c);
+  }
+  return drawn + spots;
+}
+// The lowered lid itself, for the inside of the eye.
+function drawLid(e, s, fill, kind) {
+  const style = linerStyles[kind];
+  if (!style || style.bare) return "";
+  const at = linerAt(s), lid = linerLid(e, style);
+  return shape("M" + at(-e.rx - 6, lid.nose[1]) + "L" + at(...lid.nose) + lidEdge(e, s, lid) + "L" + at(e.rx + 6, lid.out[1]) + "V-60H" + (s * (19 - e.rx)).toFixed(1) + "Z", fill);
+}
 const noseStyles = {
   oval: (c) => oval(0, 14, 6, 9, c), dot: (c) => round(0, 15, 5, c), long: (c) => box(-6, 0, 12, 27, 6, c), wide: (c) => oval(0, 16, 11, 7, c),
   point: (c) => shape("M-1 6L8 21H-5Z", c, 'stroke="' + c + '" stroke-width="5" stroke-linejoin="round"'), hook: (c) => line("M3 6V18H-5", c, 5), big: (c) => round(0, 15, 12, c),

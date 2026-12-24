@@ -491,20 +491,22 @@ function headAnd(look, { color, tone, b, id, metal, skin, shade, cloth, x, y, mo
     return round(cx, 0, r, iris) + (e.pupil === "ring" ? round(cx, 0, r * .62, "#fffaf4") + round(cx, 0, r * .3, iris) : round(cx, 0, r * .52, iris === eyeTones.white ? "#8d8896" : "#1c0d2b")) + round(cx + r * .33, -r * .33, e.shine ? r * .4 : r * .24, "#fff") + (e.shine ? round(cx - r * .38, r * .38, r * .22, "#fff") : "");
   };
   const eyes = '<clipPath id="' + id + '-eye">' + window2 + "</clipPath>" + open + '<g clip-path="url(#' + id + '-eye)"><g class="pupils" transform="translate(' + x * 7 + " " + y * 7 + ')">' + both(pupil) + "</g>" +
-    (e.lid ? box(-54, -50, 108, 50 - e.t + e.lid * (e.t + e.b), 0, shade) : "") + '<rect class="lid" x="-54" y="-76" width="108" height="52" fill="' + shade + '"/></g>' +
+    (e.lid ? box(-54, -50, 108, 50 - e.t + e.lid * (e.t + e.b), 0, shade) : "") + (e.bare || e.closed ? "" : both((s) => shut(s) ? "" : "<g" + eyeOutline(s * 25, eyeFor(s), s).turn + ">" + drawLid(eyeFor(s), s, shade, look.liner) + "</g>")) + '<rect class="lid" x="-54" y="-76" width="108" height="52" fill="' + shade + '"/></g>' +
     both((s) => shut(s) ? line(e.closed ?? "M-14 4Q0 -9 14 4", ink, 5.5, 'transform="translate(' + s * 25 + ' 0)"') : e.crease ? line("M" + s * (25 - 19) + " -11Q" + s * 25 + " -19 " + s * (25 + 21) + " -8", ink, 3) : "");
-  const lashFrame = e.bare ? { rx: e.bare, t: e.bare, b: e.bare } : e.closed ? { rx: 14, t: 4, b: 8, end: Number(e.closed.split(/[ Q]/)[1]) } : null;
+  const lashFrame = e.bare ? { rx: e.bare, t: e.bare, b: e.bare } : e.closed ? { rx: 14, t: 4, b: 8, end: Number(e.closed.split(/[ Q]/)[1]), path: e.closed } : null;
   const liner = both((s) => {
     const eye = lashFrame ?? eyeFor(s);
-    return shut(s) && !e.closed ? "" : "<g" + eyeOutline(s * 25, eye, s).turn + ">" + linerStyles[look.liner](eye, s, tone(makeupTones, look.linerColor)) + "</g>";
+    return shut(s) && !e.closed ? drawLiner({ rx: 14, t: 4, b: 8, end: 4, path: "M-14 4Q0 -9 14 4" }, s, tone(makeupTones, look.linerColor), look.liner) : "<g" + eyeOutline(s * 25, eye, s).turn + ">" + drawLiner(eye, s, tone(makeupTones, look.linerColor), look.liner) + "</g>";
   });
+  // With eyeliner on, the lashes grow out of its lid.
+  const lined = linerStyles[look.liner]?.heavy ? linerStyles[look.liner] : null;
   const lashes = both((s) => {
     const eye = lashFrame ?? eyeFor(s);
-    return shut(s) && !e.closed ? "" : "<g" + eyeOutline(s * 25, eye, s).turn + ">" + lashStyles[look.lashes](eye, s) + "</g>";
+    return shut(s) && !e.closed ? "" : "<g" + eyeOutline(s * 25, eye, s).turn + ">" + lashStyles[look.lashes](lined && !eye.end ? { ...eye, t: linerLid(eye, lined).high, lined: true } : eye, s) + "</g>";
   });
 
   const browColor = look.hair === "none" ? darker(skin, .5) : contrast(hairColor, skin) < 1.45 ? (dark ? mixColor(skin, "#ffc9b0", .24) : darker(hairColor, .45)) : hairColor;
-  const makeup = makeupStyles[look.makeup], makeupTone = tone(makeupTones, look.makeupColor), browAt = -size - 9, frown = mood === "worried" ? "worried" : look.brows;
+  const makeup = makeupStyles[look.makeup], makeupTone = tone(makeupTones, look.makeupColor), browAt = -size - 9 - (linerStyles[look.liner]?.crease ? Math.max(0, 21 - size) : 0), frown = mood === "worried" ? "worried" : look.brows;
   const brow = (s) => browStyles[frown] ? '<g transform="translate(' + s * 26 + " " + (look.eyes === "uneven" && s > 0 ? -23 : browAt) + ") scale(" + s + ' 1)">' + line(browStyles[frown], browColor, browWidth[look.brows] ?? 7) + "</g>" : "";
   const lip = look.lipColor === "natural" ? mixColor(skin, "#d9304f", .62) : tone(lipTones, look.lipColor);
   const bare = look.lipColor === "none", said = bare && hasLips(look.mouth) ? { lips: "flat", pout: "small", kiss: "small" }[look.mouth] ?? look.mouth : look.mouth;
