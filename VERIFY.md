@@ -4,7 +4,7 @@
 
 - Chrome 159 and WebKit 26.6 on Windows passed the Playwright preview smoke test. These were isolated browser contexts using sample data and intercepted requests. They do not validate a production Supabase session.
 - The suite covers the five views at 320px, the main flow at 390px, music link cleanup, adding a daily photo, saving a pair with a song, retaking and checking the old photo path, keeping and reopening a promise, adding two gallery JPEGs, the photo map and its story, placing photos, asks and their answers, filling a plan from a link, searching for a place, a date that comes early, a date added ahead of time, the widget editor and its privacy and local preferences, the question of the day, and linking up with a code against a stand-in for the sign-in library.
-- PART runs one part of the smoke test: layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question or linking. The parts don't depend on each other, so two or three can run at the same time.
+- PART runs one part of the smoke test: layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters or linking. Letters needs Chrome. The parts don't depend on each other, so two or three can run at the same time.
 - Run from the repository root with Node 24+ and Python Playwright. The default test uses installed Google Chrome. Set ENGINE to webkit after installing Playwright WebKit to exercise that engine.
 
 ```sh
@@ -17,7 +17,7 @@ python tests/smoke.py
 python tests/pair.py
 ```
 
-`tests/pair.py` is the closest thing to two real phones: WebKit and Chrome, each with an account of its own, against a local copy of the project with every SQL file. It has its own parts and takes PART and PORT, so several can run at once.
+`tests/pair.py` is the closest thing to two real phones: WebKit and Chrome, each with an account of its own, against a local copy of the project with every SQL file. It has its own parts and takes PART and PORT, so several can run at once. ENGINE=chrome gives both phones Chrome, for a computer where the two browsers crash side by side.
 
 The Node tests also check about 900 color pairs for readable words, that every called function exists, and that `tools/stage.mjs` refuses placeholders and secret keys.
 
@@ -48,6 +48,8 @@ No live database, hosted URL, physical device or native widget was tested in thi
 19. Link up from nothing: make the first code in SQL Editor, join with it on one phone, invite the other. Check that a third account can't join, that a wrong code says so, and that no account can be made when no code is waiting.
 20. Open `https://YOUR-SITE/.well-known/assetlinks.json` and look at the site's headers. Both should match the staged folder. Publish a small change and check both phones pick it up after being closed once.
 21. Use **Sign out everywhere else** on one phone and check the other one and the widget ask for a password within an hour.
+22. On the Nothing Phone, swipe back from every screen and with a tray open. A tray closes first, a screen leads to Today, and Today leaves the app. Set the largest letters in the phone's settings and look at all five screens. Turn on Battery Saver, wait an hour and check how old the widget is.
+23. Open **Look back** on both phones. Search with the keyboard open, open a note, a song and a date, and come back to the same place in the list.
 22. Play **Our story** on each phone with real photos, then save it as a video, with sound, and send it to the other. Check it opens on the title and that each print lands on its note. It was only recorded in desktop browsers.
 23. Search for a place near you, paste a short map link from the phone's own map app, and add photos taken with location on. Check the name, the pin and the day.
 24. On the iPhone, set a wallpaper picture for a see-through widget and check it lines up in each spot.

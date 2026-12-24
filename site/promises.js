@@ -27,7 +27,7 @@ function createPromiseBook(client, { people, remove, changed }) {
 
   let viewer;
   let channel;
-  let plot = { ids: [], kinds: [], tones: [] }, latest = null;
+  let plot = { ids: [], kinds: [], tones: [] };
   let shown = "keep";
   let rows = [];
   let nextOffset = 0;
@@ -109,6 +109,7 @@ function createPromiseBook(client, { people, remove, changed }) {
       const direction = directionForViewer(promise);
       const item = node("li", "", "promise-card" + (promise.kind === "forever" ? " forever" : "") + (direction === "both" ? " both" : "") + (promise.body.length > 150 ? " long" : ""));
       const color = direction === "partner" ? pair.them.color : pair.me.color;
+      item.dataset.id = promise.id;
       item.style.setProperty("--n", Math.min(index, 7));
       item.style.setProperty("--fill", color);
       item.style.setProperty("--on", onColor(color));
@@ -169,8 +170,53 @@ function createPromiseBook(client, { people, remove, changed }) {
     }
   }
 
-  // The garden above the list holds every promise, whichever list is open.
-  function draw() { garden.innerHTML = plot.ids?.length ? worlds.bed(plot.kinds, plot.tones) : ""; }
+  // The garden above the list holds every promise, whichever list is open. With many of them it goes on to the left, back to the first one,
+  // and only the beds that are in view or next to it are drawn.
+  const fill = (box) => { if (!box.firstChild) box.innerHTML = worlds.bed(box.bed, plot.tones); };
+  const gardener = new IntersectionObserver((seen) => { for (const { target, isIntersecting } of seen) if (isIntersecting) fill(target); else target.replaceChildren(); }, { root: garden, rootMargin: "0px 60%" });
+  function draw() {
+    const beds = worlds.beds(plot.kinds), same = beds.length === garden.childElementCount, was = garden.scrollLeft;
+    gardener.disconnect();
+    garden.classList.toggle("many", beds.length > 1);
+    garden.replaceChildren(...beds.map((bed) => Object.assign(node("div", "", "bed"), { bed })));
+    garden.scrollLeft = same ? was : garden.scrollWidth;
+    for (const box of garden.children) {
+      if (Math.abs(box.offsetLeft - garden.scrollLeft) < garden.clientWidth) fill(box);
+      gardener.observe(box);
+    }
+  }
+  const seatOf = (id) => {
+    const spot = plot.ids.indexOf(id), box = spot < 0 ? null : [...garden.children].find(({ bed }) => bed.some(({ n }) => n === spot));
+    if (box) fill(box);
+    return { spot, box, seat: box?.querySelector('[data-n="' + spot + '"]') };
+  };
+  // A plant leads to its promise.
+  garden.addEventListener("click", (event) => {
+    const spot = Number(event.target.closest(".plant")?.dataset.n ?? -1);
+    if (spot >= 0) void find({ id: plot.ids[spot], kind: plot.kinds[spot] });
+  });
+  async function find({ id, kind }) {
+    const { seat } = seatOf(id), activeSession = session;
+    if (seat) play(seat, [{ transform: "none" }, { transform: "scale(1.08,.9)" }, { transform: "scale(.96,1.06)" }, { transform: "none" }], { duration: 360, easing: "ease-out", fill: "none" });
+    feel.play("tap");
+    if (shown !== kind) press(kind);
+    // As far down as the promise is. Another load can get in between, so it stops when nothing more comes.
+    for (let had = -1; !rows.some((row) => row.id === id) && rows.length > had;) {
+      had = rows.length;
+      await load(rows.length > 0);
+      if (activeSession !== session || view.hidden) return;
+    }
+    const card = [...list.children].find((item) => item.dataset.id === id);
+    if (!card) return;
+    // The cards stick while they scroll, so their real places only show without that.
+    list.classList.add("flat");
+    const top = Math.max(0, scrollY + card.getBoundingClientRect().top - 90), far = top - scrollY;
+    list.classList.remove("flat");
+    // A long way is a jump and a short glide, not a ride past everything in between.
+    if (Math.abs(far) > 900) scrollTo(0, top - Math.sign(far) * 420);
+    scrollTo({ top, behavior: calmMotion.matches ? "auto" : "smooth" });
+    play(card, [{ transform: "none" }, { transform: "scale(1.03)" }, { transform: "none" }], { duration: 420, delay: 260, easing: "ease-in-out", fill: "none" });
+  }
   // New colors reach the plants that already stand there.
   function recolor() {
     const pair = people(), tones = [pair.me.color, pair.them.color];
@@ -178,15 +224,13 @@ function createPromiseBook(client, { people, remove, changed }) {
     plot = { ...plot, tones };
     draw();
   }
+  const kindOf = (promise) => promise.kept_at ? "kept" : promise.kind;
   async function plant() {
     const current = ++planted;
     try {
       const { data, error } = await client.from("promises").select("id, kind, kept_at, created_at").is("removed_at", null).order("created_at", { ascending: true });
       if (error || current !== planted) return;
-      // There is room for eleven plants. The newest ones stand there, and one that was only just kept.
-      const pair = people(), kindOf = (promise) => promise.kept_at ? "kept" : promise.kind, near = data.slice(-11), just = near.some(({ id }) => id === latest) ? null : data.find(({ id }) => id === latest);
-      if (just) near[0] = just;
-      const next = { ids: near.map(({ id }) => id), kinds: near.map(kindOf), tones: [pair.me.color, pair.them.color] };
+      const pair = people(), next = { ids: data.map(({ id }) => id), kinds: data.map(kindOf), tones: [pair.me.color, pair.them.color] };
       if (JSON.stringify(next) !== JSON.stringify(plot)) {
         plot = next;
         draw();
@@ -199,13 +243,16 @@ function createPromiseBook(client, { people, remove, changed }) {
     } catch {}
   }
 
-  function filter(next) {
+  function press(next) {
     shown = next;
     for (const [button, name] of [[openFilter, "keep"], [foreverFilter, "forever"], [keptFilter, "kept"]]) button.setAttribute("aria-pressed", String(name === next));
     rows = [];
     nextOffset = 0;
     list.replaceChildren();
     more.hidden = true;
+  }
+  function filter(next) {
+    press(next);
     void load();
   }
 
@@ -221,7 +268,6 @@ function createPromiseBook(client, { people, remove, changed }) {
       if (activeSession !== session) return;
       if (error) throw error;
       if (data && keep) {
-        latest = promise.id;
         if (!plot.ids.includes(promise.id)) await plant();
         if (activeSession !== session) return;
         await bloom(promise, button.closest(".promise-card"));
@@ -239,10 +285,11 @@ function createPromiseBook(client, { people, remove, changed }) {
 
   // A kept promise folds into a seed in its own colors, goes up into the garden and opens there, on the plant it always had.
   async function bloom(promise, card) {
-    const spot = plot.ids.indexOf(promise.id), seat = garden.querySelectorAll(".plant")[spot];
+    const { spot, box, seat } = seatOf(promise.id);
+    if (box) garden.scrollLeft = box.offsetLeft - (garden.clientWidth - box.offsetWidth) / 2;
     const open = () => {
       if (!seat?.isConnected) return;
-      seat.innerHTML = worlds.plant("kept", plot.tones, spot);
+      seat.querySelector(".grown").innerHTML = worlds.plant("kept", plot.tones, spot);
       plot.kinds[spot] = "kept";
       const ground = seat.querySelector(".under").getBoundingClientRect();
       scene.watch(ground.left + ground.width / 2, ground.top - 50);
@@ -384,6 +431,9 @@ function createPromiseBook(client, { people, remove, changed }) {
     refresh() {
       return load();
     },
+    // From Look back: who made it, and the way to it.
+    about: (promise) => ({ both: "Both of us", self: "You promised", partner: (people().them.name || "They") + " promised" }[directionForViewer(promise)]) + (promise.kept_at ? ", kept" : promise.kind === "forever" ? ", forever" : ""),
+    show: (promise) => find({ id: promise.id, kind: kindOf(promise) }),
     render() {
       recolor();
       if (rows.length) render();
@@ -394,7 +444,7 @@ function createPromiseBook(client, { people, remove, changed }) {
       request += 1;
       planted += 1;
       plot = { ids: [], kinds: [], tones: [] };
-      latest = null;
+      gardener.disconnect();
       garden.replaceChildren();
       if (channel) void client.removeChannel(channel);
       channel = undefined;

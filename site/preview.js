@@ -87,7 +87,7 @@ function createPreview(day, member = "a", state = null) {
       lte(field, value) { filters.push((row) => row[field] <= value); return this; },
       is(field, value) { filters.push((row) => (row[field] ?? null) === value); return this; },
       not(field, op, value) { filters.push((row) => (row[field] ?? null) !== value); return this; },
-      order(key) { sort.push(key); return this; },
+      order(key, { ascending = true } = {}) { sort.push([key, ascending ? 1 : -1]); return this; },
       limit(count) { end = count; return this; },
       range(first, last) { start = first; end = last + 1; return this; },
       single() { one = true; return this; },
@@ -95,7 +95,7 @@ function createPreview(day, member = "a", state = null) {
       then(resolve, reject) {
         let rows = added ? [insert(table, added)] : db[table].filter((row) => filters.every((test) => test(row)));
         if (patch) rows.forEach((row) => Object.assign(row, patch, table === "plans" ? { version: row.version + 1 } : {}));
-        for (const key of sort.reverse()) rows.sort((a, b) => String(b[key]).localeCompare(String(a[key])));
+        for (const [key, way] of sort.reverse()) rows.sort((a, b) => way * String(a[key]).localeCompare(String(b[key])));
         rows = rows.slice(start, end);
         if (table === "memories") rows = rows.map((memory) => ({ ...memory, photos: db.photos.filter((photo) => photo.memory_id === memory.id) }));
         return Promise.resolve({ data: structuredClone(one ? rows[0] : rows) }).then(resolve, reject);

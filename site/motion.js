@@ -116,6 +116,31 @@ const trays = {
   }
 };
 
+/* A long list arrives a page at a time, as its end comes near. "first" is how much stands there at once, and "root" is what scrolls. */
+function inPages(box, list, draw, { size = 40, first = size, root = null } = {}) {
+  box.pages?.disconnect();
+  const end = document.createElement(box.matches("ul, ol") ? "li" : "i");
+  end.className = "page-end";
+  end.setAttribute("aria-hidden", "true");
+  let at = 0;
+  const next = (count) => {
+    end.before(...list.slice(at, at + count).map((one, n) => draw(one, at + n)));
+    box.drawn = at = Math.min(at + count, list.length);
+    if (at < list.length) return true;
+    watch.disconnect();
+    end.remove();
+  };
+  const watch = new IntersectionObserver((seen) => {
+    if (!seen.some((entry) => entry.isIntersecting) || !next(size)) return;
+    // Asked again, because an end that is still in reach says nothing new by itself.
+    watch.unobserve(end);
+    watch.observe(end);
+  }, { root, rootMargin: "700px" });
+  box.pages = watch;
+  box.replaceChildren(end);
+  if (next(first)) watch.observe(end);
+}
+
 /* One short message at a time, with an optional undo. */
 const toast = {
   show(text, action, run) {

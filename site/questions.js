@@ -95,7 +95,7 @@ const dayQuestions = [
 ];
 const questionFor = (day) => dayQuestions[Math.floor(Date.parse(day + "T00:00:00Z") / 864e5) % dayQuestions.length];
 
-function createQuestions(client, { people, today, seen, remember }) {
+function createQuestions(client, { people, today, seen, remember, changed }) {
   const byId = (id) => document.getElementById(id);
   const sheet = byId("question-sheet"), form = byId("question-form"), field = byId("question-text"), chip = byId("open-question"), message = byId("question-message"), send = byId("send-answer");
   let owner = null, rows = [], busy = false, request = 0, timer = 0, changing = false;
@@ -117,7 +117,8 @@ function createQuestions(client, { people, today, seen, remember }) {
   // For a day on the road. Nothing to show when only one of you answered.
   function pair({ question, mine, theirs }) {
     const block = element("div", "", "answered");
-    block.append(element("h4", question), said("them", theirs.body), said("me", mine.body));
+    if (question) block.append(element("h4", question));
+    for (const [who, one] of [["them", theirs], ["me", mine]]) if (one?.body) block.append(said(who, one.body));
     return block;
   }
   function render() {
@@ -132,9 +133,6 @@ function createQuestions(client, { people, today, seen, remember }) {
     byId("question-pair").replaceChildren(...both ? [said("them", theirs.body), said("me", mine.body)] : mine && !changing ? [said("me", mine.body)] : []);
     byId("question-wait").textContent = both ? "" : theirs ? them() + " already answered. Yours opens it." : mine && !changing ? "It opens for both of you once " + (people().them.name || "they") + (people().them.name ? " answers." : " answer.") : "Neither of you sees the other’s answer until both are in.";
     byId("question-change").hidden = !mine || both || changing;
-    const old = [...new Set(rows.map((row) => row.day))].filter((day) => day !== now.day).map((day) => pick(rows, day)).filter((one) => one.mine && one.theirs).slice(0, 5);
-    byId("question-before").hidden = !old.length || writing;
-    byId("question-old").replaceChildren(...old.map(pair));
   }
   async function refresh() {
     if (!owner) return;
@@ -146,6 +144,7 @@ function createQuestions(client, { people, today, seen, remember }) {
     const waited = pick(rows, day);
     rows = data;
     render();
+    changed();
     const now = pick(rows, day);
     if (sheet.open && now.mine && now.theirs && waited.mine && !waited.theirs) opened();
     wait();
@@ -212,6 +211,8 @@ function createQuestions(client, { people, today, seen, remember }) {
 
   return {
     render, refresh, open,
+    // Two answers without their question, for a list that already says it.
+    block: ({ mine, theirs }) => pair({ mine, theirs }),
     // The answers of one day, for its page. Nothing when there aren't two.
     async on(day) {
       let one = pick(rows, day);
@@ -240,7 +241,7 @@ function createQuestions(client, { people, today, seen, remember }) {
       changing = false;
       draft.done();
       form.reset();
-      for (const id of ["question-title", "question-pair", "question-wait", "question-old", "question-message", "question-chip"]) byId(id).replaceChildren();
+      for (const id of ["question-title", "question-pair", "question-wait", "question-message", "question-chip"]) byId(id).replaceChildren();
     }
   };
 }

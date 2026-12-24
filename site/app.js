@@ -26,7 +26,7 @@ let selectedPin;
 let saving = false;
 let heicLoader;
 let imageObserver;
-let promiseBook, planBook, notices, backup, welcome, asks, questions, widget, link;
+let promiseBook, planBook, notices, backup, welcome, asks, questions, widget, link, past;
 let authCheck = 0;
 let view = "gate";
 let previewing = false;
@@ -523,6 +523,7 @@ function showMemories() {
   renderGallery();
   atlas.changed();
   followAlbum();
+  past?.changed();
 }
 // The other phone may change or delete the date that is open here.
 const albumState = (memory) => memory && JSON.stringify([memory.title, memory.date, memory.place, memory.note, orderedPhotos(memory).map((photo) => [photo.id, photo.note])]);
@@ -587,19 +588,23 @@ function renderGallery() {
   calendar?.render();
   // Only these covers. An open album is still waiting for its own.
   for (const image of gallery.querySelectorAll("img")) imageObserver.unobserve(image);
-  gallery.replaceChildren();
+  // One year after the other, a few rows at a time. Coming back from an album finds as many as before.
+  const years = [...new Set(dates.map((memory) => memory.date.slice(0, 4)))];
+  const lines = years.length < 2 ? dates : years.flatMap((year) => [{ year }, ...dates.filter((memory) => memory.date.startsWith(year))]);
+  inPages(gallery, lines, albumCard, { size: 12, first: Math.max(12, gallery.drawn ?? 0) });
   if (!dates.length) gallery.append(element("p", "Trips, dinners, first times. Add one with photos and a map pin.", "quiet"));
-  for (const memory of dates) {
-    const photos = orderedPhotos(memory);
-    const album = element("button", "", "album");
-    album.type = "button";
-    album.addEventListener("click", () => openAlbum(memory.id));
-    const info = element("div", "", "album-info");
-    info.append(element("strong", memory.title), element("span", dateLine(memory)));
-    album.append(makeCover(photos.find((photo) => photo.preview_path) ?? photos[0]), info);
-    gallery.append(album);
-  }
   scene.aim();
+}
+function albumCard(memory) {
+  if (memory.year) return element("h3", memory.year, "year");
+  const photos = orderedPhotos(memory);
+  const album = element("button", "", "album");
+  album.type = "button";
+  album.addEventListener("click", () => openAlbum(memory.id));
+  const info = element("div", "", "album-info");
+  info.append(element("strong", memory.title), element("span", dateLine(memory)));
+  album.append(makeCover(photos.find((photo) => photo.preview_path) ?? photos[0]), info);
+  return album;
 }
 
 function openAlbum(id) {
@@ -735,8 +740,14 @@ const calendar = createCalendar({
   saved: savedDay,
   // A flag on the road: a date they went on.
   marked(day) {
-    const date = memories.find((memory) => !memory.pair_day && memory.date === day);
-    return date ? { title: date.title, open: () => openAlbum(date.id) } : null;
+    const dates = memories.filter((memory) => !memory.pair_day && memory.date === day);
+    return dates.length ? { title: dates.map((date) => date.title).join(", "), open: () => dates.length === 1 ? openAlbum(dates[0].id) : past.show("date", dayWords(day, { month: "long", day: "numeric", year: "numeric" })) } : null;
+  },
+  // For picking a month: where it all began, and how much each month holds.
+  history() {
+    const counts = new Map(), all = memories.map((memory) => memory.date);
+    for (const date of all) counts.set(date.slice(0, 7), (counts.get(date.slice(0, 7)) ?? 0) + 1);
+    return { counts, first: [...all, since].filter(Boolean).sort()[0] };
   },
   async load(from, to) {
     try {
@@ -904,7 +915,30 @@ function switchView(next) {
   if (next === "gallery" || next === "map") syncGallery();
   if (next === "today" || next === "style") void refreshToday();
   if (next === "promises") void promiseBook?.refresh();
+  stepBack.follow();
 }
+// On Android a swipe from the edge goes one step back. From every other screen that step is Today, like in other apps, and from Today it leaves.
+// iPhones have no such gesture between tabs, so nothing is added there.
+const stepBack = {
+  on: /Android/.test(navigator.userAgent), homing: false,
+  follow() {
+    if (!this.on || this.homing) return;
+    const away = Boolean(history.state?.away);
+    if (view !== "today" && !away) history.pushState({ away: true }, "");
+    else if (view === "today" && away) { this.homing = true; history.back(); }
+  },
+  arrived() {
+    // The step was ours. Someone who already went on to another screen needs a new one.
+    if (this.homing) { this.homing = false; return this.follow(); }
+    if (!this.on || view === "today" || history.state?.away) return;
+    const tray = [...document.querySelectorAll("dialog[open]")].at(-1);
+    if (!tray) return switchView("today");
+    // Most browsers close a tray on this gesture by themselves. For the others it goes first, and the screen stays.
+    tray.dispatchEvent(new Event("cancel", { cancelable: true }));
+    this.follow();
+  }
+};
+window.addEventListener("popstate", () => stepBack.arrived());
 
 // One map picker serves both forms, so it moves to whichever is open.
 const pinTool = {
@@ -1092,33 +1126,38 @@ function openDailyPhoto(tile, mine) {
 
 function renderMusic() {
   recentMusic.replaceChildren();
-  for (const share of day.songs) {
-    const link = readMusicLink(share.link);
-    if (!link) continue;
-    const mine = share.user_id === user.id;
-    const disc = makeRecord(action("", () => { onDeck = share; drawPlayer(); records.toggle(share); }, "record"));
-    disc.dataset.song = share.id;
-    disc.setAttribute("aria-label", "Play a bit of " + songTitle(share));
-    const anchor = element("a", "", "music-link");
-    anchor.href = link.url;
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.append(element("strong", songTitle(share)), element("span", "From " + (mine ? "you" : people.them.name || "them") + ", opens " + link.service));
-    const item = element("li", "", "song");
-    item.append(disc, anchor);
-    if (mine) {
-      const drop = action("Delete", () => { records.stop(); remove({
-        from: songSheet, kind: "song", id: share.id, title: "Delete this song?", said: "Song deleted.",
-        text: "“" + songTitle(share) + "” goes away on both phones.", done: refreshToday
-      }); });
-      drop.setAttribute("aria-label", "Delete song " + songTitle(share));
-      item.append(drop);
-    }
-    recentMusic.append(item);
-  }
+  recentMusic.append(...day.songs.filter((share) => readMusicLink(share.link)).slice(0, 3).map((share) => songLine(share, songSheet)));
   if (!recentMusic.children.length) recentMusic.append(element("li", "No songs yet. The first one sets the bar.", "quiet"));
   drawPlayer();
+  past?.changed();
 }
+// One song in a list. In Look back it says the day too, and the record plays right there.
+function songLine(share, sheet, when) {
+  const link = readMusicLink(share.link), mine = share.user_id === user.id;
+  const disc = makeRecord(action("", () => { if (sheet === songSheet) onDeck = share; drawPlayer(); records.toggle(share); }, "record"));
+  disc.dataset.song = share.id;
+  disc.setAttribute("aria-label", "Play a bit of " + songTitle(share));
+  const anchor = element("a", "", "music-link");
+  anchor.href = link.url;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  anchor.append(element("strong", songTitle(share)), element("span", (when ? (mine ? "You" : people.them.name || "Them") + ", " + when : "From " + (mine ? "you" : people.them.name || "them")) + ", opens " + link.service));
+  const item = element("li", "", "song");
+  item.append(disc, anchor);
+  if (mine) {
+    const drop = action("Delete", () => { records.stop(); remove({
+      from: sheet, kind: "song", id: share.id, title: "Delete this song?", said: "Song deleted.",
+      text: "“" + songTitle(share) + "” goes away on both phones.", done: refreshToday
+    }); });
+    drop.setAttribute("aria-label", "Delete song " + songTitle(share));
+    item.append(drop);
+  }
+  return item;
+}
+
+// Every tray shows a few, and leads to all of them.
+for (const button of document.querySelectorAll("[data-past]")) button.onclick = () => past.show(button.dataset.past, "", button.closest("dialog"));
+$("open-past").onclick = () => past.show();
 
 const planDate = () => { switchView("gallery"); showDays("ahead"); $("new-plan").click(); };
 // Everything on Today that follows from the two photos, the saved day and the calendar.
@@ -1440,7 +1479,7 @@ function drawPlayer() {
   records.turn(discs.today.firstElementChild, going);
   records.turn(discs.tray.firstElementChild, on && playing);
   $("open-song").classList.toggle("playing", going);
-  for (const disc of document.querySelectorAll("#music-list .record, #music-finds .record")) records.turn(disc.firstElementChild, playing && disc.dataset.song === id);
+  for (const disc of document.querySelectorAll("#music-list .record, #music-finds .record, #past-list .record")) records.turn(disc.firstElementChild, playing && disc.dataset.song === id);
   for (const find of musicFinds.children) find.querySelector("em").textContent = playing && find.dataset.song === id ? "Pause" : "Play";
 }
 function openSong(play = true) {
@@ -2080,6 +2119,7 @@ function showGate(message, { title = "us, here", login = true, offline = false }
   planBook?.clear();
   asks?.clear();
   questions?.clear();
+  past?.clear();
   widget?.clear();
   notices?.clear();
   backup?.clear();
@@ -2092,6 +2132,8 @@ function showGate(message, { title = "us, here", login = true, offline = false }
   $("look-back").hidden = true;
   memories = [];
   imageObserver?.disconnect();
+  gallery.pages?.disconnect();
+  gallery.drawn = 0;
   gallery.replaceChildren();
   $("kept-count").textContent = "0";
   countedDays = null;
@@ -2378,10 +2420,23 @@ async function start(demo = false) {
   backup = createBackup(client, originals, { limit: (settings?.storageGb || 1) * 1e9, more: previewing ? 0 : (settings?.moreStorageGb || 0) * 1e9, today: coupleDay, memories: fetchMemories, answers: () => questions.all(), person: (id) => (id === user?.id ? people.me.name || "You" : people.them.name || "Them") });
   notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
-  questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember });
+  questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember, changed: () => past?.changed() });
   asks = createAsks(client, {
-    people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember,
+    people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember, changed: () => past?.changed(),
     photo: { missing: () => notices.ready && !day.theirs && preference("nudged", "") !== renderedDay, nudge: () => void nudge() }
+  });
+  past = createPast(client, {
+    people: () => people, me: () => user?.id, today: coupleDay, dayOf: coupleDay, memories: () => memories, saved: savedDay, plans: () => planBook.all(), answers: () => questions.all(), block: questions.block, cover: makeCover, song: songLine, asks,
+    promise: promiseBook, open: {
+      date: openAlbum, plan: (id) => planBook.open(id),
+      promise(row) { switchView("promises"); void promiseBook.show(row); },
+      async day(day) {
+        const kept = savedDay(day);
+        if (kept) return openAlbum(kept.id);
+        const { data } = await client.from("daily_photos").select("day, user_id, photo_path, note").eq("day", day).is("removed_at", null).then((result) => result, () => ({}));
+        if (data) openDay(day, data.find((row) => row.user_id === user?.id), data.find((row) => row.user_id !== user?.id));
+      }
+    }
   });
   link = createLink(client, {
     peek: () => { location.hash = "peek"; },

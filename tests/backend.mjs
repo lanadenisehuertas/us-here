@@ -103,11 +103,12 @@ async function rest({ method, route, query, body, person, headers }) {
     return rows[0];
   };
   if (route.startsWith("rpc/")) {
-    const call = route.slice(4), given = body ?? {}, [found] = await admin(`select proretset, prorettype::regtype::text back, prokind, (select typtype from pg_type where oid = prorettype) made,
+    const call = route.slice(4), given = body ?? {}, names = Object.keys(given), all = await admin(`select proretset, prorettype::regtype::text back, prokind, (select typtype from pg_type where oid = prorettype) made,
       (select json_object_agg(n, t::regtype::text) from unnest(proargnames[1:pronargs], proargtypes::oid[]) as x(n, t)) args, pronargs, pronargdefaults
       from pg_proc where pronamespace = 'public'::regnamespace and proname = ${quote(call)}`);
-    const args = found?.args ?? {}, names = Object.keys(given);
-    if (!found || names.some((one) => !args[one]) || names.length < found.pronargs - found.pronargdefaults) throw problem(404, "PGRST202", `Could not find the function public.${call}(${names.join(", ")}) in the schema cache`);
+    // One name can have an older and a newer version with different arguments.
+    const found = all.find((one) => names.every((key) => one.args?.[key]) && names.length >= one.pronargs - one.pronargdefaults), args = found?.args ?? {};
+    if (!found) throw problem(404, "PGRST202", `Could not find the function public.${call}(${names.join(", ")}) in the schema cache`);
     const list = names.map((one) => `${name(one)} => ${given[one] === null ? "null" : quote(typeof given[one] === "object" ? JSON.stringify(given[one]) : given[one])}::${args[one]}`).join(", ");
     return as(person, async (run) => {
       if (found.proretset || found.made === "c") return finish((await run(`select coalesce(json_agg(x), '[]') answer from public.${name(call)}(${list}) x`))[0].answer);
@@ -276,6 +277,8 @@ const server = http.createServer(async (request, response) => {
   }
 });
 server.on("upgrade", (request, socket) => {
+  // A page that goes away without a word isn't a reason to stop.
+  socket.on("error", () => {});
   if (down) return socket.destroy();
   const key = createHash("sha1").update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
   const [asked] = request.headers["sec-websocket-protocol"]?.split(",") ?? [];

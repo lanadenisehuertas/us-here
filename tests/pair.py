@@ -4,7 +4,7 @@ One phone is WebKit in the size of an iPhone 13 mini, the other is Chrome in the
 npm install --no-save @electric-sql/pglite && python tests/pair.py
 
 Each part has a project of its own. PART picks one (linking, people, today, asks, promises, plans, albums, trouble, leaving), and PORT its
-address, so several can run at the same time. SHOTS names a folder for pictures of a failure.
+address, so several can run at the same time. ENGINE=chrome gives both phones Chrome, for a computer where the two browsers next to each other crash. SHOTS names a folder for pictures of a failure.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -225,6 +225,21 @@ def asks(a, b):
     a.until("async () => (await client.from('asks').select('id').eq('kind', 'note')).data.length === 1")
     if a.p.locator("#answer-sheet").is_visible():
         a.p.click("#answer-yes")
+        expect(a.p.locator("#answer-sheet")).to_be_hidden()
+    # The list of everything grows while it is open on the other phone, and a note that is taken back leaves it.
+    a.nav("gallery"); a.p.click("#open-past")
+    expect(a.p.locator("#past-list")).to_contain_text("You left your charger here")
+    b.p.click("#open-note")
+    b.p.fill("#letter-text", "Second note, for the list")
+    b.p.click("#send-letter")
+    expect(a.p.locator("#past-list")).to_contain_text("Second note, for the list")
+    b.p.click("#open-note")
+    b.p.click('#letter-sheet [data-past="note"]')
+    b.p.locator('#past-list .past-main:has-text("Second note")').click()
+    b.p.click('#past-list button:text-is("Take back")')
+    expect(b.p.locator("#past-list")).not_to_contain_text("Second note, for the list")
+    expect(a.p.locator("#past-list")).not_to_contain_text("Second note, for the list")
+    expect(a.p.locator("#past-list")).to_contain_text("You left your charger here")
 
 
 def keeping(a, b):
@@ -341,7 +356,7 @@ def albums(a, b):
     a.close("#widget-sheet")
     # The map finds nothing placed and says so.
     a.nav("map")
-    expect(a.p.locator("#map-summary, #map-empty").first).to_be_visible()
+    expect(a.p.locator("#map-empty")).to_be_visible()
 
 
 def trouble(a, b):
@@ -426,7 +441,8 @@ def run(chrome, webkit, name):
 
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
-    chrome, webkit = pw.chromium.launch(channel="chrome"), pw.webkit.launch()
+    chrome = pw.chromium.launch(channel="chrome")
+    webkit = chrome if os.getenv("ENGINE") == "chrome" else pw.webkit.launch()
     try:
         chosen = os.getenv("PART")
         good = [run(chrome, webkit, name) for name in ([chosen] if chosen else parts)]
