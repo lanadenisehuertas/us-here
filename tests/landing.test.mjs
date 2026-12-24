@@ -17,8 +17,13 @@ test("the staged page has every file it names and nothing from outside", () => {
     const files = stageLanding(out, "https://pair.example/"), page = readFileSync(join(out, "index.html"), "utf8");
     for (const file of files) assert.ok(existsSync(join(out, file)), file + " is missing");
     for (const name of ["index.html", "landing.css", "landing.js"]) assert.ok(!readFileSync(join(out, name), "utf8").includes("../site"), name + " still points into the checkout");
-    for (const [, address] of page.matchAll(/(?:src|href)="([^"]+)"/g)) assert.ok(address === "https://pair.example/#peek" || existsSync(join(out, address)), address + " leads nowhere");
-    assert.equal(page.match(/https:\/\/pair\.example\/#peek/g).length, 2);
+    for (const [, address] of page.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      if (address.startsWith("#")) assert.match(page, new RegExp('id="' + address.slice(1) + '"'), address + " leads nowhere");
+      else assert.ok(["https://pair.example/#peek", "https://pair.example/us-here.apk"].includes(address) || existsSync(join(out, address)), address + " leads nowhere");
+    }
+    assert.equal(page.match(/https:\/\/pair\.example\/#peek/g).length, 3);
+    assert.equal(page.match(/https:\/\/pair\.example\/us-here\.apk/g).length, 2);
+    for (const sound of ["boop", "ping"]) assert.ok(existsSync(join(out, "app", "sounds", sound + ".mp3")), sound);
     assert.doesNotMatch(page.match(/Content-Security-Policy" content="([^"]+)"/)[1], /https?:|unsafe-eval/);
     // Staging again empties its own folder first.
     writeFileSync(join(out, "old.txt"), "");

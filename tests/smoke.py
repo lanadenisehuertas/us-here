@@ -1428,7 +1428,7 @@ def landing(browser):
         until(p, "() => document.querySelectorAll('#looks button').length === 6")
         assert p.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, width
         # Everything to tap is large enough, and no words run out of the screen.
-        small = p.evaluate("[...document.querySelectorAll('main button, main a')].filter(n => Math.min(n.offsetWidth, n.offsetHeight) < 44).map(n => n.outerHTML.slice(0, 80))")
+        small = p.evaluate("[...document.querySelectorAll('main button, main a')].filter(n => n.getClientRects().length && Math.min(n.offsetWidth, n.offsetHeight) < 44).map(n => n.outerHTML.slice(0, 80))")
         assert not small, small
         cut = p.evaluate("[...document.querySelectorAll('h1,h2,.lead,.small,#colors,.model,.phone canvas,.thing,.code')].filter(n => { const r = n.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }).map(n => n.className + n.tagName + n.id)")
         assert not cut, (width, cut)
@@ -1468,6 +1468,19 @@ def landing(browser):
         expect(sprouts).to_have_count(count - 1)
         assert p.evaluate("document.activeElement.matches('#bed .plant[role=button]')")
         expect(p.locator("#trip")).to_have_text("Play it again")
+        # A finger leaves no focus ring on the garden.
+        sprouts.nth(0).click(force=True)
+        assert not p.evaluate("document.activeElement.matches('#bed .plant')")
+        # Questions open one at a time, the Android app is one tap away, and the sound can be turned off.
+        questions = p.locator(".talk details")
+        tap(questions.nth(2).locator("summary"))
+        expect(p.locator(".talk details[open]")).to_have_count(1)
+        assert questions.nth(2).evaluate("n => n.open")
+        assert p.locator("a.get").get_attribute("href").endswith("us-here.apk")
+        tap(p.locator("#sound"))
+        expect(p.locator("#sound")).to_have_attribute("aria-pressed", "false")
+        tap(p.locator("#sound"))
+        expect(p.locator("#sound")).to_have_attribute("aria-pressed", "true")
         # With the Tab key, forward and back, nothing that has the focus lies under the next part.
         for key in ("Tab", "Shift+Tab") if width in (320, 1440) else ():
             p.evaluate("scrollTo(0, " + ("0" if key == "Tab" else "document.body.scrollHeight") + ")")
