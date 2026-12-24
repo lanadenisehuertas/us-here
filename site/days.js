@@ -1,7 +1,7 @@
 "use strict";
 // Past days: the month as a road. Private paths stay in memory only.
 
-function createCalendar({ today, load, people, saved, marked, open }) {
+function createCalendar({ today, load, people, saved, marked, open, history }) {
   const byId = (id) => document.getElementById(id);
   const grid = byId("calendar");
   let month = null, request = 0, rows = [];
@@ -62,12 +62,43 @@ function createCalendar({ today, load, people, saved, marked, open }) {
   }
   function move(by) {
     const next = new Date(Date.UTC(parts(month)[0], parts(month)[1] - 1 + by, 1));
-    month = next.getUTCFullYear() + "-" + pad(next.getUTCMonth() + 1);
+    go(next.getUTCFullYear() + "-" + pad(next.getUTCMonth() + 1), by);
+  }
+  function go(next, by) {
+    month = next;
     rows = [];
     render();
     play(grid, [{ transform: "translateX(" + by * 34 + "px)", opacity: .2 }, { transform: "none", opacity: 1 }], { duration: 260, easing: easeOut, fill: "none" });
     void refresh();
   }
+  // Every month since the first day, a year at a time, with how many days of it were kept. Tapping back through three years takes a while.
+  const sheet = byId("month-sheet"), names = [...Array(12).keys()].map((n) => say("2024-" + pad(n + 1) + "-01", { month: "short" }));
+  function choose() {
+    const { first, counts } = history(), now = today().slice(0, 7), start = first && first.slice(0, 7) < now ? first.slice(0, 7) : now, years = [];
+    for (let year = Number(now.slice(0, 4)); year >= Number(start.slice(0, 4)); year -= 1) {
+      const box = document.createElement("section"), title = document.createElement("h3"), cells = document.createElement("div");
+      title.textContent = year;
+      cells.className = "month-cells";
+      cells.append(...names.map((name, n) => {
+        const key = year + "-" + pad(n + 1), cell = document.createElement("button"), small = document.createElement("small"), count = counts.get(key) ?? 0;
+        cell.type = "button";
+        small.textContent = count || "";
+        cell.append(name, small);
+        cell.disabled = key > now || key < start;
+        cell.setAttribute("aria-pressed", String(key === month));
+        cell.setAttribute("aria-label", say(key + "-01", { month: "long", year: "numeric" }) + (count ? ", " + count + " kept" : ""));
+        cell.onclick = () => { trays.close(sheet); if (key !== month) { feel.play("flip"); go(key, key < month ? -1 : 1); } };
+        return cell;
+      }));
+      box.append(title, cells);
+      years.push(box);
+    }
+    byId("month-years").replaceChildren(...years);
+    trays.open(sheet, people().them, "happy");
+    byId("month-years").querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  }
+  byId("month-title").onclick = choose;
+  trays.prepare(sheet);
   byId("month-back").onclick = () => move(-1);
   byId("month-next").onclick = () => move(1);
   return {

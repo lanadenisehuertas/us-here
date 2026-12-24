@@ -451,6 +451,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     },
     refresh: load,
     render() { if (viewer) render(); },
+    all: () => rows,
     // What Today counts down to.
     next() {
       const plan = ahead()[0];

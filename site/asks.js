@@ -18,7 +18,7 @@ const askKinds = {
 };
 const askArt = (kind) => '<svg viewBox="0 0 48 48" aria-hidden="true">' + (askKinds[kind] ?? askKinds.own).art + "</svg>";
 
-function createAsks(client, { people, notify, photo, seen, remember, view }) {
+function createAsks(client, { people, notify, photo, seen, remember, view, changed }) {
   const byId = (id) => document.getElementById(id);
   const sheet = byId("ask-sheet"), answerSheet = byId("answer-sheet"), chip = byId("open-ask"), list = byId("ask-list"), message = byId("ask-message"), at = byId("ask-time");
   let owner = null, rows = [], busy = false, request = 0, showing = null, loaded = false, timer = 0, tried = null;
@@ -45,7 +45,8 @@ function createAsks(client, { people, notify, photo, seen, remember, view }) {
     noteButton.dataset.state = fresh ? "new" : "idle";
     byId("note-chip").textContent = "Note";
     noteButton.setAttribute("aria-label", fresh ? "Read the note " + (them() || "they") + " left you" : "Leave a note");
-    list.replaceChildren(...rows.filter((ask) => ask.kind !== "note").slice(0, 12).map((ask) => {
+    // Only what still needs one of you. Everything else is in Look back.
+    list.replaceChildren(...rows.filter((ask) => ask.kind !== "note" && ask.answer !== "yes" && (!due(ask) || recent(ask, ask.answer ? 12 : 48))).map((ask) => {
       const item = element("li"), text = element("div"), own = ask.from_user === owner, face = element("i");
       face.innerHTML = askArt(ask.kind);
       face.style.background = askKinds[ask.kind]?.ground;
@@ -60,7 +61,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view }) {
       return item;
     }));
     byId("ask-lately").hidden = !list.children.length;
-    byId("letters").replaceChildren(...rows.filter((ask) => ask.kind === "note").slice(0, 8).map((ask) => {
+    byId("letters").replaceChildren(...rows.filter((ask) => ask.kind === "note").slice(0, 2).map((ask) => {
       const item = element("li"), text = element("div"), own = ask.from_user === owner;
       text.append(element("strong", ask.body), element("span", (own ? "From you, " : "From " + (them() || "them") + ", ") + new Date(ask.send_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + (ask.answer === "yes" ? ". Got a heart." : "")));
       item.append(text);
@@ -82,6 +83,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view }) {
     const before = new Map(rows.map((ask) => [ask.id, ask.answer]));
     rows = data;
     render();
+    changed();
     // Each phone celebrates an answer once, even when it came while the app was closed.
     const said = rows.find((ask) => ask.from_user === owner && ask.answer && recent({ send_at: ask.answered_at }, 24));
     if (said && seen("answer-seen") !== said.id + said.answer) {
@@ -134,14 +136,15 @@ function createAsks(client, { people, notify, photo, seen, remember, view }) {
     art.style.background = kind.ground;
     byId("answer-later").hidden = ask.answer === "later" || ask.kind === "thinking";
     byId("answer-later").textContent = note ? "Write back" : "Later";
+    byId("answer-yes").hidden = note && ask.answer === "yes";
     byId("answer-yes").textContent = note ? "Send a heart" : ask.kind === "thinking" ? "Send one back" : kind.group === "tell" ? "Done" : "On it";
     feel.play("ask");
     trays.open(answerSheet, people().them, ask.kind === "quiet" ? "calm" : "happy");
     play(art.firstElementChild, [{ transform: "scale(.4) rotate(-20deg)" }, { transform: "scale(1.12) rotate(6deg)", offset: .6 }, { transform: "none" }], { duration: 620, delay: 180, easing: easeSpring, fill: "backwards" });
   }
-  async function answer(said) {
-    if (busy || !showing) return;
-    const ask = showing, person = owner;
+  async function answer(said, ask = showing) {
+    if (busy || !ask) return;
+    const person = owner;
     busy = byId("answer-yes").disabled = byId("answer-later").disabled = true;
     const { error } = await client.rpc("answer_ask", { p_id: ask.id, p_answer: said }).then((result) => result, (failure) => ({ error: failure }));
     busy = byId("answer-yes").disabled = byId("answer-later").disabled = false;
@@ -153,6 +156,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view }) {
     }
     if (error) {
       feel.play("error");
+      if (!answerSheet.open) return void toast.show("Didn’t send. Check your connection and try again.");
       return void (byId("answer-message").textContent = "Didn’t send. Check your connection and try again.");
     }
     notify({ answer: ask.id });
@@ -271,7 +275,14 @@ function createAsks(client, { people, notify, photo, seen, remember, view }) {
   trays.prepare(answerSheet, () => busy);
 
   return {
-    render, refresh, open, wish, note() { void refresh().then(() => { if (owner && !document.querySelector("dialog[open]")) note(); }); },
+    render, refresh, open, wish, ring, write, words, drop: take,
+    async heart(ask, button) {
+      button.disabled = true;
+      await answer("yes", ask);
+      button.disabled = false;
+    },
+    look: (ask) => ({ art: askArt(ask.kind), ground: (askKinds[ask.kind] ?? askKinds.own).ground }),
+    note() { void refresh().then(() => { if (owner && !document.querySelector("dialog[open]")) note(); }); },
     // From a notification.
     show() { void refresh().then(() => { const next = waiting(); if (next && !answerSheet.open && !document.querySelector("dialog[open]")) ring(next); }); },
     start(id) { owner = id; loaded = false; render(); void refresh(); },

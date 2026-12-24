@@ -200,7 +200,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     if (strip.dataset.key === key) return;
     strip.dataset.key = key;
     strip.scrollLeft = 0;
-    strip.replaceChildren(...here.slice(0, 60).map((item, index) => {
+    inPages(strip, here, (item, index) => {
       const button = action("", () => { feel.play("flip"); openStack(near(item), item); }, "shelf-print");
       button.style.setProperty("--c", people()[item.who].color);
       button.dataset.id = item.id;
@@ -208,7 +208,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
       button.append(picture(item), element("span", say(item.day, { month: "short", day: "numeric" })));
       if (index < 8) play(button, [{ translate: "0 60px", opacity: 0 }, { translate: "0 0", opacity: 1 }], { duration: 300, delay: index * 28, easing: easeOut, fill: "backwards" });
       return button;
-    }));
+    }, { size: 30, root: strip });
     lit = null;
   }
   const near = (item) => [...stacks.values()].find((marker) => marker.items.some((other) => other.id === item.id))?.items ?? [item];
@@ -221,7 +221,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     clearTimeout(shelfTimer);
     shelfTimer = setTimeout(() => {
       if (!strip.scrollLeft) return light(null);
-      const middle = strip.getBoundingClientRect().left + 60, first = [...strip.children].find((node) => node.getBoundingClientRect().right > middle);
+      const middle = strip.getBoundingClientRect().left + 60, first = [...strip.querySelectorAll("[data-id]")].find((node) => node.getBoundingClientRect().right > middle);
       if (first && first.dataset.id !== lit) { light(first.dataset.id); feel.play("tap"); }
     }, 90);
   }, { passive: true });
@@ -236,12 +236,12 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     byId("place-closer").onclick = () => { trays.close(placeSheet); feel.play("fly"); frame(list, true); };
     const grid = byId("place-grid");
     grid.hidden = list.length < 4;
-    grid.replaceChildren(...(list.length < 4 ? [] : list.slice(0, 120)).map((item, index) => {
+    inPages(grid, list.length < 4 ? [] : list, (item, index) => {
       const button = action("", () => { deck.at = index; feel.play("flip"); deal(); placeSheet.querySelector(".tray-body").scrollTo({ top: 0, behavior: calmMotion.matches ? "auto" : "smooth" }); });
       button.setAttribute("aria-label", "Show " + item.title + ", " + say(item.day));
       button.append(picture(item));
       return button;
-    }));
+    }, { size: 60, root: placeSheet.querySelector(".tray-body") });
     feel.play("pop");
     trays.open(placeSheet, people()[first.who], "happy");
     deal(true);

@@ -9,6 +9,8 @@ const paths = {
   camera:'<path d="M4 7h3.2l1.5-2.4h6.6L16.8 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13.2" r="3.7"/>',
   image:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 17 5-5 4 4 3-3 4.5 4.5"/><circle cx="15.5" cy="8.7" r=".6"/>',
   music:'<path d="M9 17.5V5.5l11-2v12"/><circle cx="6.2" cy="17.5" r="2.8"/><circle cx="17.2" cy="15.5" r="2.8"/>',
+  search:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/>',
+  answer:'<path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M9.600 8.600a2.400 2.400 0 1 1 3.300 2.200q-.900.400-.900 1.200M12 14h.010"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   back:'<path d="m15 5-7 7 7 7"/>',
   next:'<path d="m9 5 7 7-7 7"/>',

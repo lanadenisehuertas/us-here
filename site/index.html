@@ -41,6 +41,7 @@
   <script defer src="./notices.js"></script>
   <script defer src="./asks.js"></script>
   <script defer src="./questions.js"></script>
+  <script defer src="./past.js"></script>
   <script defer src="./far.js"></script>
   <script defer src="./backup.js"></script>
   <script defer src="./widget-paint.js"></script>
@@ -183,13 +184,14 @@
           <div id="plan-list" class="plan-list"></div>
         </div>
         <div id="kept">
+        <button id="open-past" type="button" class="seek" data-icon="search">Find a note, an answer, a song</button>
         <div id="look-back" class="look-back" hidden>
           <button id="look-open" type="button" class="look-open"><span id="look-photo"></span><span class="look-words"><small id="look-when"></small><strong id="look-title"></strong><em id="look-date"></em></span></button>
           <button id="look-next" type="button" class="round" data-icon="shuffle" aria-label="Another memory"></button>
         </div>
         <div class="month">
           <div class="month-head">
-            <h2 id="month-title"></h2>
+            <h2><button id="month-title" type="button" aria-haspopup="dialog"></button></h2>
             <button id="month-back" type="button" class="round small" data-icon="back" aria-label="Previous month"></button>
             <button id="month-next" type="button" class="round small" data-icon="next" aria-label="Next month"></button>
           </div>
@@ -343,6 +345,7 @@
       <p id="music-message" class="feedback" role="status"></p>
       <h3>Lately</h3>
       <ul id="music-list" class="music-list"></ul>
+      <button type="button" class="all" data-past="song" data-icon="next">All songs</button>
     </div>
   </dialog>
 
@@ -360,7 +363,8 @@
       <h3>Or remind them</h3>
       <div id="ask-tells" class="ask-grid"></div>
       <form id="ask-form"><label>Or in your own words <span class="with-button"><input id="ask-own" maxlength="80" autocomplete="off" enterkeyhint="send" placeholder="Back rub, please"><button type="submit">Send</button></span></label></form>
-      <div id="ask-lately"><h3>Lately</h3><ul id="ask-list" class="removed-list"></ul></div>
+      <div id="ask-lately"><h3>Still open</h3><ul id="ask-list" class="removed-list"></ul></div>
+      <button type="button" class="all" data-past="ask" data-icon="next">All asks</button>
     </div>
   </dialog>
 
@@ -375,7 +379,7 @@
       </form>
       <p id="question-wait" class="quiet"></p>
       <button id="question-change" type="button" class="wide" hidden>Change my answer</button>
-      <div id="question-before" hidden><h3>Before this</h3><div id="question-old"></div></div>
+      <button type="button" class="all" data-past="answer" data-icon="next">All answers</button>
     </div>
   </dialog>
 
@@ -571,6 +575,23 @@
     </div>
   </dialog>
 
+  <dialog id="past-sheet" class="tray" aria-labelledby="past-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="past-title">Look back</h2><span id="past-count" role="status"></span><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <label class="search" data-icon="search"><span class="sr-only">Search</span><input id="past-search" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" placeholder="A word, a name, a month"></label>
+      <div id="past-kinds" class="pills" role="group" aria-label="What to show"></div>
+      <p id="past-message" class="feedback" role="status"></p>
+      <ul id="past-list"></ul>
+    </div>
+  </dialog>
+
+  <dialog id="month-sheet" class="tray" aria-labelledby="month-sheet-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="month-sheet-title">Pick a month</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div id="month-years"></div>
+    </div>
+  </dialog>
+
   <dialog id="removed-sheet" class="tray" aria-labelledby="removed-title">
     <div class="tray-body">
       <div class="tray-head"><h2 id="removed-title">Recently deleted</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
@@ -660,6 +681,7 @@
       </form>
       <h3 id="letters-title" hidden>Lately</h3>
       <ul id="letters" class="removed-list"></ul>
+      <button type="button" class="all" data-past="note" data-icon="next">All notes</button>
     </div>
   </dialog>
 

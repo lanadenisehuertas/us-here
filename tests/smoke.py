@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, linking, sample). Without it, every part runs in order.
+PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -818,6 +818,171 @@ def question(browser):
     it.end()
 
 
+def past(browser):
+    it = Preview(browser, 375)
+    p = it.page
+    rows = p.locator("#past-list .past-item, #past-list .song")
+    # Each tray leads to all of its own kind.
+    p.click("#open-song")
+    expect(p.locator("#music-list .song")).to_have_count(1)
+    p.click('#song-sheet [data-past="song"]')
+    expect(p.locator("#song-sheet")).to_be_hidden()
+    expect(p.locator('#past-kinds [aria-pressed="true"]')).to_have_text("Songs")
+    expect(p.locator("#past-list .song")).to_have_count(1)
+    it.close("#past-sheet")
+    # Everything together, then a word from a note.
+    it.nav("gallery")
+    p.click("#open-past")
+    p.click('#past-kinds [data-kind="all"]')
+    expect(p.locator("#past-list")).to_contain_text("Your jacket")
+    expect(p.locator("#past-list")).not_to_contain_text("Sunset picnic")
+    p.fill("#past-search", "JACKET keeping")
+    expect(rows).to_have_count(1)
+    expect(p.locator("#past-list mark").first).to_have_text("jacket")
+    expect(p.locator("#past-count")).to_have_text("1 found")
+    # A word in the note of a plan is found as well, and the line says why.
+    p.fill("#past-search", "bring a jacket")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Bring a jacket.")
+    p.fill("#past-search", "JACKET keeping")
+    # A note opens in its place, and a heart goes out from there.
+    rows.first.locator(".past-main").click()
+    p.click('#past-list button:text-is("Send a heart")')
+    expect(p.locator("#past-list")).to_contain_text("got a heart")
+    # Words inside an answer are found too, and shown right away.
+    p.fill("#past-search", "pigeon")
+    expect(p.locator("#past-list .said")).to_have_count(2)
+    # An accent doesn't have to be typed.
+    p.fill("#past-search", "gymnopedie")
+    expect(p.locator("#past-list .song")).to_have_count(1)
+    # Theirs stays closed until yours is in, here as well.
+    p.fill("#past-search", "hum when you think")
+    expect(p.locator("#past-list")).to_contain_text("Nothing with")
+    assert "nobody hears" not in p.locator("#past-sheet").inner_text()
+    p.click('#past-kinds [data-kind="song"]')
+    p.click('#past-list button:text-is("Look in everything")')
+    expect(p.locator('#past-kinds [aria-pressed="true"]')).to_have_text("All")
+    # Hundreds arrive a page at a time, and coming back from a date finds the same spot.
+    p.evaluate("""async () => { for (let n = 0; n < 130; n += 1) await client.from("memories").insert({ title: "Walk " + n, date: coupleDay(new Date(Date.now() - n * 6e8)), place: "", note: "", created_by: "a" }); await loadMemories(); }""")
+    p.fill("#past-search", "")
+    p.click('#past-kinds [data-kind="date"]')
+    expect(p.locator("#past-list")).to_contain_text("Walk 3")
+    assert rows.count() < 60, rows.count()
+    p.evaluate("document.querySelector('#past-list').scrollTop = 2200")
+    it.until("() => document.querySelectorAll('#past-list .past-item').length > 60")
+    p.evaluate("document.querySelector('#past-list').scrollTop = 3000")
+    p.locator('#past-list :text("Walk 41")').first.evaluate("(node) => node.closest('button').click()")
+    expect(p.locator("#memory-title, #memory-dialog h2").first).to_have_text("Walk 41")
+    it.close("#memory-dialog")
+    p.click("#open-past")
+    it.until("() => document.querySelector('#past-list').scrollTop === 3000")
+    it.close("#past-sheet")
+    # The album list and the months hold just as much.
+    assert p.locator("#gallery .album").count() < 40
+    p.click("#month-title")
+    expect(p.locator("#month-years h3").first).to_be_visible()
+    p.locator("#month-years section").last.locator("button:enabled").first.click()
+    expect(p.locator("#month-sheet")).to_be_hidden()
+    expect(p.locator("#month-title")).not_to_contain_text(p.evaluate("coupleDay().slice(0, 4)"))
+    # A promise leads to its card.
+    p.click("#open-past")
+    p.click('#past-kinds [data-kind="promise"]')
+    p.locator('#past-list :text("Always text when you land")').click()
+    expect(p.locator("#promises-view")).to_be_visible()
+    expect(p.locator('#promise-list :text("Always text when you land")')).to_be_visible()
+    it.end()
+
+
+def garden(browser):
+    it = Preview(browser, 375)
+    p = it.page
+    it.nav("promises")
+    expect(p.locator("#garden .plant")).to_have_count(5)
+    p.evaluate("""async () => { for (let n = 0; n < 40; n += 1) await client.from("promises").insert({ body: "Promise " + n, made_by: "both", created_by: "a", kind: n % 3 ? "keep" : "forever", target_date: null, created_at: new Date(Date.now() - (50 - n) * 864e5).toISOString() }); await promiseBook.refresh(); }""")
+    it.until("() => document.querySelectorAll('#garden .bed').length > 3")
+    # Every promise has a plant, and no plant stands in front of another.
+    beds = p.evaluate("""() => [...document.querySelectorAll("#garden .bed")].map(({ bed }) => bed.map(({ x, kind }) => [x, kind]))""")
+    assert sum(len(bed) for bed in beds) == 45, beds
+    wide = {"keep": 34, "kept": 44, "forever": 62}
+    for bed in beds:
+        for (x, kind), (after, next_kind) in zip(bed, bed[1:]):
+            assert after - x >= (wide[kind] + wide[next_kind]) / 2, bed
+        assert bed[0][0] - wide[bed[0][1]] / 2 >= 0 and bed[-1][0] + wide[bed[-1][1]] / 2 <= 400, bed
+    # It opens at the newest, and only what is near is drawn.
+    assert p.evaluate("(({ scrollLeft, clientWidth, scrollWidth }) => scrollWidth - clientWidth - scrollLeft)(document.querySelector('#garden'))") < 2
+    assert p.locator("#garden .plant").count() < 45
+    p.evaluate("document.querySelector('#garden').scrollLeft = 0")
+    it.until('''() => document.querySelector('#garden .plant[data-n="2"]')''')
+    # A tap on a plant leads to its promise.
+    spot = p.evaluate("""() => { const seat = document.querySelector('#garden .plant[data-n="2"]').getBoundingClientRect(); return [seat.x + seat.width / 2, seat.y + seat.height * .7] }""")
+    said = p.evaluate("client.from('promises').select('*').order('created_at').then(({ data }) => data.sort((a, b) => a.created_at.localeCompare(b.created_at))[2].body)")
+    p.mouse.click(*spot)
+    it.until("(said) => { const card = [...document.querySelectorAll('#promise-list .promise-card')].find((one) => one.textContent.includes(said)); const box = card?.getBoundingClientRect(); return box && box.top > 0 && box.top < 400; }", said)
+    it.end()
+
+
+def back(browser):
+    # The back gesture of an Android phone: a tray closes first, every other screen leads to Today, and only Today leaves the app.
+    it = Preview(browser, 412, 915, user_agent="Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36")
+    p = it.page
+    here = "() => document.querySelector('nav [aria-pressed=true]').dataset.view"
+    long = p.evaluate("history.length")
+    for view in ["map", "promises", "gallery"]:
+        it.nav(view)
+    assert p.evaluate("history.length") == long + 1, "Screens must not pile up"
+    p.go_back()
+    it.until("() => (" + here + ")() === 'today'")
+    it.nav("style")
+    it.nav("today")
+    it.until("() => !history.state?.away")
+    # Quicker than the step back to Today takes.
+    it.nav("map")
+    p.evaluate("() => { document.querySelector('nav [data-view=today]').click(); document.querySelector('nav [data-view=promises]').click(); }")
+    it.until("() => history.state?.away && !stepBack.homing")
+    assert p.evaluate(here) == "promises"
+    # With a tray open the tray goes and the screen stays.
+    p.click("#new-promise")
+    expect(p.locator("#promise-sheet")).to_be_visible()
+    p.go_back()
+    expect(p.locator("#promise-sheet")).to_be_hidden()
+    assert p.evaluate(here) == "promises"
+    p.go_back()
+    it.until("() => (" + here + ")() === 'today'")
+    it.end()
+    # An iPhone keeps its history as it is.
+    it = Preview(browser, 375)
+    long = it.page.evaluate("history.length")
+    it.nav("map")
+    it.nav("promises")
+    assert it.page.evaluate("history.length") == long
+    it.end()
+
+
+def letters(browser):
+    # Somebody who set larger letters in the phone's browser: nothing runs off the side, and no heading runs under its button.
+    if browser.browser_type.name != "chromium":
+        return
+    large = browser.browser_type.launch(channel="chrome", args=["--blink-settings=defaultFontSize=21"])
+    try:
+        for width in (320, 360, 412):
+            it = Preview(large, width)
+            assert it.page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)") > 20
+            for view in ["today", "gallery", "map", "promises", "style"]:
+                it.nav(view)
+                it.page.wait_for_timeout(250)
+                found = it.page.evaluate("""() => {
+                  const head = [...document.querySelectorAll('.view-head')].find((one) => one.offsetParent), button = head && [...head.children].find((one) => one.matches('button') && one.offsetParent);
+                  const words = document.createRange();
+                  if (button) words.selectNodeContents(head.querySelector('h1'));
+                  const a = button && words.getBoundingClientRect(), b = button?.getBoundingClientRect();
+                  return { wide: document.documentElement.scrollWidth - innerWidth, under: Boolean(a && a.right > b.left + 1 && a.left < b.right && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 14) };
+                }""")
+                assert found == {"wide": 0, "under": False}, (width, view, found)
+            it.end()
+    finally:
+        large.close()
+
+
 def linking(browser):
     """Two people and a code, against a stand-in for the sign-in library. No preview here."""
     config = 'window.US_HERE = { supabaseUrl: "https://pair-test.supabase.co", supabaseKey: "sb_publishable_test", pushKey: "", storageGb: 1, moreStorageGb: 0, pairTimeZone: "Asia/Manila" };'
@@ -961,7 +1126,7 @@ def sample(browser):
     context.close()
 
 
-parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "linking": linking, "sample": sample}
+parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")

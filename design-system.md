@@ -113,7 +113,8 @@ Characters: they blink, breathe and look at what is touched, one short movement 
 - **Trays**: the only popup. They rise from the bottom and close with a swipe, a tap outside or Escape.
 - **Places** (worlds.js): a horizon behind the two people (`.vista`), then ground in front of them that holds the content. They hold the edge of the ground. `data-crest` gives the height of a rounded hill, so their hands follow the curve.
 - **The road**: the days of a month as stones, five to a row, winding back from today. Sky is them, hill is you, eyes mean kept, a flag is a date. Below it lie the kept days, which can be pushed around.
-- **The garden**: a leafy stem is a promise to keep, a flower is a kept one, a tree in both colors is forever.
+- **The garden**: a leafy stem is a promise to keep, a flower is a kept one, a tree in both colors is forever. Every promise has its own, with room around it. When a screen is full another bed starts, and swiping goes back to the first promise. A tap leads to the promise.
+- **Look back**: one tall tray for everything from before, by month, newest first. A row is a round picture, up to two lines of words and who and when. The other trays stay short and lead here. Plan every new screen for three years of use: a page at a time, a way to jump, a way to search.
 - **The terrace**: both people on one rug, under string lights. Below each stand their name, color and, for the other one, the button to dress them.
 - **Navigation**: one floating, see-through bar with five tabs. The open one has your color behind it. The page fades out under it, so words never show through.
 - **Round buttons on Today**: five in a row, each with one word under it: the ask, the question, the note, the song and the next date. The word is the state, such as Asked, On it or Answered. A dot means something is waiting.

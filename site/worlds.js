@@ -81,10 +81,27 @@ const worlds = (() => {
   };
   const plant = (kind, tones, n) => (plants[kind] ?? plants.kept)(tones, n);
   const grass = (seed) => [...Array(22).keys()].map((n) => { const x = n * 19 + (n * seed) % 13, tall = 16 + (n * seed * 7) % 20; return '<path d="M' + x + " 122Q" + (x + 1) + " " + (122 - tall * .6) + " " + (x + (n % 2 ? 7 : -6)) + " " + (122 - tall) + "Q" + (x + 4) + " " + (122 - tall * .5) + " " + (x + 5) + ' 122Z"/>'; }).join("");
+  // Every plant gets the room it needs, so none stands in front of another. What doesn't fit goes into a bed of its own, one screen wide.
+  // The beds share the plants evenly, so the first one never holds a single plant. Each plant keeps its number, and with it its color.
+  const wide = { keep: 37, kept: 47, forever: 66 }, most = 376;
+  function beds(kinds) {
+    const rooms = kinds.map((kind) => wide[kind] ?? wide.kept), sum = (list) => list.reduce((all, n) => all + rooms[n], 0), total = sum([...rooms.keys()]);
+    for (let count = Math.ceil(total / most);; count += 1) {
+      const all = Array.from({ length: count }, () => []);
+      let before = 0;
+      rooms.forEach((room, n) => { all[Math.floor((before + room / 2) / total * count)].push(n); before += room; });
+      if (all.some((list) => sum(list) > most)) continue;
+      return all.map((list) => {
+        const gap = Math.min(24, (most - sum(list)) / list.length);
+        let x = 200 - (sum(list) + gap * (list.length - 1)) / 2;
+        return list.map((n) => { const own = { n, kind: kinds[n], x: x + rooms[n] / 2 }; x += rooms[n] + gap; return own; });
+      });
+    }
+  }
   function bed(list, tones) {
-    const shown = list.slice(0, 11), gap = 368 / Math.max(6, shown.length), view = ' viewBox="0 0 400 120" preserveAspectRatio="xMidYMax meet">';
-    return '<svg class="grass"' + view + grass(5) + '</svg><svg class="plants"' + view + shown.map((kind, n) =>
-      '<g transform="translate(' + (200 + (n - (shown.length - 1) / 2) * gap).toFixed(1) + " " + (108 + n % 2 * 6) + ') scale(.92)"><g class="plant">' + plant(kind, tones, n) + "</g></g>").join("") +
+    const view = ' viewBox="0 0 400 120" preserveAspectRatio="xMidYMax meet">';
+    return '<svg class="grass"' + view + grass(5) + '</svg><svg class="plants"' + view + list.map(({ n, kind, x }) =>
+      '<g transform="translate(' + x.toFixed(1) + " " + (108 + n % 2 * 6) + ') scale(.92)"><g class="plant" data-n="' + n + '"><rect x="-22" y="-98" width="44" height="104" fill="#0000"/><g class="grown">' + plant(kind, tones, n) + "</g></g></g>").join("") +
       '</svg><svg class="grass front"' + view + grass(11) + "</svg>";
   }
 
@@ -94,6 +111,6 @@ const worlds = (() => {
     '<path class="wall" d="M-60 304H460V384H-60Z"/><path class="wall-shade" d="M-60 316H460V322H-60Z"/><path class="rail" d="M-60 298H460V312H-60Z"/><path class="floor" d="M-60 372H460V480H-60Z"/><path class="wall-shade" d="M-60 372H460V380H-60Z"/>' +
     "</svg>";
 
-  return { vista, paper, road, bed, plant, room };
+  return { vista, paper, road, beds, bed, plant, room };
 })();
 for (const node of document.querySelectorAll("[data-vista]")) node.innerHTML = worlds.vista();

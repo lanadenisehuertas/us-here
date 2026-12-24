@@ -10,7 +10,7 @@ const page = readFileSync(join(site, "index.html"), "utf8");
 const files = [...page.matchAll(/src="\.\/([\w-]+\.js)"/g)].map(([, file]) => file).concat("preview.js");
 const builtIn = new Set(("if for while switch catch return typeof function await async void super constructor of in new else do case throw delete yield " +
   "addEventListener removeEventListener matchMedia requestAnimationFrame cancelAnimationFrame requestIdleCallback getComputedStyle setTimeout clearTimeout setInterval clearInterval fetch open " +
-  "String Number Boolean Array Object Math Date Map Set Promise Error TypeError Blob File Image Audio URL Intl JSON parseInt parseFloat isNaN encodeURIComponent decodeURIComponent structuredClone createImageBitmap BigInt Symbol RegExp queueMicrotask dispatchEvent " +
+  "String Number Boolean Array Object Math Date Map Set Promise Error TypeError Blob File Image Audio URL Event Intl JSON parseInt parseFloat isNaN encodeURIComponent decodeURIComponent structuredClone createImageBitmap BigInt Symbol RegExp queueMicrotask dispatchEvent " +
   "Uint8Array Uint32Array ArrayBuffer DataView TextEncoder WeakMap DOMPoint FormData FileReader URLSearchParams MessageChannel MediaRecorder ResizeObserver IntersectionObserver Option scrollTo btoa").split(" "));
 
 // Leaves the code and takes out words in quotes, comments and patterns, keeping what stands inside ${}.
