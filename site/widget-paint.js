@@ -158,11 +158,11 @@ function paintWidget(pen, width, height, data) {
   const low = !pair && !(tall && title) && !bare, end = low ? right - 38 : right, room = bottom - top, across = right - edge;
   if (low) lights(right - 21, height - foot / 2);
 
-  // A sheet of its own color for words, so a note doesn't look like a promise.
+  // Words stand on a sheet in someone's color: a note on theirs, because it is from them, and a promise on yours.
   const sheet = (text, color) => {
     const pad = Math.min(16, room / 6);
     pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : color);
-    passage(text, edge + pad, top + pad * .7, across - pad * 2, room - pad * 1.4, dots ? tone.on : "#2a1140", 32);
+    passage(text, edge + pad, top + pad * .7, across - pad * 2, room - pad * 1.4, dots ? tone.on : inkOn(color), 32);
   };
   if (layout === "them") slot(edge, top, across, room, "theirs");
   else if (layout === "drawn") {
@@ -170,8 +170,8 @@ function paintWidget(pen, width, height, data) {
     pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : card);
     if (data.drawing) pen.picture(data.drawing, edge, top + 6, across, room - 6, 0, true);
     else { face(edge, top, across / 2, room, "theirs", card); face(edge + across / 2, top, across / 2, room, "mine", card); }
-  } else if (layout === "note") sheet(say.note, "#fbe08a");
-  else if (layout === "promise") sheet(say.promise, "#b5e3cf");
+  } else if (layout === "note") sheet(say.note, tone.awake.theirs);
+  else if (layout === "promise") sheet(say.promise, tone.awake.mine);
   else if (layout === "days") {
     // The month so far. Theirs sits high on the left, yours low on the right, and a ring means the day was kept.
     const month = data.month ?? "", [year, now] = data.today.split("-").map(Number), all = new Date(Date.UTC(year, now, 0)).getUTCDate(), pad = 10;
@@ -225,7 +225,7 @@ function paintWidget(pen, width, height, data) {
 function paintButton(pen, width, height, data, kind) {
   const dots = data.look?.style === "dots", my = safeHex(data.my_color, "#f78b64"), their = safeHex(data.their_color, "#8636ce");
   // On glass the button borrows the widget's own ground, and its color moves into the picture.
-  const glass = String(data.look?.ground ?? "").includes("-") ? widgetTones(data) : null, own = { photo: my, note: "#fbe08a", song: "#b5e3cf", date: their, ask: "#ffb3cc" }[kind];
+  const glass = String(data.look?.ground ?? "").includes("-") ? widgetTones(data) : null, own = my;
   const ink = glass ? glass.ink : dots ? "#f8f4f6" : inkOn(own), ground = glass ? hexToward(own, hexLight(ink) > .5 ? "#14081f" : "#ffffff", .5) : dots ? "#0c0b0d" : own;
   const least = Math.min(width, height), named = least >= 110, s = least * (named ? .44 : .54), x = named ? least * .12 + s / 2 : width / 2, y = named ? least * .13 + s / 2 : height / 2;
   pen.box(0, 0, width, height, 0, glass ? glass.sheet : ground);
