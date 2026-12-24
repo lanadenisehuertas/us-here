@@ -775,6 +775,22 @@ def photomap(browser):
     expect(p.locator("#story")).to_be_visible()
     p.click("#story-close")
     expect(p.locator("#story")).to_be_hidden()
+    # A short one is saved at the end card. Only browsers with their own video and sound encoders can.
+    if p.evaluate("reel.has()"):
+        p.evaluate("() => { const make = journey.create; journey.create = (plan) => { plan.stops = plan.stops.slice(0, 1); return make(plan); }; }")
+        p.click("#map-play")
+        card = p.locator("#story-card")
+        with p.expect_download(timeout=60000) as saved:
+            card.get_by_role("button", name="Save video").click(timeout=40000)
+            expect(card.get_by_text("Your video is ready.")).to_be_visible(timeout=50000)
+            # It saves by itself if it was ready at the tap. Otherwise the phone wants a second one.
+            if not card.get_by_text("Saved to your downloads.").count():
+                card.get_by_role("button", name="Save video").click()
+        movie = Path(saved.value.path()).read_bytes()
+        assert movie[4:8] == b"ftyp" and b"avc1" in movie[:200000] and b"mp4a" in movie[:200000], "Not a video with sound"
+        assert len(movie) > 300000, len(movie)
+        card.get_by_role("button", name="Done").click()
+        expect(p.locator("#story")).to_be_hidden()
     # A photo without a place waits for a finger.
     p.click("#map-place")
     expect(p.locator("#placer")).to_be_visible()
