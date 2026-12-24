@@ -765,6 +765,12 @@ def photomap(browser):
     # A photo without a place waits for a finger.
     p.click("#map-place")
     expect(p.locator("#placer")).to_be_visible()
+    # "I'm there now" waits for a good answer and doesn't take the first rough one.
+    p.evaluate("""() => { const geo = navigator.geolocation; geo.watchPosition = (yes) => { setTimeout(() => yes({ coords: { latitude: 14.5, longitude: 121, accuracy: 900 } }), 20); setTimeout(() => yes({ coords: { latitude: 14.55123, longitude: 121.05123, accuracy: 9 } }), 250); return 1; }; geo.clearWatch = () => {}; }""")
+    p.click("#placer-here")
+    expect(p.locator("#placer-count")).to_have_text("Finding you…")
+    expect(p.locator("#placer-count")).to_have_text(re.compile("to go$"))
+    expect(p.locator("#placer-here")).to_be_enabled()
     p.click("#placer-close")
     expect(p.locator("#placer")).to_be_hidden()
     it.end()

@@ -613,7 +613,16 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     const { lat, lng } = map.containerPointToLatLng([pin.left + pin.width / 2 - box.left, pin.bottom - box.top]).wrap();
     void land([lat, lng]);
   };
-  byId("placer-here").onclick = () => navigator.geolocation?.getCurrentPosition(({ coords }) => { if (placer) map.setView([coords.latitude, coords.longitude], 16); }, () => { if (placer) byId("placer-count").textContent = "Couldn’t get your location. Move the map instead."; }, { timeout: 8000 });
+  byId("placer-here").onclick = async (event) => {
+    const button = event.currentTarget, working = placer, words = byId("placer-count"), before = words.textContent;
+    button.disabled = true;
+    words.textContent = "Finding you…";
+    const found = await hereNow();
+    button.disabled = false;
+    if (placer !== working || words.textContent !== "Finding you…") return;
+    if (found.at) map.setView(found.at, found.rough ? 14 : 18);
+    words.textContent = found.at && !found.rough ? before : locationHelp(found.problem ?? "rough");
+  };
 
   function drawYears() {
     const all = [...new Set(items.map((item) => item.day.slice(0, 4)))].sort().reverse();
