@@ -229,6 +229,8 @@ const feel = (() => {
 
   return {
     play, on,
+    // Only the touch, for sliding across something: moving around stays quieter than doing something.
+    tick() { touch("tab"); },
     // Lines up with a picture, so nothing is skipped because something else just played.
     cue(kind, detail) { touch(kind); sound(kind, detail); },
     // The sound of a whole film in one go: the same cues through the same desk, only much faster than they play. Nobody hears it being made.

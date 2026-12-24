@@ -7,10 +7,13 @@ addEventListener("appinstalled", () => { installPrompt = null; });
 const installedApp = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // The site opened inside our own Android app, which says so on the way in. It lasts as long as this window.
 const insideAndroidApp = (() => {
-  const inside = document.referrer.startsWith("android-app://us.here.app");
+  // The old app came in through Chrome, which names it as the referrer. The new one draws the page itself and lends it a bridge.
+  const inside = document.referrer.startsWith("android-app://us.here.app") || Boolean(window.UsHereApp);
   try { if (inside) sessionStorage.setItem("us-here-android", "yes"); return inside || sessionStorage.getItem("us-here-android") === "yes"; } catch { return inside; }
 })();
 const androidDownload = /Android/.test(navigator.userAgent) && window.US_HERE?.androidApp === true && !insideAndroidApp;
+// The first Android app only showed the site through Chrome. The one after it draws the page itself, so the first one is asked to update.
+const oldAndroidApp = insideAndroidApp && !window.UsHereApp && window.US_HERE?.androidApp === true;
 // Chrome on Android can ask for the icon itself. Everywhere else someone has to do it by hand.
 async function askInstall() {
   if (!installPrompt) return null;

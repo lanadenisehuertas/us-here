@@ -350,6 +350,15 @@ def people(browser):
 def plans(browser):
     it = Preview(browser, 390, 850)
     p = it.page
+    # A finger can slide along the tab bar, and letting go opens the tab under it.
+    bar = p.locator("nav[aria-label='Main views']").bounding_box()
+    y = bar["y"] + bar["height"] / 2
+    p.mouse.move(bar["x"] + bar["width"] * 0.1, y)
+    p.mouse.down()
+    for step in range(1, 11):
+        p.mouse.move(bar["x"] + bar["width"] * (0.1 + 0.04 * step), y)
+    p.mouse.up()
+    expect(p.locator('nav [data-view="map"]')).to_have_attribute("aria-pressed", "true")
     # The next plan is what Today counts down to.
     it.nav("today")
     expect(p.locator("#today-chip")).to_have_attribute("aria-label", re.compile("days to Night market"))
@@ -388,6 +397,17 @@ def plans(browser):
     for extra in p.locator("#plan-extras button:visible").all():
         extra.click()
     expect(p.locator("#plan-extras")).to_be_hidden()
+    # The date comes in parts: a time and what happens, one row each. A new part starts an hour after the last one.
+    parts = p.locator("#plan-parts .part")
+    count = parts.count()
+    assert count >= 1, count
+    p.click("#add-part")
+    expect(parts).to_have_count(count + 1)
+    p.keyboard.type("Stars on the hill")
+    assert p.input_value('#plan-form [name="steps"]').endswith(" Stars on the hill")
+    p.locator("#plan-parts .part").last.locator("button").click()
+    expect(parts).to_have_count(count)
+    assert "Stars" not in p.input_value('#plan-form [name="steps"]')
     p.fill('#plan-form [name="note"]', "")
     p.fill('#plan-form [name="price_low"]', "1,500")
     p.fill('#plan-form [name="price_high"]', "900")
@@ -750,6 +770,16 @@ def offline(browser):
 def photomap(browser):
     it = Preview(browser, 375, 812)
     p = it.page
+    it.nav("map")
+    # Photos go on the map from the map itself. The photos alone are enough to keep the day.
+    with p.expect_file_chooser() as chooser:
+        p.click("#map-add")
+    chooser.value.set_files([root / "icon-192.png"])
+    expect(p.locator("#editor")).to_be_visible()
+    assert p.is_checked("#photo-places")
+    p.click("#save-memory")
+    expect(p.locator("#memory-title")).to_contain_text("Photos")
+    it.close("#memory-dialog")
     it.nav("map")
     stacks = p.locator(".stack-spot")
     expect(stacks.first).to_be_visible()

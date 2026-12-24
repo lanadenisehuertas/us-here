@@ -22,7 +22,7 @@ registerHooks({
   }
 });
 globalThis.Deno = { env: { get: (name) => name === "SUPABASE_URL" ? "https://project.test" : "test-key" }, serve() {} };
-const { handle, openPost, openMap, readCaption, clean } = await import("../supabase/functions/read-link/index.ts");
+const { handle, openPost, openMap, readCaption, clean, previewCaption } = await import("../supabase/functions/read-link/index.ts");
 
 const answer = { is_date_idea: true, title: "Night market", place: "Riverside", other_places: [], day: "", starts: "", price_quote: "", price_low: "", price_high: "", price_starts_at: false, currency: "", price_for: "unclear", steps: [], tips: "" };
 const reply = (change) => ({ stop_reason: "end_turn", parsed_output: { ...answer, ...change } });
@@ -159,4 +159,26 @@ test("failures come back as something the app can explain", async () => {
   console.error = quiet;
   assert.equal((await handle(new Request("https://project.test/", { method: "POST", headers: { authorization: "a", apikey: "b" }, body: "{" }))).status, 400);
   assert.equal((await handle(new Request("https://project.test/", { method: "OPTIONS", headers: { "access-control-request-headers": "x-new" } }))).headers.get("access-control-allow-headers"), "x-new");
+});
+
+test("without the key nothing is counted, and the post's words go back for the phone", async () => {
+  const env = Deno.env.get, real = globalThis.fetch, before = stand.asked.length;
+  Deno.env.get = (name) => name === "ANTHROPIC_API_KEY" ? undefined : env(name);
+  stand.rpc = null;
+  globalThis.fetch = async () => page('<meta property="og:description" content="Night market by the river, Dec 28, 6 pm. ₱200 entrance">');
+  try {
+    assert.deepEqual(await (await post({ link: "https://www.facebook.com/a/posts/1" })).json(), { problem: "setup", caption: "Night market by the river, Dec 28, 6 pm. ₱200 entrance" });
+    assert.equal(stand.rpc[0], "is_gallery_member");
+    assert.deepEqual(await (await post({ caption: "Night market by the river" })).json(), { problem: "setup" });
+  } finally { Deno.env.get = env; globalThis.fetch = real; }
+  assert.equal(stand.asked.length, before);
+});
+
+test("Instagram's embed page gives the caption a sign-in page hides", async () => {
+  const embed = '<div class="Caption"><a class="CaptionUsername" href="x">someone</a><br /><br />Rooftop dinner &amp; jazz<br />📍 The Roof, Makati<div class="CaptionComments">View all</div></div>';
+  const seen = [];
+  const get = async (url) => { seen.push(String(url)); return page(embed); };
+  assert.equal(await previewCaption(new URL("https://www.instagram.com/reel/AbCdEf123/?igsh=x"), get), "Rooftop dinner & jazz\n📍 The Roof, Makati");
+  assert.deepEqual(seen, ["https://www.instagram.com/p/AbCdEf123/embed/captioned/"]);
+  assert.equal(await previewCaption(new URL("https://www.instagram.com/someone/"), get), "");
 });

@@ -169,7 +169,8 @@ function createLink(client, { enter, peek, say, shy, partner, home, kept, keep }
     if (!current) return;
     const text = "Come be the other half of our app. The code is " + pairCode.show(current) + ". It works for a week.";
     try {
-      if (navigator.share) await navigator.share({ title: "Us, Here", text, url: address() });
+      if (native.here) native.share(text + " " + address());
+      else if (navigator.share) await navigator.share({ title: "Us, Here", text, url: address() });
       else { await navigator.clipboard.writeText(text + " " + address()); message.textContent = "Copied. Paste it to them."; }
     } catch (problem) { if (problem?.name !== "AbortError") message.textContent = "Couldn’t open sharing. Read them the code instead."; }
   };

@@ -21,6 +21,8 @@
   <script defer src="./config.js"></script>
   <script defer src="./music-links.js"></script>
   <script defer src="./plan-links.js"></script>
+  <script defer src="./plan-guess.js"></script>
+  <script defer src="./native.js"></script>
   <script defer src="./places.js"></script>
   <script defer src="./art.js"></script>
   <script defer src="./avatar.js"></script>
@@ -224,6 +226,7 @@
           </div>
           <div id="map-years" role="group" aria-label="Which year" hidden></div>
           <div class="map-tools" role="group" aria-label="Map">
+            <button id="map-add" type="button" class="round" data-icon="image" aria-label="Add photos to the map"></button>
             <button id="map-place" type="button" class="round" data-icon="pin" aria-label="Put photos on the map" hidden><b id="map-place-count" aria-hidden="true"></b></button>
             <button id="map-all" type="button" class="round" data-icon="grow" aria-label="Show everything"></button>
             <button id="map-in" type="button" class="round" data-icon="plus" aria-label="Zoom in"></button>
@@ -747,11 +750,15 @@
           <div class="switch"><label><input type="radio" name="price_for" value="person" checked><span>Each</span></label><label><input type="radio" name="price_for" value="total"><span>Total</span></label></div>
         </fieldset>
         </div>
-        <label id="plan-stops" class="extra" hidden>Itinerary <textarea name="steps" maxlength="4000" rows="3" placeholder="6:00 pm Dinner&#10;8:00 pm Walk to the pier"></textarea></label>
+        <fieldset id="plan-stops" class="extra day-parts" hidden><legend>The date, part by part</legend>
+          <textarea name="steps" maxlength="4000" hidden></textarea>
+          <ol id="plan-parts"></ol>
+          <button id="add-part" type="button" class="text" data-icon="plus">Add a part</button>
+        </fieldset>
         <label id="plan-words" class="extra" hidden>Note <textarea name="note" maxlength="1200" rows="2" placeholder="Bring a jacket"></textarea></label>
         <div id="plan-extras" class="extras" role="group" aria-label="Add more">
           <button type="button" data-add="plan-price"><i data-icon="plus"></i>Price</button>
-          <button type="button" data-add="plan-stops"><i data-icon="plus"></i>Itinerary</button>
+          <button type="button" data-add="plan-stops"><i data-icon="plus"></i>Parts</button>
           <button type="button" data-add="plan-words"><i data-icon="plus"></i>Note</button>
         </div>
         <p id="plan-error" class="feedback" role="status"></p>
@@ -880,7 +887,7 @@
         <p id="files-hint" class="quiet">The day and the place fill in from them.</p>
         <ul id="file-notes" class="file-notes"></ul>
         <fieldset id="details-fields">
-          <label>Title <input name="title" maxlength="100" required placeholder="Rainy Sunday"></label>
+          <label>Title <input name="title" maxlength="100" placeholder="Rainy Sunday"></label>
           <label>Date <input name="date" type="date" required></label>
           <div id="date-ahead" hidden><p>That day hasn’t come yet, so this is a plan.</p><button id="make-plan" type="button">Plan it instead</button></div>
           <label>Place <input name="place" maxlength="120" autocomplete="off" placeholder="Search or paste a link"></label>
