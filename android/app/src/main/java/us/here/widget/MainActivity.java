@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -105,7 +106,15 @@ public final class MainActivity extends Activity {
     }
     private void pin(String name) {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
-        boolean asked = manager.isRequestPinAppWidgetSupported() && manager.requestPinAppWidget(new ComponentName(this, widgetFor(name)), null, null);
+        ComponentName widget = new ComponentName(this, widgetFor(name));
+        // One is enough. A second tap only says where the first one is.
+        if (manager.getAppWidgetIds(widget).length > 0) {
+            String where = "It’s already on your Home screen.";
+            Toast.makeText(this, where, Toast.LENGTH_SHORT).show();
+            say(where);
+            return;
+        }
+        boolean asked = manager.isRequestPinAppWidgetSupported() && manager.requestPinAppWidget(widget, null, null);
         if (!asked) say("Hold your home screen, tap Widgets and find Us, Here.");
     }
 
