@@ -10,7 +10,7 @@ Serve the static app from this checkout.
 python -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, save a day, and try **Us → Dots**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Preview mode is unavailable through the normal UI once Supabase is configured.
+Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, save a day, and try **Us → Dots**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Once Supabase is configured, the same preview opens with the word **PEEK** in place of a code, under **I have a code**, or with `/#peek` at the end of the address. It has made-up people and photos, asks the project nothing, and keeps nothing on the phone. A reload or **Us → Exit preview** leads back to the real sign-in.
 
 ## Connect your private pair
 

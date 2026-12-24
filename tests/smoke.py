@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, linking). Without it, every part runs in order.
+PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, linking, sample). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -889,7 +889,79 @@ def linking(browser):
     context.close()
 
 
-parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "linking": linking}
+
+def sample(browser):
+    """The word PEEK opens the sample on the real site: made-up people, no account, and nothing kept on the phone."""
+    config = 'window.US_HERE = { supabaseUrl: "https://pair-test.supabase.co", supabaseKey: "sb_publishable_test", pushKey: "", storageGb: 1, moreStorageGb: 0, pairTimeZone: "Asia/Manila" };'
+    library = "\n".join((path.read_text(encoding="utf-8") for path in [root / "preview.js", root.parent / "tests" / "standin.js"]))
+    asked = []
+
+    def project(route):
+        url = route.request.url.split("#")[0].split("?")[0]
+        if "supabase.co" in url:
+            asked.append(url)
+        known = {"config.js": config, "vendor/supabase.js": library}.get(url.replace("https://pair.test/", ""))
+        return route.fulfill(body=known, content_type="text/javascript") if known else serve(route)
+
+    def phone(address):
+        errors = []
+        context = browser.new_context(viewport={"width": 375, "height": 740}, service_workers="block")
+        context.route("https://**/*", project)
+        context.add_init_script("Object.defineProperty(navigator, 'standalone', { get: () => true }); try { localStorage.setItem('us-here-intro', 'yes') } catch {}")
+        page = context.new_page()
+        page.set_default_timeout(15000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(address)
+        return context, page, errors
+
+    def inside(page):
+        # A phone that never saw the sample gets its welcome first.
+        expect(page.locator("#welcome")).to_be_visible()
+        page.click("#welcome-skip")
+        expect(page.locator("#demo-note")).to_be_visible()
+        expect(page.locator("#pair-count")).to_have_text("1 of 2")
+        assert "peek" not in page.url.lower(), page.url
+        assert page.evaluate("typeof standin") == "undefined"
+
+    # Typed by hand, in any case. A real code brings the account fields back.
+    context, p, errors = phone("https://pair.test/")
+    kept = p.evaluate("JSON.stringify(localStorage)")
+    p.locator("#gate button", has_text="code").first.click()
+    p.fill("#join-code", "peek")
+    expect(p.locator("#join-now")).to_have_text("Look around")
+    expect(p.locator('#join [name="email"]')).to_be_hidden()
+    p.fill("#join-code", "K7QM 2XPA")
+    expect(p.locator("#join-now")).to_have_text("Make my account")
+    expect(p.locator('#join [name="email"]')).to_be_visible()
+    p.fill("#join-code", " Peek ")
+    p.click("#join-now")
+    inside(p)
+    # What is changed in the sample stays in the sample.
+    p.click('nav button[data-view="style"]')
+    p.evaluate("remember('theme', 'dark')")
+    assert p.evaluate("preference('theme', '')") == "dark"
+    assert p.evaluate("JSON.stringify(localStorage)") == kept
+    # A reload goes back to the real door.
+    p.reload()
+    expect(p.locator("#gate")).to_be_visible()
+    expect(p.locator("#demo-note")).to_be_hidden()
+    assert p.evaluate("preference('theme', '')") != "dark"
+    assert not errors, errors
+    context.close()
+
+    # The link does the same by itself, and leaving it leads to the real door too.
+    context, p, errors = phone("https://pair.test/#peek")
+    inside(p)
+    p.click('nav button[data-view="style"]')
+    p.click("#logout")
+    expect(p.locator("#gate")).to_be_visible()
+    expect(p.locator("#login")).to_be_visible()
+    assert not errors, errors
+    assert not asked, asked
+    context.close()
+
+
+parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "linking": linking, "sample": sample}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")
