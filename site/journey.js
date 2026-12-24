@@ -106,8 +106,8 @@ const journey = (() => {
   function create({ stops, people, title, totals, load, tiles, credit, dark }) {
     const paint = paints[dark ? "nothing" : "paper"], face = "Gabarito, sans-serif", spots = stops.map(({ at }) => world(at));
     const plate = dark ? "#1b181c" : "#fffdfa", ink = dark ? "#fffaf4" : INK, quiet = dark ? "#cdc3d3" : "#66527a";
-    // The first color fills the screen behind both of them, so it is one that neither of them wears.
-    const field = ["#fbcb55", "#a9dcc6", "#bfe3fb", "#ffd3df"].find((color) => !tooClose(color, people.them.color) && !tooClose(color, people.me.color)) ?? "#fffaf4";
+    // The first color fills the screen behind both of them: a shade of one of theirs that neither of them drowns in.
+    const field = [people.them, people.me].map(({ color }) => tones(color).tile).find((shade) => !tooClose(shade, people.them.color) && !tooClose(shade, people.me.color)) ?? "#fffaf4";
     const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1e-9;
 
     /* The timeline. Everything lands on a beat of the tune underneath. */

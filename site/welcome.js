@@ -200,7 +200,7 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
     sheet.style.setProperty("--on-me", onColor(mine));
     sheet.style.setProperty("--them", drawn.them);
     // Words sit right on the hill and the sky, so each step says which color can be read there.
-    const [sky, hill] = { hello: [drawn.them, mine], me: [mine, drawn.them], them: [drawn.them, "#fbcb55"], link: [drawn.them, "#fbcb55"], install: ["#a9dcc6", drawn.them], remind: ["#3a2c7d", mine], photo: ["#fbcb55", mine] }[name];
+    const [sky, hill] = { hello: [drawn.them, mine], me: [mine, drawn.them], them: [drawn.them, mine], link: [drawn.them, mine], install: [mine, drawn.them], remind: ["#3a2c7d", mine], photo: [drawn.them, mine] }[name];
     sheet.style.setProperty("--on-sky", onColor(sky));
     sheet.style.setProperty("--on-ground", onColor(hill));
     watcher.innerHTML = watcherMarkup(name === "them" || name === "photo" ? pair.me.hair : pair.them.hair);

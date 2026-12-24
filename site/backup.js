@@ -136,7 +136,7 @@ function createBackup(client, bucket, { limit, more, today, person, memories, an
       meter.hidden = Boolean(error);
       // A photo saved the usual way is about 1 MB, with its small copy.
       const left = Math.max(0, room - data) / 1e6, about = left < 100 ? Math.floor(left / 10) * 10 : left < 1e4 ? Math.floor(left / 100) * 100 : Math.floor(left / 1000) * 1000;
-      words.textContent = error ? "Couldn’t check how much space is left." : say(data) + " of " + say(room) + " used. " + (tight ? "Nearly full: save a copy, then make room." : "Room for about " + about.toLocaleString("en-US") + " more.");
+      words.textContent = error ? "Couldn’t check how much space is left." : say(data) + " of " + say(room) + ". " + (tight ? "Nearly full: save a copy, then make room." : "Room for " + about.toLocaleString("en-US") + " more.");
       if (error) return;
       const full = Math.min(100, Math.round(data / room * 100));
       meter.setAttribute("aria-valuenow", full);

@@ -140,11 +140,14 @@ const hours = {
 };
 const arc = (from, to) => ((to - from) % 360 + 540) % 360 - 180;
 const turn = (hue, toward, by) => hue + Math.max(-by, Math.min(by, arc(hue, toward)));
-// The highlight and the second accent sit in the widest gap between the two colors, so they never pass for a person.
-function accents(them, me) {
-  const [, strong, mine] = toLch(me), [, other, theirs] = toLch(them), from = strong < .03 ? theirs : mine, gap = arc(from, other < .03 ? from : theirs);
-  const far = from + (Math.abs(gap) < 20 ? 180 : gap > 0 ? (gap - 360) / 2 : (gap + 360) / 2), side = Math.sign(arc(from, far)) || 1;
-  return { yellow: fromLch(.866, .142, from + side * 45), mint: fromLch(.87, .066, far) };
+// What someone holds up is on their own paper: the sheet, the buttons on it, and a stronger ground for pictures and words of theirs.
+// How light each one is stays the same for every color, so quiet words and the red of a warning can be read on all of them.
+function tones(color) {
+  const [light, strength, hue] = toLch(color), part = (at, share, most) => fromLch(at, Math.min(most, strength * share), hue);
+  // A light color would drown on a tile like that. It gets a paler one, and yellow gets amber, because dark yellow is mud.
+  const amber = hue > 70 && hue < 115 ? hue - 20 : hue;
+  const tile = light > .82 ? fromLch(.75, Math.min(.14, strength), amber) : light > .76 ? part(.91, .6, .08) : part(.84, .7, .105);
+  return { sheet: part(.95, .3, .036), key: part(.89, .55, .075), tile };
 }
 function scenery(them, me, hour) {
   const plan = hours[hour], a = toLch(them), b = toLch(me);
@@ -165,7 +168,10 @@ function scenery(them, me, hour) {
 }
 const sceneryRules = (them, me) => Object.keys(hours).map((hour) => ":root:not([data-theme=nothing])[data-hour=" + hour + "]{" +
   Object.entries(scenery(them, me, hour)).map(([name, color]) => "--" + name + ":" + color).join(";") + "}").join("\n") +
-  "\n:root{" + Object.entries(accents(them, me)).map(([name, color]) => "--" + name + ":" + color).join(";") + "}";
+  [["them", them], ["me", me]].map(([who, color]) => {
+    const { sheet, key, tile } = tones(color);
+    return "\n:root:not([data-theme=nothing]){--" + who + "-sheet:" + sheet + ";--" + who + "-key:" + key + "}\n:root{--" + who + "-tile:" + tile + "}";
+  }).join("");
 
 // Both may pick the same color. One of the two is then drawn a shade away from it, so faces, days and buttons still say who is who.
 // The ids decide which one, so both phones agree.

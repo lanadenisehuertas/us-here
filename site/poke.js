@@ -57,7 +57,7 @@ const poke = (() => {
   const answers = {
     hair(svg, head, whole, spot, colors) {
       move(head, ["none", turn(-6, 54), turn(5, 54), turn(-2.500, 54), "none"], 520);
-      throwMarks(svg, ["star", "star", "star"], ["#fbcb55", colors[0]], spot);
+      throwMarks(svg, ["star", "star", "star"], ["#fffaf4", colors[0]], spot);
       return "swish";
     },
     eyes(svg, head, whole, spot) {
@@ -75,19 +75,19 @@ const poke = (() => {
     cheek(svg, head, whole, spot, colors) {
       laugh(svg);
       move(head, ["none", turn(spot.x < 0 ? 5 : -5, 54), "none"], 420);
-      throwMarks(svg, ["heart", "heart", "heart"], ["#ff6f91", colors[0]], { x: spot.x, y: spot.y - 6 });
+      throwMarks(svg, ["heart", "heart", "heart"], ["#fffaf4", colors[0]], { x: spot.x, y: spot.y - 6 });
       return "giggle";
     },
     belly(svg, head, whole, spot) {
       laugh(svg, 760);
       move(whole, ["none", turn(-1.800, 288), turn(1.800, 288), turn(-1.200, 288), "none"], 440);
-      throwMarks(svg, ["dash", "dash"], ["#fbcb55"], { x: spot.x, y: spot.y }, 1.6);
+      throwMarks(svg, ["dash", "dash"], ["#fffaf4"], { x: spot.x, y: spot.y }, 1.6);
       return "giggle";
     },
     hand(svg, head, whole, spot) {
       const side = Math.sign(spot.x);
       move(whole, ["none", turn(side * 3.500, 288), "none"], 340);
-      throwMarks(svg, ["dash", "dash", "dash"], ["#fbcb55", "#fffaf4"], spot, .9);
+      throwMarks(svg, ["dash", "dash", "dash"], ["#fffaf4"], spot, .9);
       return "clap";
     },
     knees(svg, head, whole) {
@@ -106,7 +106,7 @@ const poke = (() => {
     laugh(svg, 1500);
     move(whole, ["none", turn(-3, 288), turn(3, 288), turn(-3, 288), turn(3, 288), "none"], 1500);
     move(head, ["none", turn(6, 54), turn(-6, 54), turn(6, 54), turn(-6, 54), "none"], 1500);
-    throwMarks(svg, ["note", "heart", "star", "heart", "note"], ["#fbcb55", "#ff6f91", ...colors], { x: 0, y: -70 });
+    throwMarks(svg, ["note", "heart", "star", "heart", "note"], ["#fffaf4", ...colors], { x: 0, y: -70 });
     return "dance";
   }
   return {

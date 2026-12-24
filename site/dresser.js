@@ -322,6 +322,7 @@ function createDresser({ partner, save }) {
       draft ??= { look: look ?? { ...starterLook }, past: [], future: [] };
       byId("dress-title").textContent = "Dress " + (name || "them");
       size(preference("dress-size", "tray") === "full" || innerHeight < 480, true);
+      trays.tint(sheet, partner().color);
       trays.open(sheet);
       drawFigure();
       go(where?.[0] ?? group, where?.[1] ?? sub, true);

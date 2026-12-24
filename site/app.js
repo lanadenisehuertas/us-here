@@ -491,7 +491,7 @@ async function signedUrl(path) {
 }
 function dateLine(memory) {
   const date = formatDate.format(new Date(memory.date + "T00:00:00Z"));
-  return [date, memory.place].filter(Boolean).join(" · ");
+  return [date, memory.place].filter(Boolean).join(", ");
 }
 
 function pinFor(memory) {
@@ -585,7 +585,7 @@ function lookBack() {
   const memory = old[lookAt % old.length], days = away(memory), months = (Number(now.slice(0, 4)) - Number(memory.date.slice(0, 4))) * 12 + Number(now.slice(5, 7)) - Number(memory.date.slice(5, 7));
   const some = (count, word) => (count === 1 ? "A " + word : count + " " + word + "s") + " ago";
   $("look-when").textContent = rank(memory) === 0 ? some(months / 12, "year") + " today" : rank(memory) === 1 ? some(months, "month") + " today" : days < 60 ? days < 14 ? days + " days ago" : some(Math.floor(days / 7), "week") : some(Math.floor(days / 30.4), "month");
-  $("look-title").textContent = memory.pair_day ? memory.note?.split("\n")[0] || "Both of you, that day" : memory.title;
+  $("look-title").textContent = memory.pair_day ? memory.note?.split("\n")[0] || "Both of you" : memory.title;
   $("look-date").textContent = formatDate.format(new Date(memory.date + "T00:00:00Z"));
   const photos = orderedPhotos(memory).filter((photo) => photo.preview_path);
   $("look-photo").replaceChildren(makeCover(photos[lookAt % photos.length]));
@@ -602,7 +602,6 @@ $("look-next").onclick = () => {
 function renderGallery() {
   const kept = memories.filter((memory) => memory.pair_day).length, dates = memories.filter((memory) => !memory.pair_day);
   $("kept-count").textContent = kept;
-  $("kept-label").textContent = kept === 1 ? "day kept" : "days kept";
   showCount();
   lookBack();
   calendar?.render();
@@ -1934,6 +1933,7 @@ editor.addEventListener("close", () => { draftPin = selectedPin; });
 // One line for each chosen photo, if there is something to say about it.
 function listFiles() {
   for (const image of $("file-notes").querySelectorAll("img")) URL.revokeObjectURL(image.src);
+  $("files-label").textContent = $("files").files.length ? "Choose other photos" : "Choose photos";
   $("file-notes").replaceChildren(...[...$("files").files].map((file) => {
     const row = element("li"), image = element("img"), note = element("input");
     image.alt = "";
@@ -2170,7 +2170,7 @@ editorForm.addEventListener("submit", async (event) => {
       try {
         if (!await addPhoto(file,id,quality,owner,uploadId,mapped,notes[index])) noPreview += 1;
       } catch (error) {
-        const retry=element("button","Retry "+file.name+" · "+error.message);
+        const retry=element("button","Retry "+file.name+". "+error.message);
         retry.onclick=async()=>{
           retry.disabled=true;
           try{
