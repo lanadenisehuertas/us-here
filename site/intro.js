@@ -133,10 +133,17 @@ const intro = (() => {
     }
   }
   const nearest = () => Math.max(0, Math.min(pages.length - 1, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
-  let waiting = 0;
-  track.addEventListener("scroll", () => { cancelAnimationFrame(waiting); waiting = requestAnimationFrame(() => arrive(nearest())); }, { passive: true });
+  // A tap on Next moves the dots and the button at once. While that slide runs, the scroll doesn't move them back.
+  let waiting = 0, sliding = 0;
+  track.addEventListener("scroll", () => { cancelAnimationFrame(waiting); waiting = requestAnimationFrame(() => { if (!sliding) arrive(nearest()); }); }, { passive: true });
+  track.addEventListener("pointerdown", () => { clearTimeout(sliding); sliding = 0; });
   addEventListener("resize", () => { if (sheet.open) track.scrollLeft = at * track.clientWidth; });
-  const go = (index) => track.scrollTo({ left: index * track.clientWidth, behavior: calmMotion.matches ? "auto" : "smooth" });
+  const go = (index) => {
+    clearTimeout(sliding);
+    sliding = setTimeout(() => { sliding = 0; arrive(nearest()); }, 700);
+    arrive(index);
+    track.scrollTo({ left: index * track.clientWidth, behavior: calmMotion.matches ? "auto" : "smooth" });
+  };
   function leave(choice) {
     if (!sheet.open || sheet.leaving) return;
     clearInterval(wardrobe);
@@ -163,6 +170,7 @@ const intro = (() => {
       const outside = iphone && !matchMedia("(display-mode: standalone)").matches && navigator.standalone !== true;
       finish.words = buttons;
       build(["photo", "keep", "say", "dress", "two", ...(outside ? ["home"] : [])]);
+      for (const image of pages[0].querySelectorAll("img")) image.decode?.().catch(() => {});
       sheet.showModal();
       document.documentElement.classList.add("welcoming");
       track.scrollLeft = 0;
