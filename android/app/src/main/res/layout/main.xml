@@ -12,7 +12,7 @@
         </LinearLayout>
         <LinearLayout android:id="@+id/signed_in" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
             <Switch android:id="@+id/show_photos" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:layout_marginTop="16dp" android:text="Show the photos" android:textColor="@color/ink" android:textSize="17sp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Off, the widget only shows who’s in. On, anyone who sees this home screen sees the photos too." android:textColor="@color/quiet" android:textSize="15sp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Anyone who sees this home screen sees them, too." android:textColor="@color/quiet" android:textSize="15sp" />
             <Button android:id="@+id/add" android:layout_marginTop="24dp" android:background="@drawable/press_main" android:text="Add to home screen" android:textColor="@color/ground" style="@style/Press" />
             <Button android:id="@+id/add_buttons" android:text="Add one-tap buttons" style="@style/Press" />
             <Button android:id="@+id/refresh" android:text="Refresh now" style="@style/Press" />

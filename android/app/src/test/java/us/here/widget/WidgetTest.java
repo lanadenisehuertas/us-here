@@ -7,6 +7,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.content.Intent;
@@ -332,6 +334,34 @@ public class WidgetTest {
         assertEquals(View.VISIBLE, page.findViewById(R.id.signed_out).getVisibility());
         assertFalse(store.signedIn());
     }
+
+    /** A button in the site opens us-here://widgets?add=photo. Signed out, the widget waits until someone has signed in. */
+    @Test public void theSiteAddsAWidget() throws Exception {
+        AppWidgetManager home = AppWidgetManager.getInstance(context);
+        Shadows.shadowOf(home).setRequestPinAppWidgetSupported(true);
+        MainActivity early = Robolectric.buildActivity(MainActivity.class, asking("us-here://widgets?add=photo")).setup().get();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, placed(home, ButtonWidget.Photo.class));
+        ((EditText) early.findViewById(R.id.email)).setText("a@example.com");
+        ((EditText) early.findViewById(R.id.password)).setText("x");
+        early.findViewById(R.id.sign_in).performClick();
+        Backend.LINE.submit(() -> {}).get(10, TimeUnit.SECONDS);
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, placed(home, ButtonWidget.Photo.class));
+        Robolectric.buildActivity(MainActivity.class, asking("us-here://widgets?add=pair")).setup();
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, placed(home, PairWidget.class));
+        // Anything else only opens the page.
+        for (String link : new String[] {"us-here://widgets", "us-here://widgets?add=", "us-here://widgets?add=java.lang.String", "us-here:widgets?add=pair"}) assertNull(link, MainActivity.wantedBy(asking(link)));
+        // A home screen that takes no requests says how to do it by hand.
+        Shadows.shadowOf(home).setRequestPinAppWidgetSupported(false);
+        MainActivity plain = Robolectric.buildActivity(MainActivity.class, asking("us-here://widgets?add=ask")).setup().get();
+        ShadowLooper.idleMainLooper();
+        assertEquals("Hold your home screen, tap Widgets and find Us, Here.", ((TextView) plain.findViewById(R.id.message)).getText().toString());
+        assertEquals(0, placed(home, ButtonWidget.Ask.class));
+    }
+    private Intent asking(String link) { return new Intent(Intent.ACTION_VIEW, Uri.parse(link)); }
+    private int placed(AppWidgetManager home, Class<?> widget) { return home.getAppWidgetIds(new ComponentName(context, widget)).length; }
 
     @Test public void theWidgetDrawsAtEverySize() throws Exception {
         Painter painter = new Painter(context);
