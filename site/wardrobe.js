@@ -248,34 +248,35 @@ const holdings = {
    group and sub are the two rows of tabs, "view" is what the camera frames, "crop" what a tile shows. */
 const names = Object.keys;
 const crops = {
-  head: "-104 -122 208 200", cheeks: "-64 -30 128 90", eyes: "-60 -42 120 84", brows: "-60 -52 120 80", mouth: "-34 12 68 52", nose: "-34 -16 68 56", ears: "-104 -80 208 160", lips: "-34 18 68 42",
+  head: "-104 -122 208 200", cheeks: "-64 -30 128 90", eyes: "-60 -42 120 84", liner: "-66 -48 132 92", brows: "-60 -52 120 80", mouth: "-34 12 68 52", nose: "-34 -16 68 56", ears: "-104 -80 208 160", lips: "-34 18 68 42",
   top: "-96 46 192 142", dress: "-104 50 208 220", bottom: "-84 152 168 136", legs: "-60 164 120 126", shoes: "-58 206 116 86", waist: "-68 138 136 76", bag: "-104 54 208 160", wrist: "-92 128 60 60", hand: "22 78 104 104", tall: "2 36 156 156", neck: "-56 46 112 112", print: "-42 84 84 64", build: "-104 -122 208 414"
 };
 const lookParts = [
   { key: "skin", group: "Body", sub: "Body", label: "Skin", colors: skinTones, view: "head" }, { key: "build", group: "Body", sub: "Body", label: "Build", choices: names(builds), crop: "build", view: "body" },
   { key: "head", group: "Body", sub: "Head", label: "Head", choices: names(heads), view: "head" }, { key: "ears", group: "Body", sub: "Head", label: "Ears", choices: names(earStyles), view: "head" },
-  { key: "hairColor", group: "Hair", sub: "Front", label: "Hair color", colors: hairTones, view: "head" }, { key: "hair", group: "Hair", sub: "Front", label: "Front", choices: names(hairStyles), view: "head" },
+  { key: "hairColor", group: "Hair", sub: "Front", label: "Hair color", colors: hairTones, view: "head" }, { key: "hair", group: "Hair", sub: "Front", label: "Front", choices: ["none", ...names(shortCuts), ...names(hairStyles).filter((id) => id !== "none" && !shortCuts[id])], view: "head" },
   { key: "hairBack", group: "Hair", sub: "Back", label: "Back", choices: names(hairBacks), crop: "hairback", view: "hair" },
   { key: "hairColor2", group: "Hair", sub: "Dye", label: "Second color", colors: hairTones, view: "hair" }, { key: "hairMix", group: "Hair", sub: "Dye", label: "Second color", choices: names(hairMixes), view: "hair" }, { key: "hairShine", group: "Hair", sub: "Dye", label: "Shine", choices: names(hairShines), view: "hair" },
   { key: "beard", group: "Hair", sub: "Beard", label: "Beard", choices: names(beardStyles), view: "head" }, { key: "clipColor", group: "Hair", sub: "Clips", label: "Clip color", colors: clothTones, view: "head" }, { key: "clip", group: "Hair", sub: "Clips", label: "Hair clip", choices: names(clips), view: "head" },
   { key: "eyeColor", group: "Face", sub: "Eyes", label: "Eye color", colors: eyeTones, view: "eyes" }, { key: "eyes", group: "Face", sub: "Eyes", label: "Eyes", choices: eyeStyles.filter((id) => id !== "lashes"), crop: "eyes", view: "eyes" }, { key: "lashes", group: "Face", sub: "Eyes", label: "Lashes", choices: names(lashStyles), crop: "eyes", view: "eyes" },
-  { key: "brows", group: "Face", sub: "Brows", label: "Brows", choices: names(browStyles), crop: "brows", view: "eyes", tile: { hair: "middle", hat: "none" } }, { key: "nose", group: "Face", sub: "Nose", label: "Nose", choices: names(noseStyles), crop: "nose", view: "eyes" },
-  { key: "mouth", group: "Face", sub: "Mouth", label: "Mouth", choices: names(mouthStyles), crop: "mouth", view: "eyes" },
-  { key: "cheekColor", group: "Face", sub: "Cheeks", label: "Blush color", colors: cheekTones, view: "eyes" }, { key: "cheeks", group: "Face", sub: "Cheeks", label: "Blush", choices: names(cheekStyles), crop: "cheeks", view: "eyes" }, { key: "marks", group: "Face", sub: "Cheeks", label: "Freckles and marks", choices: names(markStyles), crop: "cheeks", view: "eyes" },
+  { key: "linerColor", group: "Face", sub: "Eyeliner", label: "Eyeliner color", colors: makeupTones, view: "eyes" }, { key: "liner", group: "Face", sub: "Eyeliner", label: "Eyeliner", choices: names(linerStyles), crop: "liner", view: "eyes" },
+  { key: "brows", group: "Face", sub: "Brows", label: "Brows", choices: names(browStyles), crop: "brows", view: "eyes", tile: { hair: "middle", hat: "none" } }, { key: "nose", group: "Face", sub: "Nose", label: "Nose", choices: names(noseStyles), crop: "nose", view: "face" },
+  { key: "mouth", group: "Face", sub: "Mouth", label: "Mouth", choices: names(mouthStyles), crop: "mouth", view: "face" },
+  { key: "cheekColor", group: "Face", sub: "Cheeks", label: "Blush color", colors: cheekTones, view: "face" }, { key: "cheeks", group: "Face", sub: "Cheeks", label: "Blush", choices: names(cheekStyles), crop: "cheeks", view: "face" }, { key: "marks", group: "Face", sub: "Cheeks", label: "Freckles and marks", choices: names(markStyles), crop: "cheeks", view: "eyes" },
   { key: "makeupColor", group: "Face", sub: "Makeup", label: "Eye makeup color", colors: makeupTones, view: "eyes" }, { key: "makeup", group: "Face", sub: "Makeup", label: "Eye makeup", choices: names(makeupStyles), crop: "eyes", view: "eyes" }, { key: "lipColor", group: "Face", sub: "Mouth", label: "Lip color", colors: lipTones, view: "eyes" },
-  { key: "paintColor", group: "Face", sub: "Stickers", label: "Sticker color", colors: makeupTones, view: "eyes" }, { key: "paint", group: "Face", sub: "Stickers", label: "Sticker", choices: names(paintStyles), crop: "cheeks", view: "eyes" },
-  { key: "topColor", group: "Clothes", sub: "Tops", label: "Color", colors: clothTones, view: "top" }, { key: "top", group: "Clothes", sub: "Tops", label: "Top", choices: names(tops).filter((id) => !tops[id].dress), crop: "top", view: "top", alone: true },
+  { key: "paintColor", group: "Face", sub: "Stickers", label: "Sticker color", colors: makeupTones, view: "eyes" }, { key: "paint", group: "Face", sub: "Stickers", label: "Sticker", choices: names(paintStyles), crop: "cheeks", view: "face" },
+  { key: "topColor", group: "Clothes", sub: "Tops", label: "Color", colors: clothTones, view: "top" }, { key: "top", group: "Clothes", sub: "Tops", label: "Top", choices: names(tops).filter((id) => !tops[id].dress), crop: "top", view: "body", alone: true },
   { key: "trimColor", group: "Clothes", sub: "Tops", label: "Second color", colors: trimTones, view: "top" }, { key: "topFabric", group: "Clothes", sub: "Tops", label: "Pattern", choices: names(fabrics), crop: "top", view: "top", alone: true }, { key: "print", group: "Clothes", sub: "Tops", label: "Print", choices: ["none", ...names(emblems)], crop: "print", view: "top", alone: true }, { key: "tuck", group: "Clothes", sub: "Tops", label: "Tuck", choices: ["auto", "in", "out"], crop: "waist", view: "top" },
   { key: "dressColor", group: "Clothes", sub: "Dresses", label: "Color", colors: clothTones, view: "body" }, { key: "dress", group: "Clothes", sub: "Dresses", label: "Dress", choices: ["none", ...names(tops).filter((id) => tops[id].dress)], crop: "dress", view: "body", alone: true }, { key: "under", group: "Clothes", sub: "Dresses", label: "Under the dress", choices: ["bare", "bottoms"], crop: "dress", view: "body", alone: true, tile: { dress: "sundress" } }, { key: "dressFabric", group: "Clothes", sub: "Dresses", label: "Pattern", choices: names(fabrics), crop: "dress", view: "body", alone: true, tile: { dress: "sundress" } },
-  { key: "outerColor", group: "Clothes", sub: "Jackets", label: "Color", colors: clothTones, view: "top" }, { key: "outer", group: "Clothes", sub: "Jackets", label: "Jacket", choices: names(outers), crop: "bag", view: "top", alone: true }, { key: "outerColor2", group: "Clothes", sub: "Jackets", label: "Second color", colors: trimTones, view: "top" }, { key: "outerFabric", group: "Clothes", sub: "Jackets", label: "Pattern", choices: names(fabrics), crop: "bag", view: "top", alone: true, tile: { outer: "flannel" } }, { key: "pin", group: "Clothes", sub: "Jackets", label: "Pin", choices: ["none", ...names(emblems)], crop: "print", view: "top", alone: true },
-  { key: "bottomColor", group: "Clothes", sub: "Bottoms", label: "Color", colors: clothTones, view: "legs" }, { key: "bottom", group: "Clothes", sub: "Bottoms", label: "Bottoms", choices: names(bottoms), crop: "bottom", view: "legs", alone: true }, { key: "bottomColor2", group: "Clothes", sub: "Bottoms", label: "Second color", colors: trimTones, view: "legs" }, { key: "bottomFabric", group: "Clothes", sub: "Bottoms", label: "Pattern", choices: names(fabrics), crop: "bottom", view: "legs", alone: true },
+  { key: "outerColor", group: "Clothes", sub: "Jackets", label: "Color", colors: clothTones, view: "top" }, { key: "outer", group: "Clothes", sub: "Jackets", label: "Jacket", choices: names(outers), crop: "bag", view: "body", alone: true }, { key: "outerColor2", group: "Clothes", sub: "Jackets", label: "Second color", colors: trimTones, view: "top" }, { key: "outerFabric", group: "Clothes", sub: "Jackets", label: "Pattern", choices: names(fabrics), crop: "bag", view: "top", alone: true, tile: { outer: "flannel" } }, { key: "pin", group: "Clothes", sub: "Jackets", label: "Pin", choices: ["none", ...names(emblems)], crop: "print", view: "top", alone: true },
+  { key: "bottomColor", group: "Clothes", sub: "Bottoms", label: "Color", colors: clothTones, view: "legs" }, { key: "bottom", group: "Clothes", sub: "Bottoms", label: "Bottoms", choices: names(bottoms), crop: "bottom", view: "body", alone: true }, { key: "bottomColor2", group: "Clothes", sub: "Bottoms", label: "Second color", colors: trimTones, view: "legs" }, { key: "bottomFabric", group: "Clothes", sub: "Bottoms", label: "Pattern", choices: names(fabrics), crop: "bottom", view: "legs", alone: true },
   { key: "legsColor", group: "Clothes", sub: "Socks", label: "Color", colors: clothTones, view: "legs" }, { key: "legs", group: "Clothes", sub: "Socks", label: "Socks and tights", choices: names(legwear), crop: "legs", view: "legs", alone: true }, { key: "legsColor2", group: "Clothes", sub: "Socks", label: "Second color", colors: trimTones, view: "legs" },
   { key: "shoesColor", group: "Clothes", sub: "Shoes", label: "Color", colors: clothTones, view: "feet" }, { key: "shoes", group: "Clothes", sub: "Shoes", label: "Shoes", choices: names(shoes), crop: "shoes", view: "feet", alone: true }, { key: "shoesColor2", group: "Clothes", sub: "Shoes", label: "Second color", colors: trimTones, view: "feet" },
   { key: "hatColor", group: "Extras", sub: "Hats", label: "Color", colors: clothTones, view: "head" }, { key: "hat", group: "Extras", sub: "Hats", label: "Hat", choices: names(hats), view: "head" },
   { key: "glassesColor", group: "Extras", sub: "Glasses", label: "Color", colors: clothTones, view: "eyes" }, { key: "glasses", group: "Extras", sub: "Glasses", label: "Glasses", choices: names(glassesStyles), view: "eyes" },
   { key: "metal", group: "Extras", sub: "Jewelry", label: "Metal", colors: metalTones, view: "head" }, { key: "necklace", group: "Extras", sub: "Jewelry", label: "Necklace", choices: names(necklaces), crop: "neck", view: "top", alone: true }, { key: "earrings", group: "Extras", sub: "Jewelry", label: "Earrings", choices: names(earringStyles), crop: "ears", view: "head" },
   { key: "wristColor", group: "Extras", sub: "Jewelry", label: "Wrist color", colors: clothTones, view: "top" }, { key: "wrist", group: "Extras", sub: "Jewelry", label: "Wrists", choices: names(wrists), crop: "wrist", view: "top", alone: true },
-  { key: "noseRing", group: "Extras", sub: "Piercings", label: "Nose", choices: names(noseRings), crop: "nose", view: "eyes" }, { key: "lipRing", group: "Extras", sub: "Piercings", label: "Lip", choices: names(lipRings), crop: "lips", view: "eyes" }, { key: "browRing", group: "Extras", sub: "Piercings", label: "Brow", choices: names(browRings), crop: "brows", view: "eyes" },
+  { key: "noseRing", group: "Extras", sub: "Piercings", label: "Nose", choices: names(noseRings), crop: "nose", view: "face" }, { key: "lipRing", group: "Extras", sub: "Piercings", label: "Lip", choices: names(lipRings), crop: "lips", view: "eyes" }, { key: "browRing", group: "Extras", sub: "Piercings", label: "Brow", choices: names(browRings), crop: "brows", view: "eyes" },
   { key: "neckColor", group: "Extras", sub: "Neck", label: "Color", colors: clothTones, view: "top" }, { key: "neck", group: "Extras", sub: "Neck", label: "Ties and scarves", choices: names(neckwear), crop: "neck", view: "top", alone: true }, { key: "neckFabric", group: "Extras", sub: "Neck", label: "Pattern", choices: names(fabrics), crop: "neck", view: "top", alone: true, tile: { neck: "scarf" } },
   { key: "beltColor", group: "Extras", sub: "Belts", label: "Color", colors: clothTones, view: "legs" }, { key: "belt", group: "Extras", sub: "Belts", label: "Belt", choices: names(belts), crop: "waist", view: "legs", alone: true },
   { key: "bagColor", group: "Extras", sub: "Bags", label: "Color", colors: clothTones, view: "body" }, { key: "bag", group: "Extras", sub: "Bags", label: "Bag", choices: names(bags), crop: "bag", view: "body", alone: true },
@@ -284,7 +285,7 @@ const lookParts = [
 crops.hairback = "-130 -122 260 310";
 const starterLook = {
   skin: "s3", build: "regular", head: "square", ears: "round", hairColor: "brown", hair: "crop", hairBack: "same", hairColor2: "copper", hairMix: "none", hairShine: "none", beard: "none", clipColor: "pink", clip: "none",
-  eyeColor: "ink", eyes: "round", lashes: "none", brows: "soft", nose: "oval", mouth: "smile", cheekColor: "own", cheeks: "round", marks: "none", makeupColor: "black", makeup: "none", lipColor: "natural", paintColor: "pink", paint: "none",
+  eyeColor: "ink", eyes: "round", lashes: "none", brows: "soft", nose: "oval", mouth: "smile", cheekColor: "own", cheeks: "round", marks: "none", linerColor: "black", liner: "none", makeupColor: "black", makeup: "none", lipColor: "none", paintColor: "pink", paint: "none",
   topColor: "own", top: "tee", trimColor: "auto", topFabric: "solid", print: "none", tuck: "auto", dressColor: "pink", dress: "none", dressFabric: "solid", under: "bare", outerColor: "denim", outer: "none", outerColor2: "auto", outerFabric: "solid", pin: "none",
   bottomColor: "denim", bottom: "jeans", bottomColor2: "auto", bottomFabric: "solid", legsColor: "white", legs: "none", legsColor2: "auto", shoesColor: "white", shoes: "sneakers", shoesColor2: "auto",
   hatColor: "yellow", hat: "none", glassesColor: "ink", glasses: "none", metal: "silver", necklace: "none", earrings: "none", wristColor: "black", wrist: "none", noseRing: "none", lipRing: "none", browRing: "none",
@@ -297,11 +298,17 @@ const tilePieces = (part) => tileShowsMore[part.key] ?? tileShows[part.sub];
 // Colors that also belong on a tab about something else.
 const alsoColors = { Back: ["hairColor"], Beard: ["hairColor"], Dye: ["hairColor"], Brows: ["hairColor"] };
 // The piece each color belongs to. Taking the color off takes the piece off, and any color puts it back.
-const colorOf = { hairColor2: "hairMix", clipColor: "clip", cheekColor: "cheeks", makeupColor: "makeup", paintColor: "paint", dressColor: "dress", outerColor: "outer", legsColor: "legs", hatColor: "hat", glassesColor: "glasses", wristColor: "wrist", neckColor: "neck", beltColor: "belt", bagColor: "bag", heldColor: "held" };
+const colorOf = { hairColor: "hair", linerColor: "liner", hairColor2: "hairMix", clipColor: "clip", cheekColor: "cheeks", makeupColor: "makeup", paintColor: "paint", dressColor: "dress", outerColor: "outer", legsColor: "legs", hatColor: "hat", glassesColor: "glasses", wristColor: "wrist", neckColor: "neck", beltColor: "belt", bagColor: "bag", heldColor: "held" };
 const subsOf = (group) => [...new Set(lookParts.filter((part) => part.group === group).map((part) => part.sub))];
 const lookGroups = [...new Set(lookParts.map((part) => part.group))];
 const partIds = (part) => part.choices ?? names(part.colors);
 const partFor = (key) => lookParts.find((part) => part.key === key);
+const hasLips = (mouth) => Boolean(Object.hasOwn(mouthStyles, mouth) && mouthStyles[mouth].includes('"L"'));
+const withLips = (art) => {
+  const first = art.slice(0, art.indexOf(">") + 1), drawn = first.includes('stroke="K"');
+  const under = drawn ? first.replace('stroke="K"', 'stroke="L"').replace(/stroke-width="[\d.]+"/, 'stroke-width="12"') : first.replace('fill="K"', 'fill="L" stroke="L" stroke-width="7" stroke-linejoin="round"');
+  return under + (drawn ? art.replace(/stroke-width="[\d.]+"/, 'stroke-width="3"') : art);
+};
 const knownPart = (part, id) => partIds(part).includes(id) || Boolean(part.colors) && isCustom(id);
 
 // Before clothes were separate pieces, one "top" also stood for a jacket, a tie or a bag.
@@ -319,10 +326,12 @@ function readLook(stored) {
   if (old?.neck) given.neckColor = stored.trimColor === "auto" ? stored.topColor : stored.trimColor;
   if (old?.bottom) given.bottomColor = stored.topColor;
   if (given.eyes === "lashes") Object.assign(given, { eyes: "round", lashes: "top" });
+  // Lips used to come with the mouth, and only a color was stored. A look from then keeps the lips it was drawn with.
+  given.lipColor ??= hasLips(given.mouth) ? "natural" : "none";
   return Object.fromEntries(lookParts.map((part) => [part.key, knownPart(part, given[part.key]) ? given[part.key] : starterLook[part.key]]));
 }
 // Only what differs from the plain starter is stored, which keeps a look well under the size the database allows.
-const packLook = (look) => look && Object.fromEntries(Object.entries(look).filter(([key, id]) => starterLook[key] !== id || key === "skin"));
+const packLook = (look) => look && Object.fromEntries(Object.entries(look).filter(([key, id]) => starterLook[key] !== id || key === "skin" || key === "lipColor"));
 
 /* Starting points: a set of separate pieces to pull apart, never one costume. The face and hair stay as they are. */
 const ideas = {
@@ -351,7 +360,7 @@ const colorSets = [
 ];
 const colorSlots = { topColor: 0, dressColor: 0, bottomColor: 1, outerColor: 2, shoesColor: 3, bagColor: 3, beltColor: 3, hatColor: 4, neckColor: 4, legsColor: 4, clipColor: 4, wristColor: 4, heldColor: 4, glassesColor: 3 };
 const rare = {
-  beard: .2, marks: .35, hat: .3, glasses: .25, clip: .2, earrings: .4, hairMix: .3, hairShine: .3, makeup: .3, paint: .12, lashes: .35, noseRing: .2, lipRing: .15, browRing: .12, necklace: .4, print: .3, pin: .12,
+  beard: .2, marks: .35, hat: .3, glasses: .25, clip: .2, earrings: .4, hairMix: .3, hairShine: .3, makeup: .3, liner: .3, paint: .12, lashes: .35, noseRing: .2, lipRing: .15, browRing: .12, necklace: .4, print: .3, pin: .12,
   outer: .5, dress: .12, legs: .55, neck: .15, belt: .3, bag: .3, wrist: .3, held: .25
 };
 const patterned = { topFabric: .3, dressFabric: .5, outerFabric: .12, bottomFabric: .15, neckFabric: .3 };
@@ -366,7 +375,7 @@ function shuffleLook(look = starterLook, keys = lookParts.map((part) => part.key
     else next[key] = pickOne(ids.length > 1 ? ids.filter((id) => id !== look[key]) : ids);
   }
   if (whole) {
-    if (Math.random() > .25) next.lipColor = "natural";
+    if (Math.random() > .25) next.lipColor = hasLips(next.mouth) ? "natural" : "none";
     if (Math.random() > .2) next.eyeColor = pickOne(["ink", "brown", "hazel", "amber", "green", "blue"]);
     if (Math.random() > .3) next.hairColor = pickOne(["black", "espresso", "brown", "chestnut", "auburn", "copper", "burgundy", "ginger", "honey", "ash", "sandy", "blonde"]);
     if (Math.random() > .4) next.hairBack = "same";
@@ -485,6 +494,10 @@ function headAnd(look, { color, tone, b, id, metal, skin, shade, cloth, x, y, mo
     (e.lid ? box(-54, -50, 108, 50 - e.t + e.lid * (e.t + e.b), 0, shade) : "") + '<rect class="lid" x="-54" y="-76" width="108" height="52" fill="' + shade + '"/></g>' +
     both((s) => shut(s) ? line(e.closed ?? "M-14 4Q0 -9 14 4", ink, 5.5, 'transform="translate(' + s * 25 + ' 0)"') : e.crease ? line("M" + s * (25 - 19) + " -11Q" + s * 25 + " -19 " + s * (25 + 21) + " -8", ink, 3) : "");
   const lashFrame = e.bare ? { rx: e.bare, t: e.bare, b: e.bare } : e.closed ? { rx: 14, t: 4, b: 8, end: Number(e.closed.split(/[ Q]/)[1]) } : null;
+  const liner = both((s) => {
+    const eye = lashFrame ?? eyeFor(s);
+    return shut(s) && !e.closed ? "" : "<g" + eyeOutline(s * 25, eye, s).turn + ">" + linerStyles[look.liner](eye, s, tone(makeupTones, look.linerColor)) + "</g>";
+  });
   const lashes = both((s) => {
     const eye = lashFrame ?? eyeFor(s);
     return shut(s) && !e.closed ? "" : "<g" + eyeOutline(s * 25, eye, s).turn + ">" + lashStyles[look.lashes](eye, s) + "</g>";
@@ -494,17 +507,18 @@ function headAnd(look, { color, tone, b, id, metal, skin, shade, cloth, x, y, mo
   const makeup = makeupStyles[look.makeup], makeupTone = tone(makeupTones, look.makeupColor), browAt = -size - 9, frown = mood === "worried" ? "worried" : look.brows;
   const brow = (s) => browStyles[frown] ? '<g transform="translate(' + s * 26 + " " + (look.eyes === "uneven" && s > 0 ? -23 : browAt) + ") scale(" + s + ' 1)">' + line(browStyles[frown], browColor, browWidth[look.brows] ?? 7) + "</g>" : "";
   const lip = look.lipColor === "natural" ? mixColor(skin, "#d9304f", .62) : tone(lipTones, look.lipColor);
-  const mouth = ({ worried: line("M-12 5Q0 -7 12 5", ink, 5.5), calm: mouthStyles.flat }[mood] ?? mouthStyles[look.mouth]).replaceAll('"K"', '"' + (look.beard === "wizard" ? "#4a1420" : ink) + '"').replaceAll('"L"', '"' + lip + '"');
-  // Lip color shows on every mouth: under the plain ones it is a small pair of lips.
-  const lipstick = look.lipColor !== "natural" && !mouthStyles[look.mouth].includes('"L"') && mood === "happy" ? shape("M-12 0Q-7 -8 0 -4Q7 -8 12 0Q0 13 -12 0Z", lip) : "";
+  const bare = look.lipColor === "none", said = bare && hasLips(look.mouth) ? { lips: "flat", pout: "small", kiss: "small" }[look.mouth] ?? look.mouth : look.mouth;
+  // Lips show on every mouth. The plain ones get them from their own shape, a little wider, underneath.
+  const plain = mouthStyles[said], painted = bare || hasLips(said) ? plain : withLips(plain);
+  const mouth = ({ worried: line("M-12 5Q0 -7 12 5", ink, 5.5), calm: mouthStyles.flat }[mood] ?? painted).replaceAll('"K"', '"' + (look.beard === "wizard" ? "#4a1420" : ink) + '"').replaceAll('"L"', '"' + lip + '"');
   const blush = look.cheekColor === "own" ? mixColor(skin, "#c8402f", .26) : tone(cheekTones, look.cheekColor);
   const headPath = "M" + -h.w + " " + (h.t + h.r) + "Q" + -h.w + " " + h.t + " " + (-h.w + h.r) + " " + h.t + "H" + (h.w - h.r) + "Q" + h.w + " " + h.t + " " + h.w + " " + (h.t + h.r) + "V" + (h.b - h.c) + "Q" + h.w + " " + h.b + " " + (h.w - h.c) + " " + h.b + "H" + (-h.w + h.c) + "Q" + -h.w + " " + h.b + " " + -h.w + " " + (h.b - h.c) + "Z";
   return (mix ? hairFill(id + "-hair", mix, hairColor, tone(hairTones, look.hairColor2)) : "") +
     (body === "bust" ? '<clipPath id="' + id + '-bust"><path d="M-150 -160H150V112H-150Z"/></clipPath><g clip-path="url(#' + id + '-bust)">' : "") +
     paint(behind.back, "back") + (body ? figure(look, { b, id, metal, skin, shade, cloth }) : "") + (body === "bust" ? "</g>" : "") +
     '<g class="head">' + ears + earring + shape(headPath, skin) + cheekStyles[look.cheeks](blush, 25) + beardStyles[look.beard](h, look.hair === "none" ? darker(hairColor, .1) : hairColor) + markStyles[look.marks](darker(skin, .42)) +
-    (makeup.under?.(makeupTone, size) ?? "") + eyes + (e.closed ? "" : makeup.over?.(makeupTone, size) ?? "") + lashes + paintStyles[look.paint](tone(makeupTones, look.paintColor)) +
-    noseStyles[look.nose](shade) + '<g class="lips" transform="translate(0 38)">' + lipstick + mouth + "</g>" +
+    (makeup.under?.(makeupTone, size) ?? "") + eyes + (e.closed ? "" : makeup.over?.(makeupTone, size) ?? "") + (look.liner === "none" ? "" : liner) + lashes + paintStyles[look.paint](tone(makeupTones, look.paintColor)) +
+    noseStyles[look.nose](shade) + '<g class="lips" transform="translate(0 38)">' + mouth + "</g>" +
     '<path class="mouth" transform="translate(0 38) scale(.8) translate(0 -43)" fill="none" stroke="' + ink + '" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" visibility="hidden"/>' +
     noseRings[look.noseRing](noseBottom[look.nose], metal, h) + lipRings[look.lipRing](metal) + paint(front.on, "on") + (covered ? "" : paint(front.top)) + (front.on && !covered ? hairShines[look.hairShine](h) : "") +
     paint(covered && ["bun", "ponytail"].includes(look.hair) ? "" : look.hairBack === "same" ? front.ties : (behind.ties ?? "") + (look.hair === "bun" ? front.ties : "")) + both(brow) + browRings[look.browRing](browAt, metal, skin) +

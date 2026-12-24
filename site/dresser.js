@@ -3,11 +3,11 @@
 // partner() is whoever is being dressed. save(look) stores it. Nobody can dress themselves: avatars.sql refuses it.
 function createDresser({ partner, save }) {
   const byId = (id) => document.getElementById(id);
-  const sheet = byId("dress-sheet"), stage = byId("dress-stage"), figureBox = byId("dress-figure"), tiles = byId("dress-parts"), palette = byId("dress-colors");
+  const sheet = byId("dress-sheet"), stage = byId("dress-stage"), portrait = byId("dress-svg"), figureBox = byId("dress-figure"), tiles = byId("dress-parts"), palette = byId("dress-colors");
   const groups = byId("dress-groups"), subs = byId("dress-tabs"), message = byId("dress-message"), expand = byId("dress-expand");
   const say = (id) => id.replace(/^s(?=\d)/, "tone ").replace(/([a-z])([A-Z0-9])/g, "$1 $2").toLowerCase();
   const cameras = {
-    body: [-124, -132, 248, 428], head: [-116, -130, 232, 236], hair: [-128, -130, 256, 330], eyes: [-92, -92, 184, 186], top: [-116, 6, 232, 212], legs: [-106, 106, 212, 192], feet: [-100, 152, 200, 146]
+    body: [-124, -132, 248, 428], head: [-116, -130, 232, 236], hair: [-128, -130, 256, 330], face: [-86, -62, 172, 150], eyes: [-80, -76, 160, 140], top: [-116, 6, 232, 212], legs: [-106, 106, 212, 192], feet: [-100, 152, 200, 146]
   };
   const landing = { Body: "Body", Face: "Eyes", Hair: "Front", Clothes: "Tops", Extras: "Hats" };
   const groupGlyphs = {
@@ -51,9 +51,9 @@ function createDresser({ partner, save }) {
     cancelAnimationFrame(cameraFrame);
     if (goal.every((value, index) => value === from[index]) && !instantly) return;
     const step = (now) => {
-      const at = instantly || calmMotion.matches ? 1 : Math.min(1, (now - began) / 320), ease = 1 - (1 - at) ** 3;
+      const at = instantly || calmMotion.matches ? 1 : Math.min(1, (now - began) / 420), ease = 1 - (1 - at) ** 3;
       camera = goal.map((value, index) => from[index] + (value - from[index]) * ease);
-      stage.querySelector("svg").setAttribute("viewBox", camera.map((value) => value.toFixed(1)).join(" "));
+      portrait.setAttribute("viewBox", camera.map((value) => value.toFixed(1)).join(" "));
       if (at < 1) cameraFrame = requestAnimationFrame(step);
     };
     step(began);
@@ -77,9 +77,11 @@ function createDresser({ partner, save }) {
   };
   const wordFor = (part, id) => isCustom(id) ? "your own" : id === "own" ? (part.key === "cheekColor" ? "natural" : "their color") : id === "auto" ? "matching" : say(id);
 
-  const isOff = (part) => Boolean(colorOf[part.key]) && draft.look[colorOf[part.key]] === "none";
+  // A color can be taken off if it can be none itself, like lips, or if its piece can go and is on this tab.
+  const canGo = (part) => Boolean(part.colors.none) || partsHere().some((piece) => piece.key === colorOf[part.key]);
+  const isOff = (part) => part.colors.none ? draft.look[part.key] === "none" : Boolean(colorOf[part.key]) && draft.look[colorOf[part.key]] === "none";
   function putBack(part) {
-    if (!isOff(part)) return {};
+    if (part.colors.none || !isOff(part)) return {};
     const piece = partFor(colorOf[part.key]), last = before.get(piece.key);
     return choose(piece, last && last !== "none" ? last : partIds(piece).find((id) => id !== "none"));
   }
@@ -120,9 +122,10 @@ function createDresser({ partner, save }) {
     input.oninput = () => wear({ [part.key]: toCustom(input.value), ...putBack(part) }, { live: part.key });
     input.onchange = () => { live = null; drawPalette(); drawTiles(); };
     own.append(input);
-    if (colorOf[part.key]) {
+    if (canGo(part)) {
       const none = action("", () => {
         if (isOff(part)) return;
+        if (part.colors.none) return wear({ [part.key]: "none" });
         before.set(colorOf[part.key], draft.look[colorOf[part.key]]);
         wear({ [colorOf[part.key]]: "none" });
       });
@@ -133,7 +136,7 @@ function createDresser({ partner, save }) {
     }
     grid.append(own);
     if (isCustom(now)) own.style.setProperty("--tone", customHex(now));
-    for (const id of partIds(part)) {
+    for (const id of partIds(part).filter((one) => one !== "none")) {
       const button = action("", () => { if (off || draft.look[part.key] !== id) wear({ [part.key]: id, ...putBack(part) }); });
       button.style.setProperty("--tone", swatchTone(part, id));
       button.setAttribute("aria-label", part.label + ": " + wordFor(part, id));
@@ -148,7 +151,8 @@ function createDresser({ partner, save }) {
   function tileMarkup(part, id) {
     const { color } = partner(), look = draft.look;
     // Hats and tall hair hide each other, so a part is shown without what would cover it.
-    const clear = part.group === "Hair" ? { hat: "none", glasses: "none" } : part.view === "eyes" ? { hat: "none", hair: "middle", beard: "none", ...(part.key === "glasses" ? {} : { glasses: "none" }) } : {};
+    const clear = part.group === "Hair" ? { hat: "none", glasses: "none" } : ["eyes", "face"].includes(part.view) ? { hat: "none", hair: "middle", beard: "none", ...(part.key === "glasses" ? {} : { glasses: "none" }) } : {};
+    if (part.key === "mouth" && look.lipColor === "none" && hasLips(id)) clear.lipColor = "natural";
     const tile = { ...look, ...clear, ...(part.tile ?? {}), [part.key]: id }, pieces = part.alone || part.crop === "waist" ? tilePieces(part) : null;
     // A pattern needs something to be printed on.
     if (part.key === "print" || part.key === "topFabric") tile.top ||= "tee";
@@ -196,6 +200,7 @@ function createDresser({ partner, save }) {
   // Picking a piece takes off whatever would hide it, so a tap always shows on the figure.
   function choose(part, id) {
     const change = { [part.key]: id }, { look } = draft;
+    if (part.key === "mouth" && look.lipColor === "none" && hasLips(id)) change.lipColor = "natural";
     if (part.key === "top" && look.dress !== "none") change.dress = "none";
     if (part.key === "bottom" && look.dress !== "none") change.under = "bottoms";
     if (["pin", "outerFabric"].includes(part.key) && look.outer === "none" && part.key === "outerFabric" && id !== "solid") change.outer = "flannel";
@@ -260,7 +265,7 @@ function createDresser({ partner, save }) {
   // Tapping the person goes straight to what was touched.
   stage.addEventListener("click", (event) => {
     if (event.target.closest("button,label,input,#dress-colors") || !draft) return;
-    const part = poke.react(stage.querySelector("svg"), event, partner().color), gown = draft.look.dress !== "none";
+    const part = poke.react(portrait, event, partner().color), gown = draft.look.dress !== "none";
     const place = { hair: ["Hair", "Front"], eyes: ["Face", "Eyes"], nose: ["Face", "Mouth"], cheek: ["Face", "Mouth"], hand: ["Clothes", gown ? "Dresses" : "Tops"], belly: ["Clothes", gown ? "Dresses" : "Tops"], knees: ["Clothes", gown ? "Dresses" : "Bottoms"], feet: ["Clothes", "Shoes"] }[part];
     if (place) go(place[0], place[1], "still");
   });
