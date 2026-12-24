@@ -127,10 +127,11 @@ function createScene(shell) {
     const first = box('[data-perch~="them"]'), second = box('[data-perch~="me"]');
     if (!first || !second) return nobody;
     const shared = Math.abs(first.left - second.left) < 2;
-    const radius = shared ? Math.min(56, first.width * .15) : Math.min(66, first.width * .36);
+    // On the map they hold a string between them, so they stand at its ends.
+    const string = view === "map", radius = string ? Math.min(46, first.width * .125) : shared ? Math.min(56, first.width * .15) : Math.min(66, first.width * .36);
     const goals = {
-      them: peek(first, shared ? .26 : .5, radius, shared ? .45 : .5),
-      me: peek(second, shared ? .74 : .5, radius, shared ? -.45 : -.5)
+      them: peek(first, string ? .17 : shared ? .26 : .5, radius, shared ? .45 : .5),
+      me: peek(second, string ? .83 : shared ? .74 : .5, radius, shared ? -.45 : -.5)
     };
     if (cast.them.look) fit(goals.them, { edge: first, radius });
     if (cast.me.look) fit(goals.me, { edge: second, radius });

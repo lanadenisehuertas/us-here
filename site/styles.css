@@ -12,7 +12,7 @@
   --top:env(safe-area-inset-top,0px);--bottom:env(safe-area-inset-bottom,0px);--keyboard:0px;
   --out:cubic-bezier(.23,1,.32,1);
   /* Depth comes from layers you can see through, not from dark shadows. Things that float get one faint, wide shadow. */
-  --veil:#ffffff9e;--glass:#ffffffa8;--glass-strong:#ffffffd1;--frost:blur(18px) saturate(1.5);
+  --veil:#ffffff85;--glass:#ffffffa8;--glass-strong:#ffffffd1;--frost:blur(18px) saturate(1.5);--mist:blur(22px) saturate(1.8);
   --lift:inset 0 1px 0 #ffffff4d;
   --raise:inset 0 1px 0 #ffffff80,0 14px 30px -20px #2a114052;
   --float:inset 0 1px 0 #ffffffb3,0 10px 30px -14px #2a11404d;
@@ -40,7 +40,7 @@
   --on-dock:#d8d1da;
   --chosen:var(--ink);--on-chosen:#0c0b0d;
   /* A shadow can't show on black, so the edges carry the light instead. */
-  --veil:#26222ab3;--glass:#2d2930b8;--glass-strong:#26222aeb;--float:inset 0 0 0 1px #ffffff38;--lift:inset 0 0 0 1px #ffffff33;--raise:inset 0 0 0 1px #ffffff26;--pressed:inset 0 0 0 1px #ffffff80;--sunk:inset 0 0 0 1px #ffffff24;
+  --veil:#1e1b20a8;--glass:#2d2930b8;--glass-strong:#26222aeb;--float:inset 0 0 0 1px #ffffff38;--lift:inset 0 0 0 1px #ffffff33;--raise:inset 0 0 0 1px #ffffff26;--pressed:inset 0 0 0 1px #ffffff80;--sunk:inset 0 0 0 1px #ffffff24;
   --them-body:var(--them-ember);--me-body:var(--me-ember);
   --sky:#0c0b0d;--low:#1d1722;--land:#17151a;--sunlight:#f8f4f6;--deep:#111013;--far:color-mix(in srgb,var(--them) 46%,#0c0b0d);--mid:color-mix(in srgb,var(--them) 26%,#131116);
   --tree:#6b6373;--dark:#000;--lane:#3f3a45;--lane-edge:#26222a;--wall:#26222a;--floor:#1e1b20;--rug:color-mix(in srgb,var(--them) 34%,var(--floor))
@@ -377,10 +377,11 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 @media(prefers-reduced-motion:reduce){#splash{transition:opacity .2s!important}#splash.open{opacity:0}#splash.open>div{transform:none!important}}
 
 /* Navigation */
-nav{position:fixed;z-index:20;left:50%;bottom:calc(10px + max(0px,var(--bottom) - 14px));width:min(calc(100% - 24px),420px);transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,1fr);background:var(--veil);-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost);color:var(--ink);border-radius:99px;padding:6px;box-shadow:var(--float)}
+nav{position:fixed;z-index:20;left:50%;bottom:calc(10px + max(0px,var(--bottom) - 14px));width:min(calc(100% - 24px),420px);transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,1fr);background:var(--veil);-webkit-backdrop-filter:var(--mist);backdrop-filter:var(--mist);color:var(--ink);border-radius:99px;padding:6px;box-shadow:inset 0 1px 0 #ffffffd9,inset 0 0 0 1px #ffffff59,0 12px 32px -14px #2a114059}
+[data-theme=nothing] nav{box-shadow:var(--float)}
 @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){:root{--veil:#fffffff0}[data-theme=nothing]{--veil:#26222af5}}
-/* What scrolls under the bar thins out before it gets there, so its labels never share a line with the page. */
-.view:not(#map-view):after{content:"";position:fixed;z-index:19;left:50%;bottom:0;width:min(100%,470px);height:calc(96px + var(--bottom));transform:translateX(-50%);pointer-events:none;background:linear-gradient(#0000,color-mix(in srgb,var(--under) 97%,#0000) 42%)}
+/* What scrolls under the bar only fades a little. The blur turns it into color, and the veil is just white enough for the labels on anything, even black. */
+.view:not(#map-view):after{content:"";position:fixed;z-index:19;left:50%;bottom:0;width:min(100%,470px);height:calc(96px + var(--bottom));transform:translateX(-50%);pointer-events:none;background:linear-gradient(#0000,color-mix(in srgb,var(--under) 45%,#0000) 70%,color-mix(in srgb,var(--under) 88%,#0000))}
 [data-view=today] #today-view:after,[data-view=gate] .view:after{display:none}
 .shell{--under:color-mix(in srgb,var(--floor) 88%,#fff)}
 [data-view=promises]{--under:var(--deep)}[data-view=gallery]{--under:var(--land)}
@@ -667,16 +668,24 @@ p.photo-note.empty{display:none}
 .stack b{position:absolute;right:-7px;top:-6px;min-width:25px;padding:0 7px;border-radius:99px;background:#2a1140;color:#fffaf4;font:700 .8rem/1.6rem Gabarito,sans-serif;text-align:center}
 .lit .stack{transform:translateY(-9px) scale(calc(var(--near)*1.16))}
 .stack-spot.lit{z-index:9999!important}
-#map-shelf{position:absolute;z-index:2;inset:auto 0 0;padding:42px 0 calc(90px + var(--bottom));border-radius:28px 28px 0 0;background:var(--card);box-shadow:0 -16px 36px -14px #2a11404d}
-#shelf-title{text-align:center;font-weight:700;line-height:1.3}
-#places{display:flex;gap:9px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-left:18px;padding:9px 18px 7px;scrollbar-width:none;min-height:104px}
+/* The two of them hold a string across the map, and what is in view hangs on it. There is no panel, so the map goes on behind. */
+#map-shelf{--thread:24px;min-height:calc(var(--thread) + 202px + var(--bottom));position:absolute;z-index:2;inset:auto 0 0;padding-bottom:calc(88px + var(--bottom));pointer-events:none}
+.string{position:absolute;inset:-2px 0 auto;width:100%;height:12px;overflow:visible;fill:none;stroke:var(--ink);stroke-width:2.5}
+#map-shelf:not([data-none]) #shelf-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+[data-none] #places{display:none}
+[data-none] #shelf-title{position:relative;width:max-content;margin:var(--thread) auto 0;padding:10px 18px;border-radius:16px;background:var(--card);font-weight:700;line-height:1.3;box-shadow:var(--raise);rotate:-1.5deg;transform-origin:50% calc(var(--thread)*-1)}
+.shelf-print:before,[data-none] #shelf-title:before{content:"";position:absolute;left:50%;top:calc(var(--thread)*-1 + 3px);width:2px;height:var(--thread);margin-left:-1px;background:var(--ink)}
+#places{display:flex;gap:9px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-left:18px;width:fit-content;max-width:100%;margin:auto;padding:var(--thread) 18px 16px;scrollbar-width:none;pointer-events:auto}
 #places::-webkit-scrollbar,#map-years::-webkit-scrollbar{display:none}
-.shelf-print{position:relative;flex:none;scroll-snap-align:start;width:72px;height:88px;min-height:0;padding:4px 4px 22px;border-radius:16px;background:#fffdfa;color:#2a1140;box-shadow:0 1px 2px #2a11402e,0 10px 16px -8px #2a114080;overflow:visible}
+.shelf-print{position:relative;flex:none;scroll-snap-align:start;width:80px;height:98px;min-height:0;padding:5px 5px 24px;border-radius:16px;background:#fffdfa;color:#2a1140;box-shadow:0 1px 2px #2a11402e,0 10px 16px -8px #2a114080;overflow:visible;transform-origin:50% calc(var(--thread)*-1);rotate:1.2deg}
+.shelf-print:nth-child(2n){rotate:-1.6deg}.shelf-print:nth-child(3n){rotate:2.2deg}
+/* The peg is in the color of whoever took it. */
+.shelf-print:after{content:"";position:absolute;left:50%;top:-8px;width:10px;height:17px;margin-left:-5px;border-radius:5px;background:var(--c);box-shadow:0 0 0 2px #fffdfa}
 .shelf-print:active{box-shadow:0 1px 2px #2a114040}
 .shelf-print img{display:block;width:100%;height:100%;object-fit:cover;border-radius:10px;background:#efe5da}
 .shelf-print img:not([src]){visibility:hidden}
-.shelf-print span{position:absolute;inset:auto 0 3px;font-size:.8rem;font-weight:700;text-align:center;line-height:1.2}
-@media(max-height:620px){#map-shelf{padding-top:8px}#shelf-title{display:none}.map-tools :is(#map-in,#map-out){display:none}}
+.shelf-print span{position:absolute;inset:auto 0 4px;font-size:.8rem;font-weight:700;text-align:center;line-height:1.2}
+@media(max-height:620px){.map-tools :is(#map-in,#map-out){display:none}}
 
 /* One place, opened */
 #place-sheet .tray-head h2{overflow-wrap:anywhere}
@@ -825,11 +834,10 @@ p.photo-note.empty{display:none}
 .breath{display:block;height:100%;transform-origin:50% 96%;will-change:transform}
 /* Still background: nothing behind the page moves and nothing is blurred. Older phones spend most of their time on those two. */
 [data-still] .cloud,[data-still] .ridge,[data-still] .mist,[data-still] .garden svg,[data-still] .body:before{animation:none!important;will-change:auto}
-[data-still] *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* The bar keeps its blur: it is one small layer over a page that stands still. */
+[data-still] :not(nav){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 /* A blur that changes is drawn again for every picture. The veil over it still fades. */
 [data-still] .daily-image img,[data-still] .snap.them img{transition:none}
-[data-still]{--veil:#fffffff0}
-[data-still][data-theme=nothing]{--veil:#26222af5}
 /* Laid out wider than the phone, so fields keep the size iPhones don't zoom in on. */
 [data-small] input,[data-small] select,[data-small] textarea{font-size:1.12rem}
 .sizes{border:0;cursor:default}
@@ -1246,7 +1254,8 @@ dialog{border:0;padding:0;color:inherit;background:none}
 .letter textarea{min-height:150px;padding:20px 22px;border-radius:36px;font-size:1.32rem;font-weight:700;line-height:1.3;box-shadow:none;resize:none}
 #answer-art.letter-art{height:auto;min-height:150px;display:grid;place-items:center;padding:28px 24px;font-size:1.6rem;font-weight:800;line-height:1.22;letter-spacing:-.015em;color:var(--on-them);white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}
 /* Without blur, what is behind would show through sharp, so the glass gets thick enough to read on. */
-@media(prefers-reduced-transparency:reduce){:root{--veil:#fffffff0;--glass:#fff;--glass-strong:#fff;--frost:none}[data-theme=nothing]{--veil:#26222af5;--glass:#2d2930;--glass-strong:#26222a}}
+/* Less see-through, for whoever asked for that. The bar stays frosted, only much whiter. Windows says this too when its transparency effects are off. */
+@media(prefers-reduced-transparency:reduce){:root{--veil:#ffffffbd;--glass:#fff;--glass-strong:#fff;--frost:none}[data-theme=nothing]{--veil:#1e1b20d1;--glass:#2d2930;--glass-strong:#26222a}}
 @media(prefers-contrast:more){:root{--veil:#fff;--glass:#fff;--glass-strong:#fff;--muted:#3d2d50}[data-theme=nothing]{--veil:#141216;--glass:#1e1b20;--glass-strong:#141216;--muted:#efe9f1}nav{box-shadow:0 0 0 2px var(--ink)}}
 
 /* Before signing in: what this is, page by page. Each page is one color of sky over one hill, with real parts of the app in between. */
