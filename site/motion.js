@@ -185,6 +185,50 @@ const toast = {
   }
 };
 
+/* Drawing dozens of small pictures at once stops the phone for a moment. So the ones near the screen come first, a few at a time,
+   and the rest follow in short slices with room between them, so a quick scroll finds them ready.
+   A picture that is drawn again waits its turn too, and keeps its old look until then. */
+const whenNear = (() => {
+  const draws = new WeakMap(), due = new Set(), rest = new Set();
+  let frame = 0, pause = 0;
+  function draw(node) {
+    const how = draws.get(node);
+    draws.delete(node);
+    rest.delete(node);
+    eye.unobserve(node);
+    if (!how || !node.isConnected) return false;
+    how();
+    return true;
+  }
+  function quiet() {
+    const start = performance.now();
+    if (!frame) for (const node of rest) if (draw(node) && performance.now() - start > 5) break;
+    if (rest.size) pause = setTimeout(quiet, 24);
+  }
+  function work(start) {
+    frame = 0;
+    for (const node of due) {
+      due.delete(node);
+      draw(node);
+      if (performance.now() - start > 8) break;
+    }
+    if (due.size) wake();
+  }
+  const wake = () => { frame ||= requestAnimationFrame(() => work(performance.now())); };
+  const eye = new IntersectionObserver((seen) => {
+    for (const { target, isIntersecting } of seen) if (isIntersecting && draws.has(target)) due.add(target);
+    if (due.size) wake();
+  }, { rootMargin: "160px", scrollMargin: "160px" });
+  return (node, how) => {
+    draws.set(node, how);
+    eye.observe(node);
+    rest.add(node);
+    // Someone trying on one thing after the other shouldn't have the whole closet drawn each time.
+    clearTimeout(pause);
+    pause = setTimeout(quiet, 300);
+  };
+})();
+
 /* A note that was sent leaves as a paper plane: the words lift off the field, fold up and fly out over the tray.
    It hangs above the tray in the browser's top layer. A browser that has none sends the note without it. */
 function foldAway(field) {

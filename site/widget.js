@@ -19,12 +19,23 @@ const widgetStart = { layout: "pair", ground: "dark", foot: "date", title: "us, 
 
 // The canvas side of the pen that widget-paint.js draws with.
 function canvasPen(paint) {
-  const font = (size, bold) => (paint.font = (bold ? 850 : 650) + " " + size + "px Gabarito, sans-serif");
+  const font = (size, bold) => { const wanted = (bold ? 850 : 650) + " " + size + "px Gabarito, sans-serif"; if (wanted !== canvasPen.font.get(paint)) { paint.font = wanted; canvasPen.font.set(paint, wanted); } };
+  // The same few words are measured again and again until they fit, in every small picture.
+  const measured = (text, size, bold) => {
+    const key = (bold ? "b" : "") + size + " " + text;
+    let wide = canvasPen.widths.get(key);
+    if (wide === undefined) {
+      if (canvasPen.widths.size > 3000) canvasPen.widths.clear();
+      font(size, bold);
+      canvasPen.widths.set(key, wide = paint.measureText(text).width);
+    }
+    return wide;
+  };
   const shape = (x, y, w, h, round) => { paint.beginPath(); paint.roundRect(x, y, w, h, round); };
   return {
     box(x, y, w, h, round, color) { paint.fillStyle = color; shape(x, y, w, h, round); paint.fill(); },
     dot(x, y, r, color) { paint.fillStyle = color; paint.beginPath(); paint.arc(x, y, r, 0, Math.PI * 2); paint.fill(); },
-    width(text, size, bold) { font(size, bold); return paint.measureText(text).width; },
+    width: measured,
     words(text, x, middle, size, color, bold) { font(size, bold); paint.fillStyle = color; paint.textBaseline = "middle"; paint.fillText(text, x, middle + size * .04); },
     picture(image, x, y, w, h, round, whole) {
       const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height, scale = (whole ? Math.min : Math.max)(w / iw, h / ih);
@@ -36,11 +47,16 @@ function canvasPen(paint) {
     }
   };
 }
+canvasPen.widths = new Map();
+canvasPen.font = new WeakMap();
+// Until the app's own font is there, everything measures differently.
+document.fonts?.addEventListener?.("loadingdone", () => canvasPen.widths.clear());
 function drawWidget(canvas, width, height, data, button) {
   const sharp = Math.min(3, window.devicePixelRatio || 1);
   canvas.width = width * sharp;
   canvas.height = height * sharp;
   const paint = canvas.getContext("2d");
+  canvasPen.font.delete(paint);
   paint.scale(sharp, sharp);
   if (button) paintButton(canvasPen(paint), width, height, data, button); else paintWidget(canvasPen(paint), width, height, data);
 }
@@ -89,10 +105,11 @@ function createWidget(client, { people, data, settings, go }) {
     canvas.classList.toggle("small", !wide);
     drawWidget(canvas, ...size, now);
     canvas.setAttribute("aria-label", "Your widget. " + widgetLabel(now));
-    for (const button of byId("widget-layouts").children) drawWidget(button.querySelector("canvas"), 158, 158, { ...now, look: { ...look, layout: button.dataset.value, foot: "none" } });
-    for (const [at, [, set]] of widgetSets.entries()) drawWidget(byId("widget-sets").children[at].querySelector("canvas"), 338, 158, { ...now, look: { ...look, ...set } });
-    for (const button of byId("widget-styles").children) drawWidget(button.querySelector("canvas"), 158, 158, { ...now, look: { ...look, style: button.dataset.value } });
-    for (const button of byId("widget-buttons").children) drawWidget(button.querySelector("canvas"), 60, 60, now, button.dataset.kind);
+    const small = (button, ...how) => { const picture = button.querySelector("canvas"); whenNear(picture, () => drawWidget(picture, ...how)); };
+    for (const button of byId("widget-layouts").children) small(button, 158, 158, { ...now, look: { ...look, layout: button.dataset.value, foot: "none" } });
+    for (const [at, [, set]] of widgetSets.entries()) small(byId("widget-sets").children[at], 338, 158, { ...now, look: { ...look, ...set } });
+    for (const button of byId("widget-styles").children) small(button, 158, 158, { ...now, look: { ...look, style: button.dataset.value } });
+    for (const button of byId("widget-buttons").children) small(button, 60, 60, now, button.dataset.kind);
     const [, how] = parts();
     group.toggleAttribute("data-clear", Boolean(how));
     for (const button of byId("widget-grounds").children) button.querySelector("i").style.setProperty("--fill", widgetTones({ ...now, look: { ...look, ground: button.dataset.value + (how && "-" + how) } })[how === "clear" ? "pill" : "sheet"]);

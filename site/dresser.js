@@ -120,7 +120,7 @@ function createDresser({ partner, save }) {
     input.value = /^#[0-9a-f]{6}$/i.test(plain) ? plain : "#8636ce";
     input.setAttribute("aria-label", part.label + ": mix your own");
     input.oninput = () => wear({ [part.key]: toCustom(input.value), ...putBack(part) }, { live: part.key });
-    input.onchange = () => { live = null; drawPalette(); drawTiles(); };
+    input.onchange = () => { live = null; drawPalette(); drawTiles(true); };
     own.append(input);
     if (canGo(part)) {
       const none = action("", () => {
@@ -163,14 +163,26 @@ function createDresser({ partner, save }) {
     const body = pieces || part.crop === "build" || part.crop === "hairback" ? true : "bust";
     return '<svg viewBox="' + (crops[part.crop === "hand" && ["guitar", "balloon", "skateboard"].includes(id) ? "tall" : part.crop] ?? crops.head) + '" aria-hidden="true">' + avatarMarkup(tile, color, { body, alone: pieces ?? false, y: .1 }) + "</svg>";
   }
-  function drawTiles() {
+  function drawTiles(worn = false) {
     const scroll = tiles.dataset.tab === sub ? tiles.scrollTop : 0, focused = tiles.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null, sections = [];
+    // Dozens of dressed-up heads are the slow part. The ones on screen are drawn right away, the rest when they come near.
+    const shown = new Set();
+    // Asking where things are is slow while a tray opens, so it is only asked after a tap on a piece.
+    if (worn && tiles.dataset.tab === sub) {
+      const frame = tiles.getBoundingClientRect();
+      for (const one of tiles.querySelectorAll(".parts button")) { const at = one.getBoundingClientRect(); if (at.bottom > frame.top - 20 && at.top < frame.bottom + 20) shown.add(one.getAttribute("aria-label")); }
+    }
+    let first = shown.size ? 0 : 12;
+    const fill = (button, markup) => { if (first-- > 0 || shown.has(button.getAttribute("aria-label"))) button.insertAdjacentHTML("afterbegin", markup()); else whenNear(button, () => button.insertAdjacentHTML("afterbegin", markup())); };
     tiles.dataset.tab = sub;
     if (sub === "Ideas") {
       const grid = element("div", "", "parts wide");
       for (const id of Object.keys(ideas)) {
         const button = action(id, () => wear(wearIdea(id)));
-        button.insertAdjacentHTML("afterbegin", '<svg viewBox="-112 40 224 256" aria-hidden="true">' + avatarMarkup({ ...draft.look, ...wearIdea(id) }, partner().color) + "</svg>");
+        const look = { ...draft.look, ...wearIdea(id) }, { color } = partner();
+        button.setAttribute("aria-label", id);
+        button.classList.add("waits");
+        fill(button, () => { button.classList.remove("waits"); return '<svg viewBox="-112 40 224 256" aria-hidden="true">' + avatarMarkup(look, color) + "</svg>"; });
         grid.append(button);
       }
       sections.push(element("p", "Pick one to start from.", "part-name"), action("Surprise me with a whole look", () => wear(shuffleLook(draft.look)), "surprise"), grid);
@@ -186,7 +198,7 @@ function createDresser({ partner, save }) {
         button.setAttribute("aria-label", part.label + ": " + (id === "none" ? "none" : say(id)));
         button.setAttribute("aria-pressed", String(now === id));
         if (id === "none") button.innerHTML = '<svg class="nothing" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="m6.500 17.500 11-11"/></svg>';
-        else button.innerHTML = tileMarkup(part, id);
+        else fill(button, () => tileMarkup(part, id));
         grid.append(button);
       }
       sections.push(title, grid);
@@ -226,7 +238,7 @@ function createDresser({ partner, save }) {
     draft.look = { ...draft.look, ...change };
     draft.touched = true;
     drawFigure();
-    if (!key) { drawPalette(); drawTiles(); }
+    if (!key) { drawPalette(); drawTiles(true); }
     buttons();
   }
   function travel(from, to) {

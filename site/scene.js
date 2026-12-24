@@ -138,14 +138,21 @@ function createScene(shell) {
     return goals;
   }
 
+  // A blink moves one eyelid. Everything that stays as it was is not written again, because every write makes the browser look at it again.
+  const written = new WeakMap();
+  function put(node, name, value) {
+    if (written.get(node) === value) return;
+    written.set(node, value);
+    node.setAttribute(name, value);
+  }
   function draw(actor) {
     const at = actor.now;
     actor.body.style.transform = "translate(" + (at.bx - base) + "px," + (at.by - base) + "px) scale(" + at.br / base + ")";
     actor.face.style.transform = "translate(" + at.fx + "px," + at.fy + "px) scale(" + at.fs + ")";
     actor.hair.style.transform = "translate(" + at.bx + "px," + (at.by - at.br) + "px) scale(" + Math.max(.6, Math.min(1.25, at.br / 90)) + ")";
     const reachX = actor.look ? 6.5 : 9, reachY = actor.look ? 6.5 : 10;
-    actor.pupils.setAttribute("transform", "translate(" + at.px * reachX + " " + at.py * reachY + ")");
-    actor.lid.setAttribute("transform", "translate(0 " + Math.max(0, Math.min(1, at.lid)) * (actor.look ? 48 : 68) + ")");
+    put(actor.pupils, "transform", "translate(" + at.px * reachX + " " + at.py * reachY + ")");
+    put(actor.lid, "transform", "translate(0 " + Math.max(0, Math.min(1, at.lid)) * (actor.look ? 48 : 68) + ")");
     // Closed eyes are a line, so sleep reads at a glance.
     const shut = at.lid > .85;
     if (shut !== actor.shut) {
@@ -155,7 +162,7 @@ function createScene(shell) {
       else for (const part of ["whites", "pupils", "lid"]) actor[part].setAttribute("visibility", shut ? "hidden" : "visible");
     }
     const open = Math.max(0, at.open) * 15, curve = 43 + at.mouth * 17;
-    actor.mouth.setAttribute("d", "M-15 43Q0 " + (curve + open) + " 15 43" + (open > 1 ? "Q0 " + (43 + open * .15) + " -15 43Z" : ""));
+    put(actor.mouth, "d", "M-15 43Q0 " + (curve + open) + " 15 43" + (open > 1 ? "Q0 " + (43 + open * .15) + " -15 43Z" : ""));
     actor.mouth.classList.toggle("wide", open > 1);
     // Their own mouth shows at rest. Laughing, worrying and sleeping use the moving one.
     if (actor.look) {
@@ -173,11 +180,11 @@ function createScene(shell) {
       const bend = Math.max(12, Math.min(46, Math.abs(hy - sy) * .42));
       // Fast hands drag the middle of the arm behind them, which is what makes it read as a noodle.
       const lagX = -actor.speed[x] * .035, lagY = -actor.speed[y] * .035;
-      actor.arm[index].setAttribute("d", "M" + sx + " " + sy +
+      put(actor.arm[index], "d", "M" + sx + " " + sy +
         "C" + inside(sx + side * bend + lagX) + " " + (sy + (hy - sy) * .2 + lagY) +
         " " + inside(hx + side * bend * .9 + lagX) + " " + (hy - dip * (bend + 6) + lagY) + " " + hx + " " + hy);
       actor.arm[index].style.opacity = at.arm;
-      actor.hand[index].setAttribute("transform", "translate(" + hx + " " + hy + ") rotate(" + at.turn * 180 * side + ") translate(0 -6)");
+      put(actor.hand[index], "transform", "translate(" + hx + " " + hy + ") rotate(" + at.turn * 180 * side + ") translate(0 -6)");
       actor.hand[index].style.opacity = at.hand;
     });
   }
@@ -194,7 +201,7 @@ function createScene(shell) {
           actor.speed[key] += (pull * (actor.goal[key] - actor.now[key]) - drag * actor.speed[key]) * step;
           actor.now[key] += actor.speed[key] * step;
         }
-        const fine = places.has(key) ? .08 : .003;
+        const fine = places.has(key) ? .15 : .005;
         if (Math.abs(actor.goal[key] - actor.now[key]) > fine || Math.abs(actor.speed[key]) > fine * 8) moving = true;
         else { actor.now[key] = actor.goal[key]; actor.speed[key] = 0; }
       }
