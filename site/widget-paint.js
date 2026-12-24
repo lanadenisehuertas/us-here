@@ -28,24 +28,23 @@ const inkOn = (ground) => hexGap(ground, "#2a1140") >= hexGap(ground, "#ffffff")
 const safeHex = (value, other) => /^#[0-9a-f]{6}$/.test(value ?? "") ? value : other;
 
 const hexGlass = (hex, amount) => hex + Math.round(amount * 255).toString(16).padStart(2, "0");
-// A see-through ground lets the wallpaper in only as far as the words stay easy to read, on the whitest and on the blackest one.
-function widgetVeil(ground, ink, how) {
-  if (!how) return 1;
+// How solid a ground has to stay so the words on it are easy to read, on the whitest wallpaper and on the blackest one.
+function widgetVeil(ground, ink) {
   let amount = .5;
   while (amount < .94 && Math.min(hexGap(ink, hexToward("#ffffff", ground, amount)), hexGap(ink, hexToward("#000000", ground, amount))) < 4.6) amount += .02;
-  return how === "glass" ? amount + (1 - amount) * .55 : amount;
+  return amount;
 }
 
 function widgetTones(data) {
   const my = safeHex(data.my_color, "#f78b64"), their = safeHex(data.their_color, "#8636ce");
-  // "dark-glass" is the dark ground, a little see-through. "dark-clear" is as see-through as the words allow.
+  // "dark-glass" is the dark ground, as see-through as the words on it allow. "dark-clear" has no ground at all, and each word brings its own.
   const [chosen, how] = String(data.look.ground ?? "dark").split("-"), full = { dark: "#0c0b0d", paper: "#f1e6fa", theirs: their, mine: my }[chosen] ?? "#0c0b0d";
   const dark = !["paper", "theirs", "mine"].includes(chosen), ink = dark ? "#f8f4f6" : inkOn(full);
   // A color in the middle would have to stay almost solid to be read on. Moved a step toward its own light or dark end, it can let more through.
-  const ground = !how || dark || chosen === "paper" ? full : hexToward(full, ink === "#ffffff" ? "#14081f" : "#ffffff", how === "clear" ? .42 : .2), veil = widgetVeil(ground, ink, how);
-  const solid = dark ? how ? "#0c0b0d" : "#2f2a33" : chosen === "paper" || how && ink !== "#ffffff" ? "#ffffff" : hexToward(ground, "#14081f", .74), thick = dark ? .46 : .62;
+  const ground = !how || dark || chosen === "paper" ? full : hexToward(full, ink === "#ffffff" ? "#14081f" : "#ffffff", .42), veil = widgetVeil(ground, ink), free = how === "clear", film = free ? .62 : .8;
+  const solid = dark ? how ? "#0c0b0d" : "#2f2a33" : chosen === "paper" || how && ink !== "#ffffff" ? "#ffffff" : hexToward(ground, "#14081f", .74), thick = free ? .78 : dark ? .46 : .62, hardest = hexLight(solid) > .5 ? "#000000" : "#ffffff";
   // Behind glass a tile is never one color, so everything on it is matched to the hardest wallpaper there could be.
-  const slot = how ? hexToward(hexToward(hexLight(solid) > .5 ? "#000000" : "#ffffff", ground, veil), solid, thick) : solid;
+  const slot = how ? hexToward(free ? hardest : hexToward(hardest, ground, veil), solid, thick) : solid;
   // A person's own color, moved until its dots can be read on the tile.
   const clear = (color) => {
     for (let step = 0; step < 24 && hexGap(color, slot) < (hexLight(slot) > .5 ? 3 : 4.5); step += 1) color = hexToward(color, hexLight(slot) > .5 ? "#000000" : "#ffffff", .1);
@@ -54,7 +53,13 @@ function widgetTones(data) {
   // In the soft style a tile is the person: their full color once the photo is in, a sleepy shade of it before.
   const awake = (color) => hexGap(color, ground) < 1.3 ? hexLight(ground) > .5 ? hexToward(color, "#2a1140", .2) : hexToward(color, "#ffffff", .32) : color;
   return {
-    ground, slot, ink, sheet: how ? hexGlass(ground, veil) : ground, tile: how ? hexGlass(solid, thick) : slot, on: inkOn(slot), soft: how ? ink : hexToward(ink, ground, .18), mine: clear(my), theirs: clear(their), dim: (color) => hexToward(color, slot, .42),
+    ground, slot, ink, sheet: how ? hexGlass(ground, free ? 0 : veil) : ground, pill: free ? hexGlass(ground, veil) : "", tile: how ? hexGlass(solid, thick) : slot, on: inkOn(slot), soft: how ? ink : hexToward(ink, ground, .18), mine: clear(my), theirs: clear(their), dim: (color) => hexToward(color, slot, .42),
+    // A face can be read through more than words can. Under words a color moves toward its own light or dark end instead of turning solid.
+    thin: (color) => how ? hexGlass(color, film) : color,
+    under(color) {
+      const words = inkOn(color), moved = hexToward(color, words === "#ffffff" ? "#14081f" : "#ffffff", free ? .42 : .24);
+      return how ? [hexGlass(moved, Math.max(film, widgetVeil(moved, words))), words] : [color, words];
+    },
     awake: { mine: awake(my), theirs: awake(their) }, asleep: { mine: hexToward(my, slot, .62), theirs: hexToward(their, slot, .62) }
   };
 }
@@ -70,7 +75,7 @@ function widgetWords(data) {
   // The big number counts the days together if that is the bottom line. Otherwise it counts down to the next date, and with none planned what's already kept.
   const count = line === "since" && long >= 0 ? together : next ? [away === 0 ? "Today" : String(away), away === 0 ? next.title : (away === 1 ? "day to " : "days to ") + next.title] : [String(kept), days];
   const note = data.note || "No note from " + (data.their_name || "them") + " yet.", song = data.song?.title || "No songs yet";
-  return { foot, count, note, promise, song, from: data.song ? "From " + (data.song.mine ? "you" : data.their_name || "them") : "" };
+  return { foot: data.hint ? ["", data.hint] : foot, count: data.hint ? [count[0], data.hint] : count, note, promise, song, from: data.song ? "From " + (data.song.mine ? "you" : data.their_name || "them") : "" };
 }
 function paintWidget(pen, width, height, data) {
   const tone = widgetTones(data), say = widgetWords(data), layout = data.look.layout, dots = data.look.style === "dots", close = height < 190, edge = close ? 14 : 16, right = width - edge;
@@ -120,7 +125,7 @@ function paintWidget(pen, width, height, data) {
   };
   const slot = (x, y, w, h, who) => {
     const round = corner(w, h);
-    pen.box(x, y, w, h, round, dots ? tone.tile : data[who] ? tone.awake[who] : tone.asleep[who]);
+    pen.box(x, y, w, h, round, dots ? tone.tile : tone.thin(data[who] ? tone.awake[who] : tone.asleep[who]));
     if (data.photos?.[who]) pen.picture(data.photos[who], x, y, w, h, round, false);
     else face(x, y, w, h, who);
   };
@@ -136,22 +141,25 @@ function paintWidget(pen, width, height, data) {
     for (const [part, color] of [[1, "#4a3d59"], [.975, "#17101f"], [.84, "#3a2f47"], [.82, "#17101f"], [.68, "#3a2f47"], [.66, "#17101f"], [.44, tone.awake.theirs], [.24, tone.awake.mine], [.06, "#fffaf4"]]) pen.dot(x, y, r * part, color);
   };
   pen.box(0, 0, width, height, 0, tone.sheet);
+  // Without a ground, a line of words sits on a small one of its own.
+  const inset = tone.pill ? 10 : 0, back = (x, middle, w, size) => { if (tone.pill) pen.box(x, middle - size * .82, w + inset * 2, size * 1.64, size * .82, tone.pill); };
 
   let top = edge, said = say.foot;
   const foot = close ? 38 : 48, narrowSong = layout === "song" && width < 220;
   if (narrowSong) said = ["", say.song];
   // Small widgets give a note or a promise the whole tile.
-  const bare = (data.look.foot === "none" || width < 220 && ["note", "promise"].includes(layout)) && layout !== "count" && !narrowSong, bottom = height - (bare ? edge : foot);
+  const bare = (data.look.foot === "none" && !data.hint || width < 220 && ["note", "promise"].includes(layout)) && layout !== "count" && !narrowSong, bottom = height - (bare ? edge : foot);
   const title = data.look.title, tall = height >= 140, pair = layout === "pair";
   // Two small lights say who has sent today's photo when the big picture doesn't.
   const lights = (x, middle) => { for (const [who, at] of [["theirs", 0], ["mine", 1]]) { pen.dot(x + at * 15, middle, 6, tone.tile); pen.dot(x + at * 15, middle, data[who] ? 4.2 : 2.2, tone[who]); } };
   if (tall && title) {
-    const middle = top + (close ? 8 : 11), step = width < 220 ? 1.9 : 2.4, room = right - edge - (pair ? 0 : 34);
+    const middle = top + (close ? 8 : 11), step = width < 220 ? 1.9 : 2.4, room = right - edge - (pair ? 0 : 34) - inset * 2;
     let used;
-    if (dots && dotted(title) && matrixWidth(title, step) <= room) { matrix(title, edge, middle, step, tone.ink); used = matrixWidth(title, step); }
-    else { const text = fit(title, 19, room, true); pen.words(text, edge, middle, 19, tone.ink, true); used = pen.width(text, 19, true); }
+    if (dots && dotted(title) && matrixWidth(title, step) <= room) { used = matrixWidth(title, step); back(edge, middle, used, 19); matrix(title, edge + inset, middle, step, tone.ink); }
+    else { const text = fit(title, 19, room, true); used = pen.width(text, 19, true); back(edge, middle, used, 19); pen.words(text, edge + inset, middle, 19, tone.ink, true); }
+    const date = pen.width(data.date, 14), from = right - inset - date;
     if (!pair) lights(right - 21, middle);
-    else if (right - pen.width(data.date, 14) > edge + used + 10) pen.words(data.date, right - pen.width(data.date, 14), middle, 14, tone.ink);
+    else if (from - inset > edge + used + inset * 2 + 10) { back(from - inset, middle, date, 14); pen.words(data.date, from, middle, 14, tone.ink); }
     top += close ? 27 : 34;
   }
   // Without a name on top, the lights sit at the end of the bottom line.
@@ -160,14 +168,14 @@ function paintWidget(pen, width, height, data) {
 
   // Words stand on a sheet in someone's color: a note on theirs, because it is from them, and a promise on yours.
   const sheet = (text, color) => {
-    const pad = Math.min(16, room / 6);
-    pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : color);
-    passage(text, edge + pad, top + pad * .7, across - pad * 2, room - pad * 1.4, dots ? tone.on : inkOn(color), 32);
+    const pad = Math.min(16, room / 6), [fill, words] = tone.under(color);
+    pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : fill);
+    passage(text, edge + pad, top + pad * .7, across - pad * 2, room - pad * 1.4, dots ? tone.on : words, 32);
   };
   if (layout === "them") slot(edge, top, across, room, "theirs");
   else if (layout === "drawn") {
     const card = hexToward(tone.awake.theirs, "#ffffff", .62);
-    pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : card);
+    pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : tone.thin(card));
     if (data.drawing) pen.picture(data.drawing, edge, top + 6, across, room - 6, 0, true);
     else { face(edge, top, across / 2, room, "theirs", card); face(edge + across / 2, top, across / 2, room, "mine", card); }
   } else if (layout === "note") sheet(say.note, tone.awake.theirs);
@@ -191,21 +199,25 @@ function paintWidget(pen, width, height, data) {
     const r = room / 2;
     if (narrowSong) record(edge + across / 2, top + r, Math.min(r, across / 2));
     else {
-      const disc = Math.min(r, across * .24), from = edge + disc * 2 + 16;
+      const disc = Math.min(r, across * .24), from = edge + disc * 2 + 16, pad = inset * .6;
       record(edge + disc, top + r, disc);
-      passage(say.song, from, top, right - from, room - (say.from ? 24 : 0), tone.ink, 26);
-      if (say.from) pen.words(fit(say.from, 15, right - from), from, bottom - 12, 15, tone.soft);
+      if (tone.pill) pen.box(from - inset, top, right - from + inset, room, corner(right - from, room), tone.pill);
+      passage(say.song, from, top + pad, right - from - inset, room - pad * 2 - (say.from ? 24 : 0), tone.ink, 26);
+      if (say.from) pen.words(fit(say.from, 15, right - from - inset), from, bottom - pad - 12, 15, tone.soft);
     }
   } else if (layout === "count") {
-    const [number, words] = say.count, size = Math.min(room / .84, across / (pen.width(number, 100, true) / 100)), step = Math.min(room / 8, across / (number.length * 6 - 1));
-    if (dots) matrix(number, edge, top + room / 2, step, tone.ink); else pen.words(number, edge, top + room / 2, size, tone.ink, true);
+    const [number, words] = say.count, free = across - inset * 2, size = Math.min(room / .84, free / (pen.width(number, 100, true) / 100)), step = Math.min(room / 8, free / (number.length * 6 - 1)), used = (dots ? matrixWidth(number, step) : pen.width(number, size, true)) + inset * 2;
+    if (tone.pill) pen.box(edge, top, used, room, corner(used, room), tone.pill);
+    if (dots) matrix(number, edge + inset, top + room / 2, step, tone.ink); else pen.words(number, edge + inset, top + room / 2, size, tone.ink, true);
     // With room beside the number, the two of you wait there together.
-    const from = edge + (dots ? matrixWidth(number, step) : pen.width(number, size, true)) + 18, each = Math.min(room, (right - from - 8) / 2);
+    const from = edge + used + 18 - inset, each = Math.min(room, (right - from - 8) / 2);
     if (each >= 44) {
       slot(right - each * 2 - 8, top + (room - each) / 2, each, each, "mine");
       slot(right - each, top + (room - each) / 2, each, each, "theirs");
     }
-    pen.words(fit(words, 17, end - edge, true), edge, height - foot / 2, 17, tone.ink, true);
+    const line = fit(words, 17, end - edge - inset * 2, true);
+    back(edge, height - foot / 2, pen.width(line, 17, true), 17);
+    pen.words(line, edge + inset, height - foot / 2, 17, tone.ink, true);
     return;
   } else {
     const wide = (across - 8) / 2;
@@ -213,12 +225,12 @@ function paintWidget(pen, width, height, data) {
     slot(right - wide, top, wide, room, "theirs");
   }
   if (bare) return;
-  const middle = height - foot / 2, [lead, rest] = said;
-  let start = edge;
-  if (lead && dots) { matrix(lead, start, middle, 1.9, tone.ink); start += matrixWidth(lead, 1.9) + 10; }
-  else if (lead) { pen.words(lead, start, middle, 15, tone.ink, true); start += pen.width(lead, 15, true) + 7; }
+  const middle = height - foot / 2, [lead, rest] = said, ahead = lead ? dots ? matrixWidth(lead, 1.9) : pen.width(lead, 15, true) : 0, after = edge + inset + (lead ? ahead + (dots ? 10 : 7) : 0);
   // On a narrow widget the countdown stands alone rather than beside two letters of the title.
-  if (end - start >= 60) pen.words(fit(rest, 15, end - start), start, middle, 15, lead || data.look.foot === "promise" ? tone.ink : tone.soft);
+  const line = end - inset - after >= 60 ? fit(rest, 15, end - inset - after) : "", long = line ? after - edge - inset + pen.width(line, 15) : ahead;
+  if (long) back(edge, middle, long, 15);
+  if (lead && dots) matrix(lead, edge + inset, middle, 1.9, tone.ink); else if (lead) pen.words(lead, edge + inset, middle, 15, tone.ink, true);
+  if (line) pen.words(line, after, middle, 15, lead || data.look.foot === "promise" ? tone.ink : tone.soft);
 }
 
 // One button, one job. With room it says its name, otherwise the picture is enough.
@@ -228,7 +240,7 @@ function paintButton(pen, width, height, data, kind) {
   const glass = String(data.look?.ground ?? "").includes("-") ? widgetTones(data) : null, own = my;
   const ink = glass ? glass.ink : dots ? "#f8f4f6" : inkOn(own), ground = glass ? hexToward(own, hexLight(ink) > .5 ? "#14081f" : "#ffffff", .5) : dots ? "#0c0b0d" : own;
   const least = Math.min(width, height), named = least >= 110, s = least * (named ? .44 : .54), x = named ? least * .12 + s / 2 : width / 2, y = named ? least * .13 + s / 2 : height / 2;
-  pen.box(0, 0, width, height, 0, glass ? glass.sheet : ground);
+  pen.box(0, 0, width, height, 0, glass ? glass.pill || glass.sheet : ground);
   if (named) pen.words(widgetButtons[kind][0], least * .12, height - least * .17, least * .15, ink, true);
   if (dots) {
     const step = s / 9;

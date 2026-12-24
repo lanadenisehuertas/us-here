@@ -55,24 +55,30 @@ final class Painter {
 
     /** The colors of one widget: its ground, the tiles on it, the words, and each person's own. */
     static final class Tones {
-        final int ground, slot, sheet, tile, ink, on, soft, mine, theirs, mineAwake, theirsAwake, mineAsleep, theirsAsleep;
+        final int ground, slot, sheet, pill, tile, ink, on, soft, mine, theirs, mineAwake, theirsAwake, mineAsleep, theirsAsleep;
+        final boolean glass, free;
+        final double film;
         Tones(JSONObject snapshot) {
-            // "dark-glass" is the dark ground, a little see-through. "dark-clear" is as see-through as the words allow.
+            // "dark-glass" is the dark ground, as see-through as the words on it allow. "dark-clear" has no ground at all, and each word brings its own.
             String[] parts = look(snapshot, "ground", "dark").split("-");
             String chosen = parts[0], how = parts.length > 1 ? parts[1] : "";
-            boolean glass = !how.isEmpty();
+            glass = !how.isEmpty();
+            free = how.equals("clear");
+            film = free ? .62 : .8;
             int me = color(snapshot.optString("my_color"), 0xFFF78B64), them = color(snapshot.optString("their_color"), 0xFF8636CE);
             int full = chosen.equals("paper") ? 0xFFF1E6FA : chosen.equals("theirs") ? them : chosen.equals("mine") ? me : GROUND;
             boolean dark = !chosen.equals("paper") && !chosen.equals("theirs") && !chosen.equals("mine");
             ink = dark ? INK : inkOn(full);
             // A color in the middle would have to stay almost solid to be read on. Moved a step toward its own light or dark end, it can let more through.
-            ground = !glass || dark || chosen.equals("paper") ? full : toward(full, ink == Color.WHITE ? 0xFF14081F : Color.WHITE, how.equals("clear") ? .42f : .2f);
-            double veil = veil(ground, ink, how);
+            ground = !glass || dark || chosen.equals("paper") ? full : toward(full, ink == Color.WHITE ? 0xFF14081F : Color.WHITE, .42f);
+            double veil = veil(ground, ink);
             int solid = dark ? glass ? GROUND : SLOT : chosen.equals("paper") || glass && ink != Color.WHITE ? Color.WHITE : toward(ground, 0xFF14081F, .74f);
-            float thick = dark ? .46f : .62f;
+            float thick = free ? .78f : dark ? .46f : .62f;
+            int hardest = Color.luminance(solid) > .5 ? Color.BLACK : Color.WHITE;
             // Behind glass a tile is never one color, so everything on it is matched to the hardest wallpaper there could be.
-            slot = glass ? toward(toward(Color.luminance(solid) > .5 ? Color.BLACK : Color.WHITE, ground, (float) veil), solid, thick) : solid;
-            sheet = glass ? glass(ground, veil) : ground;
+            slot = glass ? toward(free ? hardest : toward(hardest, ground, (float) veil), solid, thick) : solid;
+            sheet = glass ? glass(ground, free ? 0 : veil) : ground;
+            pill = free ? glass(ground, veil) : 0;
             tile = glass ? glass(solid, thick) : slot;
             on = inkOn(slot);
             soft = glass ? ink : toward(ink, ground, .18f);
@@ -83,6 +89,13 @@ final class Painter {
             theirsAwake = awake(them, ground);
             mineAsleep = toward(me, slot, .62f);
             theirsAsleep = toward(them, slot, .62f);
+        }
+        /** A face can be read through more than words can. */
+        int thin(int color) { return glass ? glass(color, film) : color; }
+        /** Under words a color moves toward its own light or dark end instead of turning solid. */
+        int under(int color) {
+            int words = inkOn(color), moved = toward(color, words == Color.WHITE ? 0xFF14081F : Color.WHITE, free ? .42f : .24f);
+            return glass ? glass(moved, Math.max(film, veil(moved, words))) : color;
         }
         int dim(int color) { return toward(color, slot, .42f); }
         int own(String who) { return who.equals("mine") ? mine : theirs; }
@@ -97,12 +110,11 @@ final class Painter {
         }
     }
     private static int glass(int color, double amount) { return (int) Math.round(amount * 255) << 24 | color & 0xFFFFFF; }
-    /** A see-through ground lets the wallpaper in only as far as the words stay easy to read, on the whitest and on the blackest one. */
-    private static double veil(int ground, int ink, String how) {
-        if (how.isEmpty()) return 1;
+    /** How solid a ground has to stay so the words on it are easy to read, on the whitest wallpaper and on the blackest one. */
+    private static double veil(int ground, int ink) {
         double amount = .5;
         while (amount < .94 && Math.min(contrast(ink, toward(Color.WHITE, ground, (float) amount)), contrast(ink, toward(Color.BLACK, ground, (float) amount))) < 4.6) amount += .02;
-        return how.equals("glass") ? amount + (1 - amount) * .55 : amount;
+        return amount;
     }
     static boolean seeThrough(JSONObject snapshot) { return look(snapshot, "ground", "dark").contains("-"); }
     private static int inkOn(int ground) { return contrast(ground, 0xFF2A1140) >= contrast(ground, Color.WHITE) ? 0xFF2A1140 : Color.WHITE; }
@@ -312,7 +324,7 @@ final class Painter {
         void slot(float x, float y, float w, float h, String who) {
             float round = corner(w, h);
             Bitmap photo = who.equals("mine") ? mine : theirs;
-            pen.box(x, y, w, h, round, dots ? tone.tile : in(snapshot, who) ? tone.awake(who) : tone.asleep(who));
+            pen.box(x, y, w, h, round, dots ? tone.tile : tone.thin(in(snapshot, who) ? tone.awake(who) : tone.asleep(who)));
             if (photo != null) pen.picture(photo, x, y, w, h, round, false);
             else face(x, y, w, h, who);
         }
@@ -339,7 +351,11 @@ final class Painter {
                 pen.dot(x + at * 15, middle, in(snapshot, who[at]) ? 4.2f : 2.2f, tone.own(who[at]));
             }
         }
+        /** Without a ground, a line of words sits on a small one of its own. */
+        void back(float x, float middle, float w, float size) { if (tone.free) pen.box(x, middle - size * big * .82f, w + inset() * 2, size * big * 1.64f, size * big * .82f, tone.pill); }
+        float inset() { return tone.free ? 10 : 0; }
         void draw() {
+            float inset = inset();
             String layout = signedIn ? look(snapshot, "layout", "pair") : "pair", title = look(snapshot, "title", "us, here");
             boolean known = List.of("them", "drawn", "count", "note", "days", "song", "promise").contains(layout), pair = !known, close = height < 190, named = height >= 140 && !title.isEmpty();
             boolean narrowSong = layout.equals("song") && width < 220;
@@ -348,19 +364,21 @@ final class Painter {
             float edge = close ? 14 : 16, right = width - edge, top = edge, foot = close ? 38 : 48, floor = height - foot / 2, bottom = height - (bare ? edge : foot);
             pen.box(0, 0, width, height, 0, tone.sheet);
             if (named) {
-                float line = top + (close ? 8 : 11), step = width < 220 ? 1.9f : 2.4f, room = right - edge - (pair ? 0 : 34), used;
+                float line = top + (close ? 8 : 11), step = width < 220 ? 1.9f : 2.4f, room = right - edge - (pair ? 0 : 34) - inset * 2, used;
                 if (dots && dotted(title) && matrixWidth(title, step) <= room) {
-                    pen.matrix(title, edge, line, step, tone.ink);
                     used = matrixWidth(title, step);
+                    back(edge, line, used, 19);
+                    pen.matrix(title, edge + inset, line, step, tone.ink);
                 } else {
                     String text = pen.fit(title, 19, room, true);
-                    pen.words(text, edge, line, 19, tone.ink, true);
                     used = pen.width(text, 19, true);
+                    back(edge, line, used, 19);
+                    pen.words(text, edge + inset, line, 19, tone.ink, true);
                 }
                 String day = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US).format(Store.today());
-                float wide = pen.width(day, 14, false);
+                float wide = pen.width(day, 14, false), from = right - inset - wide;
                 if (!pair) lights(right - 21, line);
-                else if (right - wide > edge + used + 10) pen.words(day, right - wide, line, 14, tone.ink, false);
+                else if (from - inset > edge + used + inset * 2 + 10) { back(from - inset, line, wide, 14); pen.words(day, from, line, 14, tone.ink, false); }
                 top += close ? 27 : 34;
             }
             // Without a name on top, the lights sit at the end of the bottom line.
@@ -371,7 +389,7 @@ final class Painter {
             if (layout.equals("them")) slot(edge, top, across, room, "theirs");
             else if (layout.equals("drawn")) {
                 int card = toward(tone.theirsAwake, Color.WHITE, .62f);
-                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : card);
+                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : tone.thin(card));
                 Bitmap drawing = drawing(snapshot);
                 if (drawing != null) pen.picture(drawing, edge, top + 6, across, room - 6, 0, true);
                 else {
@@ -383,30 +401,34 @@ final class Painter {
                 boolean note = layout.equals("note");
                 float pad = Math.min(16, room / 6);
                 int own = note ? tone.theirsAwake : tone.mineAwake;
-                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : own);
+                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : tone.under(own));
                 pen.passage(note ? note(snapshot) : promise(snapshot), edge + pad, top + pad * .7f, across - pad * 2, room - pad * 1.4f, dots ? tone.on : inkOn(own), 32);
             } else if (layout.equals("days")) month(edge, top, across, room);
             else if (layout.equals("song")) {
                 float r = room / 2;
                 if (narrowSong) record(edge + across / 2, top + r, Math.min(r, across / 2));
                 else {
-                    float disc = Math.min(r, across * .24f), from = edge + disc * 2 + 16;
+                    float disc = Math.min(r, across * .24f), from = edge + disc * 2 + 16, pad = inset * .6f;
                     String said = from(snapshot);
                     record(edge + disc, top + r, disc);
-                    pen.passage(song(snapshot), from, top, right - from, room - (said.isEmpty() ? 0 : 24), tone.ink, 26);
-                    pen.words(pen.fit(said, 15, right - from, false), from, bottom - 12, 15, tone.soft, false);
+                    if (tone.free) pen.box(from - inset, top, right - from + inset, room, corner(right - from, room), tone.pill);
+                    pen.passage(song(snapshot), from, top + pad, right - from - inset, room - pad * 2 - (said.isEmpty() ? 0 : 24), tone.ink, 26);
+                    pen.words(pen.fit(said, 15, right - from - inset, false), from, bottom - pad - 12, 15, tone.soft, false);
                 }
             } else if (layout.equals("count")) {
                 String[] said = count(snapshot);
-                float size = Math.min(room / .84f, across / (pen.width(said[0], 100, true) / big / 100)) / big, step = Math.min(room / 8, across / (said[0].length() * 6 - 1));
-                if (dots) pen.matrix(said[0], edge, top + room / 2, step, tone.ink); else pen.words(said[0], edge, top + room / 2, size, tone.ink, true);
+                float free = across - inset * 2, size = Math.min(room / .84f, free / (pen.width(said[0], 100, true) / big / 100)) / big, step = Math.min(room / 8, free / (said[0].length() * 6 - 1)), used = (dots ? matrixWidth(said[0], step) : pen.width(said[0], size, true)) + inset * 2;
+                if (tone.free) pen.box(edge, top, used, room, corner(used, room), tone.pill);
+                if (dots) pen.matrix(said[0], edge + inset, top + room / 2, step, tone.ink); else pen.words(said[0], edge + inset, top + room / 2, size, tone.ink, true);
                 // With room beside the number, the two of you wait there together.
-                float from = edge + (dots ? matrixWidth(said[0], step) : pen.width(said[0], size, true)) + 18, each = Math.min(room, (right - from - 8) / 2);
+                float from = edge + used + 18 - inset, each = Math.min(room, (right - from - 8) / 2);
                 if (each >= 44) {
                     slot(right - each * 2 - 8, top + (room - each) / 2, each, each, "mine");
                     slot(right - each, top + (room - each) / 2, each, each, "theirs");
                 }
-                pen.words(pen.fit(said[1], 17, end - edge, true), edge, floor, 17, tone.ink, true);
+                String line = pen.fit(said[1], 17, end - edge - inset * 2, true);
+                back(edge, floor, pen.width(line, 17, true), 17);
+                pen.words(line, edge + inset, floor, 17, tone.ink, true);
                 return;
             } else {
                 float wide = (across - 8) / 2;
@@ -415,12 +437,14 @@ final class Painter {
             }
             if (bare) return;
             String[] said = narrowSong ? new String[] {"", song(snapshot)} : foot(snapshot, signedIn);
-            float start = edge;
             boolean lead = !said[0].isEmpty();
-            if (lead && dots) { pen.matrix(said[0], start, floor, 1.9f, tone.ink); start += matrixWidth(said[0], 1.9f) + 10; }
-            else if (lead) { pen.words(said[0], start, floor, 15, tone.ink, true); start += pen.width(said[0], 15, true) + 7; }
+            float ahead = !lead ? 0 : dots ? matrixWidth(said[0], 1.9f) : pen.width(said[0], 15, true), after = edge + inset + (lead ? ahead + (dots ? 10 : 7) : 0);
             // On a narrow widget the countdown stands alone rather than beside two letters of the title.
-            if (end - start >= 60) pen.words(pen.fit(said[1], 15, end - start, false), start, floor, 15, lead || look(snapshot, "foot", "date").equals("promise") ? tone.ink : tone.soft, false);
+            String line = end - inset - after >= 60 ? pen.fit(said[1], 15, end - inset - after, false) : "";
+            float all = line.isEmpty() ? ahead : after - edge - inset + pen.width(line, 15, false);
+            if (all > 0) back(edge, floor, all, 15);
+            if (lead && dots) pen.matrix(said[0], edge + inset, floor, 1.9f, tone.ink); else if (lead) pen.words(said[0], edge + inset, floor, 15, tone.ink, true);
+            if (!line.isEmpty()) pen.words(line, after, floor, 15, lead || look(snapshot, "foot", "date").equals("promise") ? tone.ink : tone.soft, false);
         }
         /** The month so far. Theirs sits high on the left, yours low on the right, and a ring means the day was kept. */
         void month(float edge, float top, float across, float room) {
@@ -471,7 +495,7 @@ final class Painter {
         float least = Math.min(width, height), s = least * (least >= 110 ? .44f : .54f);
         boolean named = least >= 110;
         float x = named ? least * .12f + s / 2 : width / 2f, y = named ? least * .13f + s / 2 : height / 2f;
-        pen.box(0, 0, width, height, rounded ? least * .34f : 0, glass != null ? glass.sheet : rounded && dots ? SLOT : ground);
+        pen.box(0, 0, width, height, rounded ? least * .34f : 0, glass != null ? glass.free ? glass.pill : glass.sheet : rounded && dots ? SLOT : ground);
         if (named) pen.words(NAMES[kind], least * .12f, height - least * .17f, least * .15f / big, ink, true);
         if (dots) { stamp(pen, ICONS[kind], x - s / 2, y - s / 2, s / 9, ink); return made[0]; }
         switch (KINDS[kind]) {

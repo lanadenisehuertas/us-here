@@ -36,6 +36,11 @@ public final class PairWidget extends AppWidgetProvider {
         return PendingIntent.getBroadcast(context, 0, new Intent(context, PairWidget.class).setAction(NEW_DAY), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** Fetches again soon, if there is a widget to show it on. */
+    static void freshen(Context context, long wait) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager != null && new Store(context).signedIn() && manager.getInstalledProvidersForPackage(context.getPackageName(), null).stream().anyMatch(kind -> manager.getAppWidgetIds(kind.provider).length > 0)) RefreshJob.soon(context, wait);
+    }
     static void show(Context context) {
         ButtonWidget.show(context);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
