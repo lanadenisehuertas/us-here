@@ -1,0 +1,440 @@
+"""Two phones, two accounts and the real SQL, all on this computer. Nothing reaches a live project.
+
+One phone is WebKit in the size of an iPhone 13 mini, the other is Chrome in the size of a Nothing Phone.
+npm install --no-save @electric-sql/pglite && python tests/pair.py
+
+Each part has a project of its own. PART picks one (linking, people, today, asks, promises, plans, albums, trouble, leaving), and PORT its
+address, so several can run at the same time. SHOTS names a folder for pictures of a failure.
+"""
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+from urllib.request import Request, urlopen
+import json
+import os
+import re
+import subprocess
+import sys
+import zipfile
+
+root = Path("site").resolve()
+port = int(os.getenv("PORT", 8123))
+shots = os.getenv("SHOTS")
+home = f"http://localhost:{port}/"
+password = "a long test password"
+
+
+def ask(path, body=None):
+    request = Request(home + "test/" + path, json.dumps(body or {}).encode(), {"Content-Type": "application/json"})
+    return json.load(urlopen(request, timeout=20))
+
+
+def sql(words):
+    return ask("sql", {"sql": words})
+
+
+class Phone:
+    def __init__(self, browser, name, **options):
+        self.name, self.errors = name, []
+        self.context = browser.new_context(service_workers="block", accept_downloads=True, **options)
+        # As if it was opened from the home screen, so the iPhone doesn't ask for that first.
+        self.context.add_init_script("Object.defineProperty(navigator, 'standalone', { get: () => true })")
+        self.context.route(re.compile(r"^https://"), lambda route: route.abort())
+        self.p = self.context.new_page()
+        self.p.set_default_timeout(15000)
+        self.p.on("pageerror", lambda error: self.errors.append(str(error)))
+        self.p.on("console", lambda line: self.errors.append(line.text) if line.type == "error" and not re.search(r"Viewport argument|AudioContext encountered|Failed to load resource|ERR_|access control|WebSocket|due to|Cross-Origin", line.text) else None)
+
+    def nav(self, view):
+        self.p.click('nav button[data-view="' + view + '"]')
+
+    def back(self):
+        # As if the phone had been asleep and the app comes to the front again.
+        self.p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
+    def close(self, tray):
+        self.p.click(tray + " .close")
+        expect(self.p.locator(tray)).to_be_hidden()
+
+    def until(self, words, arg=None):
+        for _ in range(150):
+            if self.p.evaluate(words, arg):
+                return
+            self.p.wait_for_timeout(100)
+        raise AssertionError(self.name + ", never true: " + words)
+
+    def enter(self, email):
+        # Someone who has been here before.
+        self.context.add_init_script("for (const key of ['intro', 'welcomed', 'look-seen']) localStorage.setItem('us-here-' + key, 'yes')")
+        self.p.goto(home)
+        self.sign_in(email)
+
+    def join(self, email, code, address=""):
+        p = self.p
+        p.goto(home + address)
+        expect(p.locator("#intro")).to_be_visible()
+        # Skip leads to the last page, and that one to the code.
+        p.click("#intro-skip")
+        expect(p.locator("#intro-next")).to_have_text(re.compile("code"))
+        p.click("#intro-next")
+        expect(p.locator("#intro")).to_be_hidden()
+        expect(p.locator("#join")).to_be_visible()
+        p.fill("#join-code", code)
+        p.fill('#join [name="email"]', email)
+        p.fill('#join [name="password"]', password)
+        p.click("#join-now")
+
+    def sign_in(self, email):
+        self.p.fill('#login [name="email"]', email)
+        self.p.fill('#login [name="password"]', password)
+        self.p.click("#login .primary")
+        expect(self.p.locator("#gate")).to_be_hidden()
+
+    def post(self, file):
+        self.p.set_input_files("#daily-file", root / file)
+        expect(self.p.locator("#print")).to_be_hidden()
+        expect(self.p.locator("#daily-mine img")).to_have_count(1)
+
+
+def linking(a, b, c):
+    # Nobody can make an account while no code is waiting.
+    c.join("stranger@pair.test", "AAAA AAAA")
+    expect(c.p.locator("#gate-message")).to_contain_text("That code has run out")
+    assert sql("select count(*)::int n from auth.users")[0]["n"] == 0
+    code = sql("select public.new_pair_code() code")[0]["code"]
+    a.join("first@pair.test", code)
+    expect(a.p.locator("#gate")).to_be_hidden()
+    expect(a.p.locator("#welcome")).to_be_visible()
+    a.p.fill("#welcome-name", "Sam")
+    a.p.click("#welcome-next")
+    a.p.click("#welcome-skip")
+    expect(a.p.locator("#welcome")).to_be_hidden()
+    expect(a.p.locator("#today-line")).to_contain_text("Just you so far")
+    a.nav("style")
+    a.p.click("#invite")
+    expect(a.p.locator("#invite-code b")).to_have_count(8)
+    code = "".join(a.p.locator("#invite-code b").all_inner_texts())
+    # The first code is used up, and a wrong one is refused without an end to it.
+    b.join("second@pair.test", "ZZZZ ZZZZ", "#join=" + code)
+    expect(b.p.locator("#gate-message")).to_contain_text("isn’t right")
+    b.p.fill("#join-code", code)
+    b.p.click("#join-now")
+    expect(b.p.locator("#gate")).to_be_hidden()
+    # The first phone hears about it without a reload.
+    expect(a.p.locator("#toast")).to_contain_text("two of you now")
+    expect(a.p.locator("#invite-sheet")).to_be_hidden()
+    b.p.fill("#welcome-name", "Kai")
+    b.p.click("#welcome-next")
+    b.p.click("#welcome-skip")
+    expect(a.p.locator("#name-theirs")).to_have_text("Kai")
+    expect(b.p.locator("#name-theirs")).to_have_text("Sam")
+    # A third one never gets in, with or without a code.
+    c.p.click("#join-now")
+    expect(c.p.locator("#gate-message")).to_contain_text("run out")
+    assert sql("select count(*)::int n from gallery_members")[0]["n"] == 2
+
+
+def people(a, b):
+    b.nav("style")
+    expect(b.p.locator("#dress-now")).to_have_text("Dress Sam")
+    b.p.click("#dress-now")
+    b.p.click("#dress-shuffle")
+    b.p.click("#save-look")
+    expect(b.p.locator("#dress-sheet")).to_be_hidden()
+    a.until("() => Boolean(people.me.look)")
+    assert a.p.evaluate("JSON.stringify(people.me.look)") == b.p.evaluate("JSON.stringify(people.them.look)")
+    a.nav("style")
+    a.p.click("#person-me")
+    a.p.fill("#person-name", "Sammy")
+    a.p.click("#save-person")
+    expect(b.p.locator("#name-theirs")).to_have_text("Sammy")
+    a.p.click("#since-open")
+    a.p.fill("#since-day", "2024-02-29")
+    a.p.click("#since-save")
+    expect(a.p.locator("#since-count")).to_be_visible()
+    # The start date is not sent live. It is there when the other one comes back to the app.
+    b.back()
+    expect(b.p.locator("#since-count")).to_be_visible()
+    # A look saved while this phone slept shows as well, although nobody told it.
+    ask("quiet", {"quiet": True})
+    b.p.click("#dress-now"); b.p.click("#dress-shuffle"); b.p.click("#save-look")
+    expect(b.p.locator("#dress-sheet")).to_be_hidden()
+    ask("quiet", {"quiet": False})
+    a.back()
+    a.until("(look) => JSON.stringify(people.me.look) === look", b.p.evaluate("JSON.stringify(people.them.look)"))
+    assert a.p.inner_text("#since-count") == b.p.inner_text("#since-count")
+
+
+def today(a, b):
+    a.nav("today"); b.nav("today")
+    a.post("icon-192.png")
+    expect(b.p.locator("#pair-count")).to_have_text("1 of 2")
+    # Theirs stays hidden until mine is in.
+    b.post("icon-512.png")
+    for phone in (a, b):
+        expect(phone.p.locator("#pair-count")).to_have_text("2 of 2")
+        phone.until("() => [...document.querySelectorAll('.daily-tile img')].filter((image) => image.naturalWidth).length === 2")
+    # A note on my photo shows on the other phone.
+    a.p.click("#daily-mine")
+    a.p.click('#viewer-actions button:has-text("note")')
+    a.p.fill("#note-text", "Coffee first <b>always</b>")
+    a.p.click("#save-note")
+    a.close("#viewer") if a.p.locator("#viewer").is_visible() else None
+    b.until("() => Boolean(day.theirs?.note)")
+    b.p.click("#daily-theirs")
+    expect(b.p.locator("#viewer-note")).to_contain_text("Coffee first <b>always</b>")
+    b.close("#viewer")
+    # A song, through the form both phones use.
+    b.p.click("#open-song")
+    b.p.fill("#music-link", "https://open.spotify.com/track/abc?si=1")
+    b.p.fill("#music-label", "Ours")
+    b.p.click("#send-music")
+    expect(b.p.locator("#song-sheet")).to_be_hidden()
+    expect(a.p.locator("#open-song")).to_have_attribute("aria-label", re.compile("Ours"))
+    # The question of the day: hidden until both are in.
+    a.p.click("#open-question")
+    a.p.fill("#question-text", "The bakery")
+    a.p.click("#send-answer")
+    expect(a.p.locator("#question-pair")).to_contain_text("The bakery")
+    a.close("#question-sheet")
+    b.p.click("#open-question")
+    expect(b.p.locator("#question-sheet")).to_be_visible()
+    b.p.wait_for_timeout(600)
+    assert "bakery" not in b.p.inner_text("#question-sheet")
+    b.p.fill("#question-text", "The beach")
+    b.p.click("#send-answer")
+    expect(b.p.locator("#question-pair")).to_contain_text("The bakery")
+    b.close("#question-sheet")
+
+
+def asks(a, b):
+    a.p.click("#open-ask")
+    a.p.fill("#ask-own", "Back rub")
+    a.p.click('#ask-form button[type="submit"], #ask-form button')
+    expect(a.p.locator("#ask-sheet")).to_be_hidden()
+    b.until("() => document.querySelector('#open-ask').dataset.state !== 'idle' || document.querySelector('#answer-sheet').open")
+    if b.p.locator("#answer-sheet").is_hidden():
+        b.p.click("#open-ask")
+    expect(b.p.locator("#answer-own, #answer-title").first).to_be_visible()
+    b.p.click("#answer-yes")
+    expect(b.p.locator("#answer-sheet")).to_be_hidden()
+    a.until("async () => { const { data } = await client.from('asks').select('answer'); return data.length === 1 && Boolean(data[0].answer); }")
+    b.p.click("#open-note")
+    b.p.fill("#letter-text", "You left your charger here")
+    b.p.click("#send-letter")
+    expect(b.p.locator("#letter-sheet")).to_be_hidden()
+    a.until("async () => (await client.from('asks').select('id').eq('kind', 'note')).data.length === 1")
+    if a.p.locator("#answer-sheet").is_visible():
+        a.p.click("#answer-yes")
+
+
+def keeping(a, b):
+    # Both keep the same day at the same moment, each with a note.
+    for phone, words in ((a, "Rain all day."), (b, "Best soup.")):
+        phone.p.click("#keep-day")
+        phone.p.fill("#archive-note", words)
+    a.p.evaluate("document.querySelector('#save-day').click()")
+    b.p.evaluate("document.querySelector('#save-day').click()")
+    for phone in (a, b):
+        expect(phone.p.locator("#keep-sheet")).to_be_hidden()
+        expect(phone.p.locator("#gallery-view")).to_be_visible()
+        expect(phone.p.locator("#kept-count")).to_have_text("1")
+    kept = sql("select count(*)::int n, min(note) note from memories where pair_day is not null")[0]
+    assert kept["n"] == 1 and "Rain" in kept["note"] and "soup" in kept["note"], kept
+
+
+def promises(a, b):
+    a.nav("promises"); b.nav("promises")
+    a.p.click("#new-promise")
+    a.p.fill("#promise-body", "Dinner by the sea")
+    a.p.select_option("#promise-who", "self")
+    a.p.click("#save-promise")
+    expect(a.p.locator("#promise-list")).to_contain_text("Dinner by the sea")
+    expect(b.p.locator("#promise-list")).to_contain_text("Dinner by the sea")
+    row = b.p.locator("#promise-list li").first
+    row.locator('button:has-text("Kept"), button:has-text("kept"), [aria-label*="kept" i]').first.click()
+    a.p.click("#kept-promises")
+    expect(a.p.locator("#promise-list")).to_contain_text("Dinner by the sea")
+    a.p.click("#open-promises")
+    a.p.click("#forever-promises")
+    a.p.click("#new-promise")
+    a.p.fill("#promise-body", "The window seat")
+    a.p.click("#save-promise")
+    b.p.click("#forever-promises")
+    expect(b.p.locator("#promise-list")).to_contain_text("The window seat")
+
+
+def plans(a, b):
+    a.nav("gallery"); b.nav("gallery")
+    a.p.click("#show-ahead"); b.p.click("#show-ahead")
+    a.p.click("#new-plan")
+    a.p.fill('#plan-form [name="title"]', "Stargazing")
+    a.p.fill('#plan-form [name="day"]', a.p.evaluate("new Date(Date.parse(coupleDay()) + 3 * 864e5).toISOString().slice(0, 10)"))
+    a.p.fill('#plan-form [name="price_low"]', "1,500")
+    a.p.click("#save-plan")
+    expect(a.p.locator("#plan-editor")).to_be_hidden()
+    expect(b.p.locator("#plan-list")).to_contain_text("Stargazing")
+    # Both change it at once: the second one is told, and nothing is lost.
+    for phone, words in ((a, "Blanket"), (b, "Tea")):
+        phone.p.locator("#plan-list button, #plan-list .plan").first.click()
+        phone.p.click("#plan-edit")
+        phone.p.fill('#plan-form [name="note"]', words)
+    a.p.click("#save-plan")
+    expect(a.p.locator("#plan-editor")).to_be_hidden()
+    b.p.click("#save-plan")
+    expect(b.p.locator("#plan-error")).not_to_be_empty()
+    b.p.click("#save-plan")
+    expect(b.p.locator("#plan-editor")).to_be_hidden()
+    assert sql("select note from plans")[0]["note"] == "Tea"
+    if b.p.locator("#plan-sheet").is_hidden():
+        b.p.locator("#plan-list button, #plan-list .plan").first.click()
+    b.p.click("#plan-went")
+    if b.p.locator("#plan-early").is_visible():
+        b.p.click("#plan-early button")
+    b.until("async () => (await client.from('memories').select('id').eq('title', 'Stargazing')).data.length === 1")
+    b.p.wait_for_timeout(500)
+    for tray in ("#editor", "#memory-dialog", "#plan-sheet"):
+        if b.p.locator(tray).is_visible():
+            b.close(tray)
+
+
+def albums(a, b):
+    a.nav("gallery"); a.p.click("#show-kept")
+    a.p.click("#new-memory")
+    a.p.set_input_files("#files", [root / "icon-192.png", root / "icon-512.png"])
+    a.p.fill('#editor-form [name="title"]', "Picnic")
+    a.p.fill('#editor-form [name="date"]', "2026-05-01")
+    a.p.click("#save-memory")
+    expect(a.p.locator("#editor")).to_be_hidden()
+    if a.p.locator("#memory-dialog").is_hidden():
+        a.p.locator('#gallery :text("Picnic")').first.click()
+    expect(a.p.locator("#memory-photos .photo")).to_have_count(2)
+    a.until("() => [...document.querySelectorAll('#memory-photos img')].filter((image) => image.naturalWidth).length === 2")
+    a.close("#memory-dialog")
+    b.nav("gallery"); b.p.click("#show-kept")
+    b.p.locator('#gallery :text("Picnic")').first.click()
+    expect(b.p.locator("#memory-photos .photo")).to_have_count(2)
+    b.until("() => [...document.querySelectorAll('#memory-photos img')].filter((image) => image.naturalWidth).length === 2")
+    # Deleting is undone from the list of deleted things, on the other phone too.
+    b.p.click("#delete-memory")
+    if b.p.locator("#confirm-sheet").is_visible():
+        b.p.click("#confirm-yes")
+    expect(b.p.locator("#memory-dialog")).to_be_hidden()
+    expect(a.p.locator('#gallery :text("Picnic")')).to_have_count(0)
+    a.nav("style")
+    a.p.click("#open-removed")
+    a.p.locator('#removed-list li:has-text("Picnic") button').first.click()
+    a.close("#removed-sheet")
+    expect(b.p.locator('#gallery :text("Picnic")').first).to_be_visible()
+    # Everything in one zip.
+    b.nav("style")
+    b.p.locator("#backup").scroll_into_view_if_needed()
+    b.p.click("#backup")
+    expect(b.p.locator("#backup")).to_contain_text("Save the file", timeout=30000)
+    with b.p.expect_download() as saved:
+        b.p.click("#backup")
+    names = zipfile.ZipFile(saved.value.path()).namelist()
+    assert sum(name.lower().endswith((".jpg", ".jpeg", ".png")) for name in names) >= 2, names
+    # The widget keeps how it looks.
+    a.p.click("#open-widgets")
+    a.p.fill("#widget-title", "ours")
+    a.until("async () => JSON.stringify((await client.rpc('widget_look')).data ?? '').includes('ours')")
+    a.close("#widget-sheet")
+    # The map finds nothing placed and says so.
+    a.nav("map")
+    expect(a.p.locator("#map-summary, #map-empty").first).to_be_visible()
+
+
+def trouble(a, b):
+    """The server goes away for a while, and comes back."""
+    a.nav("promises"); a.p.click("#open-promises")
+    a.p.click("#new-promise")
+    a.p.fill("#promise-body", "Written without a server")
+    ask("down", {"down": True})
+    a.p.click("#save-promise")
+    expect(a.p.locator("#promise-error")).not_to_be_empty()
+    b.nav("today")
+    b.p.set_input_files("#daily-file", root / "icon-192.png")
+    expect(b.p.locator("#retry-daily")).to_be_visible(timeout=20000)
+    ask("down", {"down": False})
+    a.p.click("#save-promise")
+    expect(a.p.locator("#promise-list")).to_contain_text("Written without a server")
+    b.p.click("#retry-daily")
+    expect(b.p.locator("#print")).to_be_hidden()
+    assert sql("select count(*)::int n from promises where body = 'Written without a server'")[0]["n"] == 1
+
+
+def leaving(a, b):
+    a.post("icon-192.png")
+    b.post("icon-512.png")
+    a.p.reload()
+    expect(a.p.locator("#workspace")).to_be_visible()
+    expect(a.p.locator("#pair-count")).to_have_text("2 of 2")
+    a.nav("style")
+    a.p.click("#logout-others")
+    expect(a.p.locator("#toast")).to_contain_text("Signed out everywhere else")
+    a.p.click("#logout")
+    expect(a.p.locator("#gate")).to_be_visible()
+    assert not a.p.locator("#gallery img, .daily-tile img").count()
+    a.sign_in("first@pair.test")
+    expect(a.p.locator("#name-theirs")).to_have_text("Kai")
+
+
+def keep(a, b):
+    today(a, b)
+    keeping(a, b)
+
+
+parts = {"linking": linking, "people": people, "today": keep, "asks": asks, "promises": promises, "plans": plans, "albums": albums, "trouble": trouble, "leaving": leaving}
+
+
+def run(chrome, webkit, name):
+    server = subprocess.Popen(["node", "tests/backend.mjs", str(port)], stdout=subprocess.PIPE, text=True)
+    phones = []
+    try:
+        assert "ready" in server.stdout.readline(), "The backend didn’t start"
+        phones += [Phone(webkit, "iPhone", viewport={"width": 375, "height": 812}, device_scale_factor=2, has_touch=True),
+                   Phone(chrome, "Android", viewport={"width": 412, "height": 915}, device_scale_factor=2, has_touch=True)]
+        if name == "linking":
+            phones.append(Phone(chrome, "Stranger", viewport={"width": 390, "height": 844}))
+        else:
+            ask("pair", {"people": [["first@pair.test", password, "Sam", "#8636ce"], ["second@pair.test", password, "Kai", "#f78b64"]]})
+            phones[0].enter("first@pair.test")
+            phones[1].enter("second@pair.test")
+        parts[name](*phones)
+        for phone in phones:
+            assert not phone.errors, (phone.name, phone.errors[:8])
+        print("Passed", name, flush=True)
+        return True
+    except Exception as problem:
+        print("FAILED", name, str(problem)[:700], flush=True)
+        for phone in phones:
+            if shots:
+                try:
+                    phone.p.screenshot(path=f"{shots}/{name}-{phone.name}.png", scale="css")
+                except Exception as missed:
+                    print("   no picture:", str(missed)[:80])
+            print("  ", phone.name, phone.p.evaluate("[...document.querySelectorAll('dialog[open]')].map((sheet) => sheet.id + ': ' + [...sheet.querySelectorAll('.feedback')].map((line) => line.textContent).join('|'))"), phone.p.locator("#toast").all_inner_texts(), phone.errors[:5])
+        for line in ask("log"):
+            print("   server:", json.dumps(line)[:420], flush=True)
+        return False
+    finally:
+        for phone in phones:
+            phone.context.close()
+        server.kill()
+        server.wait()
+
+
+with sync_playwright() as pw:
+    expect.set_options(timeout=15000)
+    chrome, webkit = pw.chromium.launch(channel="chrome"), pw.webkit.launch()
+    try:
+        chosen = os.getenv("PART")
+        good = [run(chrome, webkit, name) for name in ([chosen] if chosen else parts)]
+    finally:
+        for browser in (chrome, webkit):
+            try:
+                browser.close()
+            except Exception:
+                # A browser that is already gone says nothing about the app.
+                pass
+sys.exit(0 if all(good) else 1)

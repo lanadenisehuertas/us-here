@@ -14,7 +14,10 @@ node tests/database.mjs
 python -m pip install playwright
 python -m playwright install webkit
 python tests/smoke.py
+python tests/pair.py
 ```
+
+`tests/pair.py` is the closest thing to two real phones: WebKit and Chrome, each with an account of its own, against a local copy of the project with every SQL file. It has its own parts and takes PART and PORT, so several can run at once.
 
 The Node tests also check about 900 color pairs for readable words, that every called function exists, and that `tools/stage.mjs` refuses placeholders and secret keys.
 

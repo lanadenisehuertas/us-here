@@ -30,6 +30,7 @@ Read README.md and VERIFY.md. The static PWA lives in site/. No bundler, no buil
 - share-worker.js receives POST shares. music-links.js is shared with the page. Incoming links and photos require confirmation. A shared photo stays in worker memory only. Avoid caching signed URLs or private data.
 - preview.js is a disposable in-memory adapter for local design work, loaded only when the preview starts. Keep auth tests and preview tests separate. tests/standin.js plays a signed-out project for linking tests and needs preview.js first.
 - tests/names.test.mjs fails when a function is called that no file defines. Browser tests can't use wait_for_function, because it needs eval. Use Preview.until in smoke.py.
+- tests/pair.py runs two phones with two accounts against tests/backend.mjs, a copy of the project on this computer with the real SQL. The start date, looks and names of a phone that slept are loaded again by refreshAll in app.js. Add new data there too when it has no live signal.
 - Start with the smoke commands in VERIFY.md. For native widgets, share only a minimal private thumbnail snapshot, timestamp and deep links. Clear it on sign-out and keep the widget independent of the web icon.
 
 Before committing, inspect the staged diff for private data. Keep placeholder values in the tracked config. Deploy only the static folder with deployment-specific settings.
