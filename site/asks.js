@@ -213,7 +213,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     }
     tried = null;
     if (!time) notify({ ask: id });
-    if (note) { letterText.value = ""; letterDraft.start(); } else byId("ask-own").value = "";
+    if (note) { if (letters.open) foldAway(letterText); letterText.value = ""; letterDraft.start(); } else byId("ask-own").value = "";
     feel.play("send");
     const done = time ? "It goes out at " + clock(time) + "." : note ? "Left for " + (them() || "them") + "." : "Sent to " + (them() || "them") + ".";
     if (!(note ? letters : sheet).open) toast.show(done, "Undo", () => void take({ id }));

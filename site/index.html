@@ -30,6 +30,7 @@
   <script defer src="./since.js"></script>
   <script defer src="./picker.js"></script>
   <script defer src="./motion.js"></script>
+  <script defer src="./printer.js"></script>
   <script defer src="./viewer.js"></script>
   <script defer src="./link.js"></script>
   <script defer src="./account.js"></script>
@@ -67,10 +68,14 @@
   <div id="print" role="group" aria-label="Your photo" hidden>
     <div class="print-shade"></div>
     <div class="print-sheet">
-      <div class="print-photo"><img alt="Photo being sent" id="upload-preview"></div>
+      <div class="print-card">
+        <div class="print-paper" aria-hidden="true"><div class="print-window"><img alt="" class="print-real"><img alt="" class="print-ghost"><i class="print-milk"></i></div><b class="print-line"></b></div>
+        <div class="print-photo"><img alt="Photo being sent" id="upload-preview"></div>
+      </div>
       <p id="daily-message" role="status"></p>
       <div class="print-actions"><button type="button" id="retry-daily">Try again</button><button type="button" id="drop-daily">Discard</button></div>
     </div>
+    <svg class="print-arms" aria-hidden="true"><path class="arm"/><g></g><path class="arm"/><g></g></svg>
   </div>
 
   <main class="shell" id="shell">
