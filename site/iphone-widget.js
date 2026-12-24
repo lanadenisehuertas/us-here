@@ -1,7 +1,7 @@
 // Us, Here on an iPhone home screen. It runs inside the free app Scriptable.
 // It signs in on its own, asks for one small snapshot, and keeps the session in the iPhone's keychain. Photos stay off until you turn them on here.
 const HOME = "__SITE__", BASE = "__URL__", KEY = "__KEY__", ZONE = "__ZONE__";
-const SESSION = "us-here-session", PHOTOS = "us-here-photos", LAST = "us-here-last", WALL = "us-here-wall";
+const SESSION = "us-here-session", PHOTOS = "us-here-photos", LAST = "us-here-last", WALL = "us-here-wall", SIZES = "us-here-sizes";
 
 const wide = (text, size, bold) => [...String(text)].reduce((sum, letter) => sum + (/[iljI.,:;'’!| ]/.test(letter) ? .3 : /[mwMW]/.test(letter) ? .9 : /[A-Z0-9]/.test(letter) ? .66 : .55), 0) * size * (bold ? 1.06 : 1);
 // iPhones never let a widget look behind itself. A see-through one paints a blurry copy of your wallpaper first, taken from the spot where it sits.
@@ -75,7 +75,7 @@ function makePen(width, height, wall = null) {
 }
 
 const read = (key) => Keychain.contains(key) ? Keychain.get(key) : null;
-function forget() { for (const key of [SESSION, PHOTOS, LAST, WALL]) if (Keychain.contains(key)) Keychain.remove(key); }
+function forget() { for (const key of [SESSION, PHOTOS, LAST, WALL, SIZES]) if (Keychain.contains(key)) Keychain.remove(key); }
 async function ask(path, { token, body, method = "POST" } = {}) {
   const request = new Request(BASE + path);
   request.method = method;
@@ -226,8 +226,8 @@ async function makeLock(family, kind) {
   return widget;
 }
 async function make(family, wanted) {
-  // The parameter says what it does and where it sits, in any order: "photo", "bottom right", "note top left".
-  const said = String(wanted ?? "").toLowerCase().split(/[\s,]+/), kind = said.map((word) => wants[word]).find(Boolean);
+  // The menu keeps one choice for each size. A parameter on the widget itself wins, for two of the same size: "photo", "bottom right", "note top left".
+  const said = String(wanted || chosen()[family] || "").toLowerCase().split(/[\s,]+/), kind = said.map((word) => wants[word]).find(Boolean);
   const spot = { row: said.includes("bottom") ? 2 : said.includes("middle") ? 1 : 0, right: said.includes("right") };
   if (/^accessory/.test(family)) return makeLock(family, kind);
   if (kind) return makeButtons(family, kind, spot);
@@ -267,6 +267,40 @@ async function say(title, message, button = "OK") {
   box.addAction(button);
   await box.presentAlert();
 }
+// One question with a few answers. Says which one was tapped, or -1.
+async function pick(title, message, answers, way = "Back") {
+  const box = new Alert();
+  box.title = title;
+  if (message) box.message = message;
+  for (const answer of answers) box.addAction(answer);
+  box.addCancelAction(way);
+  return box.presentAlert();
+}
+const shows = [["Our widget", ""], ["Photo button", "photo"], ["Note button", "note"], ["Song button", "song"], ["Date button", "date"], ["Ask button", "ask"], ["All five buttons", "buttons"]];
+const families = ["small", "medium", "large"], present = { small: "presentSmall", medium: "presentMedium", large: "presentLarge" };
+const chosen = () => JSON.parse(read(SIZES) ?? "{}");
+// What each size shows, picked from a list instead of typed on the widget.
+async function setSize() {
+  const size = await pick("Which size?", "", ["Small", "Wide", "Large"]);
+  if (size < 0) return;
+  const family = families[size], offered = shows.filter(([, kind]) => kind !== "buttons" || family !== "small");
+  const show = await pick("What does it show?", family === "small" ? "For two small ones that differ, hold one, tap Edit Widget and type photo, note, song, date or ask in Parameter." : "", offered.map(([name]) => name));
+  if (show < 0) return;
+  const words = [offered[show][1]];
+  // Only a see-through one has to know where it sits.
+  if (read(WALL)) {
+    const rows = family === "large" ? ["top", "bottom"] : ["top", "middle", "bottom"], row = await pick("Where does it sit?", "", rows.map((name) => name[0].toUpperCase() + name.slice(1)));
+    if (row < 0) return;
+    words.push(rows[row]);
+    if (family === "small") {
+      const side = await pick("Which side?", "", ["Left", "Right"]);
+      if (side < 0) return;
+      words.push(["left", "right"][side]);
+    }
+  }
+  Keychain.set(SIZES, JSON.stringify({ ...chosen(), [family]: words.filter(Boolean).join(" ") }));
+  await (await make(family))[present[family]]();
+}
 async function setWall() {
   await say("Your wallpaper", "First take a screenshot of an empty home screen page: hold the screen, swipe to the last page, then press the side and volume up buttons. Pick that picture next.", "Pick the picture");
   let picture;
@@ -282,7 +316,8 @@ async function setWall() {
   const found = await view.evaluateJavaScript("(" + coarse + ")(" + JSON.stringify(Data.fromPNG(less.getImage()).toBase64String()) + "," + COLUMNS + "," + ROWS + ",completion)", true);
   if (!found) return void await say("Couldn’t read that picture", "Try it once more.");
   Keychain.set(WALL, JSON.stringify(found));
-  await say("Done", "Pick a see-through look in the app, under Us, Widgets. Then hold the widget, tap Edit Widget and type where it sits in Parameter: top, middle or bottom. Add left or right for a small one.");
+  await say("Done", "Pick a see-through look in the app, under Us, Widgets. Next, say where your widget sits.", "Next");
+  await setSize();
 }
 // Runs in a blank page, because only a page can read a picture's colors. Nothing is loaded and nothing is sent.
 function coarse(png, columns, rows, done) {
@@ -318,23 +353,22 @@ async function menu() {
   for (;;) {
     const shown = read(PHOTOS) === "yes", box = new Alert();
     box.title = "Your widget";
-    box.message = "Hold your home screen, tap Edit, Add Widget, Scriptable. Then hold the new widget, tap Edit Widget and choose this script.\n\nFor a one-tap widget, type photo, note, song, date, ask or buttons in Parameter.\n\nStyle and colors are set in the app, under Us, Widgets.";
-    box.addAction("See it, medium");
-    box.addAction("See it, small");
-    box.addAction("See it, large");
-    box.addAction("See the buttons");
+    box.message = "To add it, hold your home screen and tap Edit, Add Widget, Scriptable. Then hold the new widget, tap Edit Widget and choose this script.\n\nIts style and colors come from the app, under Us, Widgets.";
+    box.addAction("Choose what it shows");
+    box.addAction("See it");
     box.addAction(shown ? "Hide photos" : "Show photos");
-    box.addAction("Set your wallpaper");
+    box.addAction("See-through: set your wallpaper");
     box.addDestructiveAction("Sign out and clear");
     box.addCancelAction("Done");
-    const pick = await box.presentAlert();
-    if (pick === 0) await (await make("medium")).presentMedium();
-    else if (pick === 1) await (await make("small")).presentSmall();
-    else if (pick === 2) await (await make("large")).presentLarge();
-    else if (pick === 3) await (await make("medium", "buttons")).presentMedium();
-    else if (pick === 4) Keychain.set(PHOTOS, shown ? "no" : "yes");
-    else if (pick === 5) await setWall();
-    else if (pick === 6) {
+    const tapped = await box.presentAlert();
+    if (tapped === 0) await setSize();
+    else if (tapped === 1) {
+      const family = families[await pick("Which size?", "", ["Small", "Wide", "Large"])];
+      if (family) await (await make(family))[present[family]]();
+    }
+    else if (tapped === 2) Keychain.set(PHOTOS, shown ? "no" : "yes");
+    else if (tapped === 3) await setWall();
+    else if (tapped === 4) {
       const session = JSON.parse(read(SESSION) ?? "null");
       forget();
       if (session) await ask("/auth/v1/logout?scope=local", { token: session.access }).catch(() => {});

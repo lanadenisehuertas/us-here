@@ -74,7 +74,7 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
       }
     },
     link: {
-      title: "Now get them in here.", text: "Make a code and send it. It lets one person in, and that’s them.", next: () => alone() ? "Later" : "Next",
+      title: "Now get them in here.", text: "Send them a code. It lets one person in.", next: () => alone() ? "Later" : "Next",
       build() {
         const button = node("button", alone() ? "Make a code" : "They’re in", "wide");
         button.type = "button";

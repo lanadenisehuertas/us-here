@@ -48,6 +48,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     // Only what still needs one of you. Everything else is in Look back.
     list.replaceChildren(...rows.filter((ask) => ask.kind !== "note" && ask.answer !== "yes" && (!due(ask) || recent(ask, ask.answer ? 12 : 48))).map((ask) => {
       const item = element("li"), text = element("div"), own = ask.from_user === owner, face = element("i");
+      item.dataset.ask = ask.id;
       face.innerHTML = askArt(ask.kind);
       face.style.background = askKinds[ask.kind]?.ground;
       text.append(element("strong", words(ask)), element("span", !due(ask) ? "Goes out " + new Date(ask.send_at).toLocaleDateString("en-US", { weekday: "short" }) + ", " + clock(ask.send_at)
@@ -63,6 +64,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     byId("ask-lately").hidden = !list.children.length;
     byId("letters").replaceChildren(...rows.filter((ask) => ask.kind === "note").slice(0, 2).map((ask) => {
       const item = element("li"), text = element("div"), own = ask.from_user === owner;
+      item.dataset.ask = ask.id;
       text.append(element("strong", ask.body), element("span", (own ? "From you, " : "From " + (them() || "them") + ", ") + new Date(ask.send_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + (ask.answer === "yes" ? ". Got a heart." : "")));
       item.append(text);
       if (own && !ask.answer) {
@@ -160,10 +162,16 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
       return void (byId("answer-message").textContent = "Didn’t send. Check your connection and try again.");
     }
     notify({ answer: ask.id });
-    trays.close(answerSheet);
     feel.play(said === "yes" ? "heart" : "send");
     if (said === "yes") scene.cheer();
-    toast.show(ask.kind === "note" ? "Heart sent." : said === "yes" ? "They know you’re on it." : "Told them later. It stays on Today.");
+    const done = ask.kind === "note" || ask.kind === "thinking" ? "Heart sent." : said === "yes" ? (them() || "They") + (them() ? " knows" : " know") + " you’re on it." : "Told them later. It stays on Today.";
+    // The tray stays and says it. Leaving is up to them.
+    if (answerSheet.open && showing === ask) {
+      byId("answer-message").textContent = done;
+      byId("answer-yes").hidden = true;
+      byId("answer-later").hidden = ask.kind !== "note";
+      if (said === "yes") play(byId("answer-art"), [{ transform: "none" }, { transform: "scale(1.08) rotate(-3deg)", offset: .35 }, { transform: "scale(.98) rotate(2deg)", offset: .7 }, { transform: "none" }], { duration: 460, easing: "ease-in-out", fill: "none" });
+    } else toast.show(done);
     void refresh();
   }
   byId("answer-yes").onclick = () => void answer("yes");
@@ -203,11 +211,17 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     }
     tried = null;
     if (!time) notify({ ask: id });
-    if (note) { letterDraft.done(); letterText.value = ""; } else byId("ask-own").value = "";
-    trays.close(note ? letters : sheet);
+    if (note) { letterText.value = ""; letterDraft.start(); } else byId("ask-own").value = "";
     feel.play("send");
-    toast.show(time ? "It goes out at " + clock(time) + "." : note ? "Note left." : "Sent to " + (them() || "them") + ".", "Undo", () => void take({ id }));
-    void refresh();
+    const done = time ? "It goes out at " + clock(time) + "." : note ? "Left for " + (them() || "them") + "." : "Sent to " + (them() || "them") + ".";
+    if (!(note ? letters : sheet).open) toast.show(done, "Undo", () => void take({ id }));
+    message.textContent = done;
+    if (tile) { tile.dataset.sent = "yes"; setTimeout(() => { delete tile.dataset.sent; }, 2600); }
+    await refresh();
+    if (person !== owner) return;
+    // It turns up in its list, where it can still be taken back.
+    const row = (note ? byId("letters") : list).querySelector('[data-ask="' + id + '"]');
+    if (row) play(row, [{ transform: "translateY(-18px) scale(.94)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 320, easing: easeOut, fill: "none" });
   }
   async function take(ask, button) {
     if (button) button.disabled = true;
@@ -228,7 +242,13 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
   }
   byId("ask-kinds").replaceChildren(...tiles("ask"));
   byId("ask-tells").replaceChildren(...tiles("tell"));
-  byId("ask-photo").onclick = () => { trays.close(sheet); photo.nudge(); };
+  byId("ask-photo").onclick = async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    message.textContent = await photo.nudge() ?? "";
+    button.disabled = false;
+    button.hidden = !photo.missing();
+  };
   byId("ask-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const body = byId("ask-own").value.trim();
@@ -276,6 +296,8 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
 
   return {
     render, refresh, open, wish, ring, write, words, drop: take,
+    // What went out lately, for the moments the two of them say the same. A note they haven't opened yet keeps its secret.
+    lately: () => rows.filter((ask) => due(ask) && (ask.kind !== "note" || ask.from_user === owner || ask.answer || ask.send_at <= seen("note-read"))),
     async heart(ask, button) {
       button.disabled = true;
       await answer("yes", ask);

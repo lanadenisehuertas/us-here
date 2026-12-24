@@ -84,5 +84,7 @@ test("the Android app is named by its signature", () => {
   assert.equal(siteFrom("nothing here"), "");
   const [link] = JSON.parse(assetLinks(prints));
   assert.equal(link.target.package_name, "us.here.app");
+  // Opening links, and offering the saved password in the widgets page. Nothing else.
+  assert.deepEqual(link.relation.map((one) => one.split(".").at(-1)), ["handle_all_urls", "get_login_creds"]);
   assert.match(readFileSync(join(root, "android", "app", "build.gradle"), "utf8"), /applicationId 'us\.here\.app'/);
 });

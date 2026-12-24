@@ -68,7 +68,7 @@ export function fingerprint(folder, worker) {
 }
 
 export function assetLinks(prints) {
-  return JSON.stringify([{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: application, sha256_cert_fingerprints: prints } }], null, 2) + "\n";
+  return JSON.stringify([{ relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"], target: { namespace: "android_app", package_name: application, sha256_cert_fingerprints: prints } }], null, 2) + "\n";
 }
 export const printsFrom = (text) => [...new Set([...text.matchAll(/certificate SHA-256 digest: ([0-9a-f]{64})/g)].map(([, print]) => print.toUpperCase().match(/../g).join(":")))];
 

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./vendor/leaflet.css">
   <link rel="stylesheet" href="./styles.css">
   <style id="scenery"></style>
+  <script src="./fit.js"></script>
   <script defer src="./config.js"></script>
   <script defer src="./music-links.js"></script>
   <script defer src="./plan-links.js"></script>
@@ -31,6 +32,7 @@
   <script defer src="./motion.js"></script>
   <script defer src="./viewer.js"></script>
   <script defer src="./link.js"></script>
+  <script defer src="./account.js"></script>
   <script defer src="./intro.js"></script>
   <script defer src="./poke.js"></script>
   <script defer src="./scene.js"></script>
@@ -41,6 +43,7 @@
   <script defer src="./notices.js"></script>
   <script defer src="./asks.js"></script>
   <script defer src="./questions.js"></script>
+  <script defer src="./match.js"></script>
   <script defer src="./past.js"></script>
   <script defer src="./far.js"></script>
   <script defer src="./backup.js"></script>
@@ -61,6 +64,7 @@
   </div>
   <div class="slot" aria-hidden="true"></div>
   <div id="print" role="group" aria-label="Your photo" hidden>
+    <div class="print-shade"></div>
     <div class="print-sheet">
       <div class="print-photo"><img alt="Photo being sent" id="upload-preview"></div>
       <p id="daily-message" role="status"></p>
@@ -88,7 +92,6 @@
           <div id="join-account">
             <label>Your email <input name="email" type="email" autocomplete="username" autocapitalize="none" enterkeyhint="next" required></label>
             <label>A new password, 10 characters or more <input name="password" type="password" autocomplete="new-password" minlength="10" enterkeyhint="go" required></label>
-            <label class="check"><input id="join-show" type="checkbox">Show it</label>
           </div>
           <button id="join-now" class="primary">Make my account</button>
           <button id="join-other" type="button" class="text" hidden>Use another account</button>
@@ -142,7 +145,7 @@
           </div>
         </div>
         <input id="daily-camera" type="file" accept="image/*" capture="user" hidden>
-        <input id="daily-file" type="file" accept="image/*,.heic,.heif" hidden>
+        <input id="daily-file" type="file" accept="image/*,.heic,.heif" multiple hidden>
       </section>
 
       <section id="promises-view" class="view" hidden>
@@ -222,7 +225,7 @@
           </div>
           <div id="map-empty" class="card" hidden>
             <h2>Every photo gets a spot.</h2>
-            <p>Add a date with a pin, or put the photos you already have where they happened.</p>
+            <p>Add a date with a pin, or some photos.</p>
             <button id="map-empty-place" type="button" class="primary">Place your photos</button>
           </div>
           <div id="map-shelf" data-perch="them me" hidden>
@@ -270,24 +273,30 @@
           <label><input type="radio" name="theme" value="paper"><span>Color</span></label>
           <label><input type="radio" name="theme" value="nothing"><span>Dots</span></label>
         </fieldset>
+        <fieldset id="app-size" class="row sizes">
+          <legend class="sr-only">App size</legend>
+          <i data-icon="letters"></i><strong aria-hidden="true">Size</strong>
+          <span class="switch"><label><input type="radio" name="size" value="small"><span>Small</span></label><label><input type="radio" name="size" value="" checked><span>Normal</span></label><label><input type="radio" name="size" value="large"><span>Large</span></label></span>
+        </fieldset>
+        <label class="row"><i data-icon="hill"></i><strong>Keep the background still<small>Smoother on older phones</small></strong><input type="checkbox" id="calm-scenery"></label>
         <h2>On your home screen</h2>
-        <button id="open-widgets" type="button" class="row"><i data-icon="grid"></i><strong>Widgets</strong><span>iPhone and Android</span></button>
-        <button id="install" type="button" class="row"><i data-icon="phone"></i><strong>Add the app</strong></button>
+        <button id="open-widgets" type="button" class="row"><i data-icon="grid"></i><strong>Widgets</strong></button>
+        <button id="install" type="button" class="row"><i data-icon="phone"></i><strong>Get the app</strong></button>
         <h2>Every day</h2>
         <details id="notices" class="group" hidden>
           <summary class="row"><i data-icon="bell"></i><strong>Reminders</strong><span id="notice-state"></span></summary>
-          <p class="quiet">Just for this phone. Photos never show in a notification.</p>
+          <p class="quiet">Only on this phone, and never with photos.</p>
           <button id="notice-button" type="button">Turn on notifications</button>
           <div id="notice-choices" hidden>
             <label class="check"><input type="checkbox" id="notice-photo" checked>When their photo is in</label>
-            <label class="check"><input type="checkbox" id="notice-evening" checked>If I haven’t sent mine, or there’s a plan tomorrow</label>
+            <label class="check"><input type="checkbox" id="notice-evening" checked>If I forget mine, or have plans tomorrow</label>
             <label>Remind me at <input type="time" id="notice-hour" max="23:50" required></label>
-            <label class="check"><input type="checkbox" id="notice-nudge" checked>Let them nudge me and ask for things</label>
+            <label class="check"><input type="checkbox" id="notice-nudge" checked>When they nudge or ask me</label>
           </div>
           <p id="notice-message" class="feedback" role="status"></p>
         </details>
         <label class="row"><i data-icon="lock"></i><strong>Hide their photo until I send mine</strong><input type="checkbox" id="wait-mine"></label>
-        <label class="row"><i data-icon="map"></i><strong>Put my photos on the map<small>To about a block. Only you two see it.</small></strong><input type="checkbox" id="map-mine"></label>
+        <label class="row"><i data-icon="map"></i><strong>Put my photos on the map<small>Right where you took them</small></strong><input type="checkbox" id="map-mine"></label>
         <p id="map-mine-message" class="feedback" role="status"></p>
         <label class="row"><i data-icon="sound"></i><strong>Little sounds</strong><input type="checkbox" id="feel-sound"></label>
         <label class="row"><i data-icon="touch"></i><strong>Little taps you can feel</strong><input type="checkbox" id="feel-touch"></label>
@@ -300,8 +309,7 @@
         <h2>Account</h2>
         <button id="invite" type="button" class="row" hidden><i data-icon="plus"></i><strong>Invite them</strong></button>
         <button id="see-welcome" type="button" class="row"><i data-icon="play"></i><strong>See the welcome again</strong></button>
-        <button id="change-password" type="button" class="row"><i data-icon="key"></i><strong>Change your password</strong></button>
-        <button id="logout-others" type="button" class="row"><i data-icon="lock"></i><strong>Sign out everywhere else<small>Lost a phone? This also signs out the widget app.</small></strong></button>
+        <button id="open-account" type="button" class="row"><i data-icon="key"></i><strong>Email and password</strong></button>
         <button id="logout" type="button" class="row"><i data-icon="leave"></i><strong>Sign out</strong></button>
         </div>
       </section>
@@ -393,11 +401,29 @@
     </div>
   </dialog>
 
+  <dialog id="match-sheet" class="tray" aria-labelledby="match-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="match-title"></h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p id="match-line"></p>
+      <div id="match-pair" class="match-pair"></div>
+      <button id="match-five" type="button" class="primary">High five</button>
+    </div>
+  </dialog>
+
+  <dialog id="where-sheet" class="tray" aria-labelledby="where-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="where-title">Put it on your map?</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p id="where-text" role="status"></p>
+      <div class="actions"><button id="where-no" type="button">Not now</button><button id="where-yes" type="button" class="primary"></button></div>
+    </div>
+  </dialog>
+
   <dialog id="mood-sheet" class="tray" aria-labelledby="mood-title">
     <div class="tray-body">
       <div class="tray-head"><h2 id="mood-title">Not a photo day?</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
-      <p>Tap one and it’s sent. It counts as today’s photo.</p>
+      <p>Tap one to send it as today’s photo.</p>
       <div id="mood-list" class="moods"></div>
+      <p id="mood-message" class="feedback" role="status"></p>
     </div>
   </dialog>
 
@@ -419,9 +445,8 @@
   <dialog id="invite-sheet" class="tray" aria-labelledby="invite-title">
     <div class="tray-body">
       <div class="tray-head"><h2 id="invite-title">Get them in here</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
-      <p>They open the app, tap “I have a code” and type this in.</p>
+      <p id="invite-how"></p>
       <div id="invite-code" class="code" role="img"></div>
-      <p class="quiet">Works once, for 24 hours. A new code cancels this one.</p>
       <p id="invite-message" class="feedback" role="status"></p>
       <button id="invite-send" type="button" class="primary">Send it to them</button>
       <button id="invite-again" type="button">Make a new code</button>
@@ -443,11 +468,14 @@
   <dialog id="keep-sheet" class="tray" aria-labelledby="keep-title">
     <div class="tray-body">
       <div class="tray-head"><h2 id="keep-title">Keep this day</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
-      <p>Both photos go into Days, just as they are now.</p>
-      <label id="song-choice">Song for this day<select id="archive-song"></select></label>
-      <label>A note for this day, if you want<textarea id="archive-note" maxlength="1200" rows="3" placeholder="What made it a good one?"></textarea></label>
-      <p role="status" id="archive-message" class="feedback"></p>
-      <button class="primary" type="button" id="save-day">Keep it</button>
+      <div id="keep-photos" class="keep-photos"></div>
+      <div id="keep-form">
+        <label class="caption"><span class="sr-only">Caption for the day</span><input id="archive-note" maxlength="140" enterkeyhint="done" autocomplete="off" placeholder="Caption for the day"></label>
+        <label id="song-choice">Song<select id="archive-song"></select></label>
+        <p role="status" id="archive-message" class="feedback"></p>
+        <button class="primary" type="button" id="save-day">Keep it</button>
+      </div>
+      <button class="primary" type="button" id="keep-open" hidden>Open it</button>
     </div>
   </dialog>
 
@@ -507,7 +535,7 @@
       <div class="tray-head"><h2 id="since-title">When did you two start?</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
       <form id="since-form">
         <label>The day <input id="since-day" type="date" min="1950-01-01" required></label>
-        <p class="quiet">Us counts the days from here, on both phones. Today tells you when a month or a year is coming up.</p>
+        <p class="quiet">Both phones count from here.</p>
         <p id="since-message" class="feedback" role="status"></p>
         <div class="actions"><button id="since-clear" type="button" hidden>Remove</button><button id="since-save" class="primary" type="submit">Save</button></div>
       </form>
@@ -554,13 +582,55 @@
     </div>
   </dialog>
 
+  <dialog id="account-sheet" class="tray" aria-labelledby="account-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="account-title">Your account</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <p id="account-email" class="quiet"></p>
+      <button id="change-email" type="button" class="row"><i data-icon="mail"></i><strong>Change email</strong></button>
+      <button id="change-password" type="button" class="row"><i data-icon="key"></i><strong>Change password</strong></button>
+      <button id="logout-others" type="button" class="row"><i data-icon="lock"></i><strong>Sign out my other phones<small>And the widget app</small></strong></button>
+      <p id="account-message" class="feedback" role="status"></p>
+      <button id="delete-account" type="button" class="row danger"><i data-icon="trash"></i><strong>Delete my account</strong></button>
+    </div>
+  </dialog>
+
+  <dialog id="email-sheet" class="tray" aria-labelledby="email-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="email-title">New email</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="email-form" novalidate>
+        <label>New email <input name="email" type="email" autocomplete="email" autocapitalize="none" enterkeyhint="next"></label>
+        <label>Your password <input name="password" type="password" autocomplete="current-password" enterkeyhint="go"></label>
+        <p id="email-message" class="feedback" role="status"></p>
+        <button class="primary">Save email</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="leave-sheet" class="tray" aria-labelledby="leave-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="leave-title">Delete your account</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <form id="leave-form" novalidate>
+        <fieldset class="either">
+          <legend class="sr-only">What happens to what you sent</legend>
+          <label><input type="radio" name="memories" value="leave"><span><strong>Leave our memories</strong><small id="leave-stay"></small></span></label>
+          <label><input type="radio" name="memories" value="erase"><span><strong>Erase what I sent</strong><small id="leave-gone"></small></span></label>
+        </fieldset>
+        <p id="leave-note" class="quiet"></p>
+        <label>Your password <input name="password" type="password" autocomplete="current-password" enterkeyhint="go"></label>
+        <p id="leave-message" class="feedback" role="status"></p>
+        <button class="primary danger">Delete my account</button>
+        <button id="leave-copy" type="button" class="text">Save a copy first</button>
+      </form>
+    </div>
+  </dialog>
+
   <dialog id="password-sheet" class="tray" aria-labelledby="password-title">
     <div class="tray-body">
       <div class="tray-head"><h2 id="password-title">New password</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
       <form id="password-form" novalidate>
         <input type="email" id="password-email" autocomplete="username" hidden>
-        <label>At least 10 characters <input name="next" type="password" autocomplete="new-password" minlength="10" maxlength="72" enterkeyhint="go"></label>
-        <label class="check"><input id="show-password" type="checkbox">Show it</label>
+        <label id="password-now">Password now <input name="now" type="password" autocomplete="current-password" enterkeyhint="next"></label>
+        <label>New one, 10 characters or more <input name="next" type="password" autocomplete="new-password" minlength="10" maxlength="72" enterkeyhint="go"></label>
         <p id="password-message" class="feedback" role="status"></p>
         <button class="primary">Save password</button>
       </form>
@@ -595,7 +665,7 @@
   <dialog id="removed-sheet" class="tray" aria-labelledby="removed-title">
     <div class="tray-body">
       <div class="tray-head"><h2 id="removed-title">Recently deleted</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
-      <p class="quiet">Hidden on both phones, not erased from your storage.</p>
+      <p class="quiet">Hidden on both phones. Bring back what you miss.</p>
       <p id="removed-message" class="feedback" role="status"></p>
       <ul id="removed-list" class="removed-list"></ul>
     </div>
@@ -603,18 +673,24 @@
 
   <dialog id="about" class="tray" aria-labelledby="about-title">
     <div class="tray-body">
-      <div class="tray-head"><h2 id="about-title">Add to your home screen</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
-      <div id="get-android" hidden>
-        <a class="primary" href="./us-here.apk" download="us-here.apk">Download the Android app</a>
-        <ol class="howto">
-          <li>Open the file when it’s there.</li>
-          <li>Android asks once if your browser may install apps, because this one isn’t in the Play Store. Allow it.</li>
-          <li>Open Us, Here and sign in. The widgets come with it.</li>
+      <div class="tray-head"><h2 id="about-title">Get the app</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div class="app-tile"><img src="./icon-192.png" alt="" width="88" height="88"><p><strong>Us, Here</strong><span id="about-where">Full screen, one tap away.</span></p></div>
+      <div id="about-phone" class="switch" role="group" aria-label="Which phone"><button type="button" data-phone="iphone" aria-pressed="true">iPhone</button><button type="button" data-phone="android" aria-pressed="false">Android</button></div>
+      <ol id="about-iphone" class="how">
+        <li><i data-icon="share"></i><span>Open this page in Safari and tap <b>Share</b></span></li>
+        <li><i data-icon="addTo"></i><span>Tap <b>Add to Home Screen</b><small>Leave Open as Web App on.</small></span></li>
+        <li><i data-icon="person"></i><span>Open the new icon and sign in</span></li>
+      </ol>
+      <div id="about-android" hidden>
+        <a id="get-android" class="primary" href="./us-here.apk" download="us-here.apk">Download for Android</a>
+        <ol id="get-steps" class="how">
+          <li><i data-icon="download"></i><span>Open the file when it’s there<small>Android asks once if your browser may install apps. Allow it.</small></span></li>
+          <li><i data-icon="person"></i><span>Open Us, Here and sign in<small>Had it before? This one goes right over it.</small></span></li>
+          <li><i data-icon="grid"></i><span>Add the widgets from <b>Us</b></span></li>
         </ol>
+        <button id="install-plain" type="button" class="text">Add it without the download</button>
       </div>
-      <p><b>iPhone.</b> Open this page in Safari, tap Share, then Add to Home Screen.</p>
-      <p><b>Android, without the download.</b> In Chrome, open the menu, then tap Add to home screen or Install app.</p>
-      <p>Open it from the new icon and sign in once. A new day starts at midnight in Manila.</p>
+      <p id="about-message" class="feedback" role="status"></p>
     </div>
   </dialog>
 
@@ -636,24 +712,25 @@
     <div class="tray-body">
       <div class="tray-head"><h2 id="plan-editor-title">Plan a date</h2><button class="close round small" type="button" data-icon="close" aria-label="Close plan editor"></button></div>
       <form id="plan-form" novalidate>
-        <label>Link, if you found it online
-          <span class="with-button"><input name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="TikTok, Reels, a map…">
-          <button id="paste-plan" type="button">Paste</button></span>
-        </label>
-        <p id="plan-twin" class="quiet" role="status"></p>
         <div id="reader">
-          <label class="wide" id="read-picture"><i data-icon="image"></i><span>Fill it in from a picture</span><input id="read-images" class="sr-only" type="file" accept="image/*" multiple></label>
-          <p id="read-status" class="quiet" role="status">A screenshot, a menu or a poster. Up to 4.</p>
+          <div class="fill-from" role="group" aria-label="Fill it in">
+            <button id="paste-plan" type="button"><i data-icon="link"></i><span>From a link</span></button>
+            <label id="read-picture"><i data-icon="image"></i><span>From a picture</span><input id="read-images" class="sr-only" type="file" accept="image/*" multiple></label>
+          </div>
+          <label id="plan-link" hidden>Link <input name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="TikTok, Reels, a map…"></label>
+          <p id="plan-twin" class="quiet" role="status"></p>
+          <p id="read-status" class="quiet" role="status"></p>
           <div id="read-more" hidden>
             <label>Paste the caption <textarea id="read-caption" maxlength="6000" rows="3"></textarea></label>
             <button id="read-pasted" type="button">Read this</button>
           </div>
           <button id="read-link" type="button" hidden>Try the post again</button>
         </div>
-        <label>What are we doing? <input name="title" maxlength="100" autocomplete="off" placeholder="Night market, then the pier"></label>
-        <label>Where <input name="place" maxlength="120" autocomplete="off" placeholder="Search or paste a link"></label>
+        <label>What <input name="title" maxlength="100" autocomplete="off" placeholder="Night market, then the pier"></label>
+        <label>Where <input name="place" maxlength="120" autocomplete="off" placeholder="Search a place"></label>
         <div id="plan-pin"></div>
         <div class="pair-fields"><label>Day <input name="day" type="date"></label><label>Time <input name="starts" type="time"></label></div>
+        <div id="plan-price" class="extra" hidden>
         <fieldset><legend>Price</legend>
           <div class="price-fields">
             <select name="currency" aria-label="Currency"><option>PHP</option><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>KRW</option><option>SGD</option><option>HKD</option><option>THB</option><option>VND</option><option>IDR</option><option>MYR</option><option>TWD</option><option>AUD</option><option>CAD</option></select>
@@ -662,8 +739,14 @@
           </div>
           <div class="switch"><label><input type="radio" name="price_for" value="person" checked><span>Each</span></label><label><input type="radio" name="price_for" value="total"><span>Total</span></label></div>
         </fieldset>
-        <label>Itinerary, one step per line <textarea name="steps" maxlength="4000" rows="4" placeholder="6:00 pm Dinner at the stalls&#10;8:00 pm Walk to the pier"></textarea></label>
-        <label>Note <textarea name="note" maxlength="1200" rows="2" placeholder="Bring a jacket"></textarea></label>
+        </div>
+        <label id="plan-stops" class="extra" hidden>Itinerary <textarea name="steps" maxlength="4000" rows="3" placeholder="6:00 pm Dinner&#10;8:00 pm Walk to the pier"></textarea></label>
+        <label id="plan-words" class="extra" hidden>Note <textarea name="note" maxlength="1200" rows="2" placeholder="Bring a jacket"></textarea></label>
+        <div id="plan-extras" class="extras" role="group" aria-label="Add more">
+          <button type="button" data-add="plan-price"><i data-icon="plus"></i>Price</button>
+          <button type="button" data-add="plan-stops"><i data-icon="plus"></i>Itinerary</button>
+          <button type="button" data-add="plan-words"><i data-icon="plus"></i>Note</button>
+        </div>
         <p id="plan-error" class="feedback" role="status"></p>
         <button id="save-plan" class="primary">Save plan</button>
         <div class="actions"><button id="drop-plan" type="button" class="danger" hidden>Delete this plan</button></div>
@@ -706,33 +789,36 @@
       <p id="widget-message" class="feedback" role="status"></p>
       <label class="check"><input type="checkbox" id="hide-photos" checked>Hide photos in this preview</label>
       </div>
-      <h3>One-tap widgets</h3>
-      <p class="quiet">Small ones that do one thing. Tap one here to try it.</p>
+      <h3>One tap</h3>
+      <p id="widget-buttons-how" class="quiet">Tap one to try it.</p>
       <div id="widget-buttons" class="widget-buttons" role="group" aria-label="One-tap widgets"></div>
       <h3>Put it on your phone</h3>
       <div id="widget-phone" class="switch" role="group" aria-label="Which phone"><button type="button" data-phone="iphone" aria-pressed="true">iPhone</button><button type="button" data-phone="android" aria-pressed="false">Android</button></div>
       <div id="phone-iphone">
-        <ol class="howto">
-          <li>Get <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener noreferrer">Scriptable</a>. It’s free.</li>
-          <li>Copy the widget with the button below.</li>
-          <li>In Scriptable tap +, paste, then play. Sign in once.</li>
-          <li>Hold your home screen, add a Scriptable widget, hold it, tap Edit Widget and choose the script.</li>
+        <ol class="how">
+          <li><i>1</i><span>Get <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener noreferrer">Scriptable</a><small>A free app that runs the widget.</small></span></li>
+          <li><i>2</i><span>Copy the widget, open Scriptable, paste it<small>Tap + there if the page isn’t empty.</small></span></li>
+          <li><i>3</i><span>Tap play and sign in<small>Its menu picks what each size shows.</small></span></li>
+          <li><i>4</i><span>Hold your home screen, tap <b>Edit</b>, <b>Add Widget</b>, <b>Scriptable</b></span></li>
+          <li><i>5</i><span>Hold the new widget, tap <b>Edit Widget</b>, choose the script</span></li>
         </ol>
-        <button id="copy-iphone" type="button" class="primary">Copy the iPhone widget</button>
+        <button id="copy-iphone" type="button" class="primary">Copy the widget</button>
+        <a id="open-scriptable" class="primary" href="scriptable:///add" hidden>Open Scriptable</a>
         <p id="copy-message" class="feedback" role="status"></p>
-        <p class="quiet">For a one-tap widget, type one of these words in Parameter on that same screen: <b>photo</b>, <b>note</b>, <b>song</b>, <b>date</b>, <b>ask</b>, or <b>buttons</b> for all five on a wide one. They work on the lock screen, too.</p>
-        <p class="quiet">A see-through widget needs one picture of your wallpaper, because iPhones don’t let widgets look behind themselves. Play the script and tap <b>Set your wallpaper</b>. It keeps a blurry copy, only on this iPhone. Then type where the widget sits in Parameter, such as <b>top</b> or <b>bottom right</b>.</p>
+        <p class="quiet">A tap on it opens Safari. iPhones don’t let a widget open a home screen app, so sign in there once, too.</p>
       </div>
       <div id="phone-android" hidden>
-        <a id="set-up-widgets" class="primary" href="us-here://widgets" hidden>Set up the widgets</a>
-        <a id="get-widgets" class="primary" href="./us-here.apk" download="us-here.apk" hidden>Download the Android app</a>
-        <ol class="howto">
-          <li id="get-first">Install the Android app. The widgets come with it.</li>
-          <li>Hold its icon, tap Widgets and sign in once more. Widgets keep their own sign-in.</li>
-          <li>Hold the home screen, tap Widgets and find Us, Here.</li>
-          <li>Pick the big one, the row of buttons, or a single button.</li>
+        <div id="set-up-widgets" class="set-up" hidden>
+          <a class="primary" href="us-here://widgets?add=pair">Add this widget</a>
+          <a class="wide" href="us-here://widgets?add=buttons">Add all five buttons</a>
+          <p class="quiet">The first time, sign in once more. Widgets keep their own sign-in.</p>
+        </div>
+        <a id="get-widgets" class="primary" href="./us-here.apk" download="us-here.apk" hidden>Download for Android</a>
+        <ol id="get-first" class="how">
+          <li><i>1</i><span>Install the Android app and sign in</span></li>
+          <li><i>2</i><span>Come back to this screen in it</span></li>
+          <li><i>3</i><span>Tap <b>Add this widget</b></span></li>
         </ol>
-        <p class="quiet">Each phone has its own switch for photos.</p>
       </div>
     </div>
   </dialog>
@@ -800,7 +886,7 @@
         <label id="quality-label">Save as
           <select id="quality"><option value="fit">Phone size, about 1 MB</option><option value="original">Exact file, may include its location</option><option value="clean">Full size, location removed</option></select>
         </label>
-        <label class="check"><input type="checkbox" id="photo-places" checked>Put them on our map, where they were taken</label>
+        <label class="check"><input type="checkbox" id="photo-places" checked>Put them on our map</label>
         <p id="editor-message" class="feedback" role="status"></p>
         <button id="save-memory" class="primary">Save date</button>
       </form>

@@ -119,6 +119,12 @@ test("the iPhone script makes every widget, with and without a connection", asyn
     await run(family, word, session, clear);
   }
   assert.deepEqual((await run("small", "bottom right note", session, clear)).urls, ["https://app.test/#open=note"]);
+  // What the script's own menu keeps for each size, and a word on one widget that wins over it.
+  const sizes = { ...session, "us-here-sizes": JSON.stringify({ small: "song bottom right", medium: "buttons" }) };
+  assert.deepEqual((await run("small", "", sizes, reply)).urls, ["https://app.test/#open=song"]);
+  assert.deepEqual((await run("small", "ask", sizes, reply)).urls, ["https://app.test/#open=asks"]);
+  assert.equal((await run("medium", "", sizes, reply)).urls.length, 5);
+  assert.ok((await run("large", "", sizes, reply)).words.includes("Hello you"));
 });
 test("the second store takes originals, and the first one steps in", async () => {
   const context = vm.createContext({ console: { warn() {} }, fetch: async () => ({ ok: context.up, blob: async () => "photo" }) });

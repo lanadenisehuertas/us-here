@@ -296,6 +296,8 @@ const tileShowsMore = { under: ["dress", "bottom"], tuck: ["top", "bottom"], pin
 const tilePieces = (part) => tileShowsMore[part.key] ?? tileShows[part.sub];
 // Colors that also belong on a tab about something else.
 const alsoColors = { Back: ["hairColor"], Beard: ["hairColor"], Dye: ["hairColor"], Brows: ["hairColor"] };
+// The piece each color belongs to. Taking the color off takes the piece off, and any color puts it back.
+const colorOf = { hairColor2: "hairMix", clipColor: "clip", cheekColor: "cheeks", makeupColor: "makeup", paintColor: "paint", dressColor: "dress", outerColor: "outer", legsColor: "legs", hatColor: "hat", glassesColor: "glasses", wristColor: "wrist", neckColor: "neck", beltColor: "belt", bagColor: "bag", heldColor: "held" };
 const subsOf = (group) => [...new Set(lookParts.filter((part) => part.group === group).map((part) => part.sub))];
 const lookGroups = [...new Set(lookParts.map((part) => part.group))];
 const partIds = (part) => part.choices ?? names(part.colors);

@@ -141,8 +141,13 @@ function createWidget(client, { people, data, settings, go }) {
     button.type = "button";
     button.dataset.kind = kind;
     button.append(Object.assign(document.createElement("canvas"), { ariaHidden: "true" }), Object.assign(document.createElement("span"), { textContent: name }));
-    button.setAttribute("aria-label", "Try the " + name + " widget");
-    button.onclick = () => { group.addEventListener("close", () => go(place), { once: true }); trays.close(group); };
+    button.setAttribute("aria-label", (insideAndroidApp ? "Add the " : "Try the ") + name + " widget");
+    button.onclick = () => {
+      // Inside our Android app a tap puts it on the home screen. Android still asks first.
+      if (insideAndroidApp) { feel.play("tap"); location.href = "us-here://widgets?add=" + kind; return; }
+      group.addEventListener("close", () => go(place), { once: true });
+      trays.close(group);
+    };
     return button;
   }));
   title.oninput = () => change("title", title.value.trim().slice(0, 14));
@@ -168,7 +173,9 @@ function createWidget(client, { people, data, settings, go }) {
       // iPhones only allow a copy right on the tap, so the script is fetched when this tray opens.
       if (!script) throw new Error("not ready");
       await navigator.clipboard.writeText(script);
-      say.textContent = "Copied. Now paste it in Scriptable.";
+      say.textContent = "Copied. Paste it in Scriptable.";
+      copy.hidden = true;
+      byId("open-scriptable").hidden = false;
       feel.play("success");
     } catch {
       say.textContent = script ? "Couldn’t copy. Tap it once more." : "Couldn’t load it. Check your connection and tap again.";
@@ -201,12 +208,16 @@ function createWidget(client, { people, data, settings, go }) {
   }
   for (const button of byId("widget-phone").children) button.onclick = () => { feel.play("tap"); pickPhone(button.dataset.phone); };
   pickPhone(android ? "android" : "iphone");
+  if (insideAndroidApp) byId("widget-buttons-how").textContent = "Tap one to put it on your home screen.";
   byId("set-up-widgets").hidden = !insideAndroidApp;
   byId("get-first").hidden = insideAndroidApp;
   byId("get-widgets").hidden = insideAndroidApp || window.US_HERE?.androidApp !== true;
   trays.prepare(group);
   byId("open-widgets").onclick = () => {
     if (!owner) return;
+    copy.hidden = false;
+    byId("open-scriptable").hidden = true;
+    byId("copy-message").textContent = "";
     trays.open(group, people().them, "happy");
     paint();
     void document.fonts?.ready.then(paint);

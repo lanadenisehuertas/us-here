@@ -10,7 +10,7 @@ const pairCode = {
   fromHash: (hash) => { const found = /^#join=([0-9A-Za-z -]{8,12})$/.exec(hash); return found && pairCode.clean(found[1]).length === 8 ? pairCode.clean(found[1]) : ""; }
 };
 
-function createLink(client, { enter, peek, say, shy, partner, home }) {
+function createLink(client, { enter, peek, say, shy, partner, home, kept, keep }) {
   const byId = (id) => document.getElementById(id);
   const form = byId("join"), login = byId("login"), code = byId("join-code"), account = byId("join-account"), button = byId("join-now"), other = byId("join-other"), swap = byId("gate-swap");
   const sheet = byId("invite-sheet"), shown = byId("invite-code"), message = byId("invite-message"), send = byId("invite-send"), again = byId("invite-again");
@@ -38,7 +38,7 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
   swap.onclick = () => {
     const joining = form.hidden;
     show(joining ? "join" : "login");
-    say(joining ? "Type the code from your person. The password is yours alone." : "Just for the two of you.");
+    say(joining ? "One code opens it for both of you." : "Just for the two of you.");
     (joining ? code.value ? form.elements.email : code : login.elements.email).focus();
   };
   code.addEventListener("input", () => {
@@ -49,7 +49,6 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
     code.value = typed;
     if (end) code.setSelectionRange(typed.length, typed.length);
   });
-  byId("join-show").onchange = (event) => { form.elements.password.type = event.currentTarget.checked ? "text" : "password"; };
   form.elements.password.addEventListener("focus", () => shy(true));
   form.elements.password.addEventListener("blur", () => shy(false));
   other.onclick = async () => {
@@ -72,14 +71,15 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
     const made = await settle(client.auth.signUp({ email, password }));
     // With email confirmation on, a known address comes back as a person without identities instead of an error.
     const known = made.error?.code === "user_already_exists" || made.data?.user?.identities?.length === 0;
-    if (known) {
+    // Someone who is in already may type a code as well. No code is waiting then, but their password still opens the door.
+    if (known || /code is waiting/i.test(made.error?.message)) {
       const { data, error } = await settle(client.auth.signInWithPassword({ email, password }));
+      if (error && !known && !offline(error)) throw new Error(words.none);
       if (error) throw new Error(offline(error) ? "No connection. Try again when you’re online." : "You already have an account with that email. Use its password here.");
       return data.session;
     }
     if (made.error) {
       throw new Error(offline(made.error) ? "No connection. Try again when you’re online."
-        : /code is waiting/i.test(made.error.message) ? words.none
         : made.error.code === "signup_disabled" ? "New accounts are turned off right now. Whoever set this up can turn them on."
         : made.error.code === "weak_password" ? "That password is too easy to guess. Try a longer one."
         : made.error.status === 429 ? "Too many tries. Wait a while, then try again."
@@ -98,7 +98,8 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
     busy = button.disabled = true;
     say(session ? "Checking the code…" : "Making your account…");
     try {
-      const mine = session ?? await makeAccount();
+      const email = form.elements.email.value.trim(), password = session ? "" : form.elements.password.value;
+      let mine = session ?? await makeAccount();
       session = mine;
       form.elements.password.value = "";
       const { data, error } = await settle(client.rpc("join_pair", { p_code: typed }));
@@ -106,11 +107,23 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
         show("join", mine);
         throw new Error(offline(error) || !error.code ? "No connection. Try again when you’re online." : "Codes aren’t set up for this app yet. Whoever set it up needs to run link.sql.");
       }
-      if (data !== "in") {
+      if (data === "again") {
+        // They took the place that was left, so their account is the old one now, with everything in it. Its door opens with the same password.
+        const back = password ? await settle(client.auth.signInWithPassword({ email, password })) : { error: true };
+        if (back.error) {
+          session = null;
+          await settle(client.auth.signOut({ scope: "local" }));
+          show("login");
+          throw new Error("You’re back in. Sign in once more to open it.");
+        }
+        mine = back.data.session;
+      } else if (data !== "in") {
         show("join", mine);
         throw new Error(words[data] ?? words.wrong);
       }
       session = null;
+      // The other one comes in with the same code, so this phone keeps it for the invitation.
+      keep(typed);
       form.reset();
       feel.play("success");
       await enter(mine);
@@ -122,13 +135,25 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
 
   /* For the person who is already in */
   const address = () => home + "#join=" + pairCode.clean(current);
-  async function make() {
+  const settled = (code) => {
+    current = code;
+    send.disabled = false;
+    shown.replaceChildren(...[...pairCode.clean(code)].map((letter) => Object.assign(document.createElement("b"), { textContent: letter })));
+    shown.setAttribute("aria-label", "Your code: " + [...pairCode.clean(code)].join(" "));
+    shown.querySelectorAll("b").forEach((letter, n) => play(letter, [{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 260, delay: n * 28 + (n > 3 ? 40 : 0), easing: easeOut, fill: "backwards" }));
+    feel.play("pick");
+  };
+  // There is one code for both of them. As long as it still opens the door, the same one shows every time.
+  async function make(fresh = false) {
     if (making) return;
     making = send.disabled = again.disabled = true;
     message.textContent = "";
     shown.textContent = "";
     shown.setAttribute("aria-busy", "true");
-    const { data, error } = await settle(client.rpc("invite_partner"));
+    const old = fresh ? "" : pairCode.clean(kept());
+    const open = old && await settle(client.rpc("pair_code_open", { p_code: old }));
+    const { data, error } = open?.data === true ? { data: old } : await settle(client.rpc("invite_partner"));
+    byId("invite-how").textContent = open?.data === true ? "It’s the code you came in with. They type the same one." : "They open the app and type this in.";
     making = again.disabled = false;
     shown.removeAttribute("aria-busy");
     if (!sheet.open) return;
@@ -137,22 +162,18 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
       message.textContent = /already in/.test(error?.message) ? "They’re already in." : error?.code ? "Codes aren’t set up yet. Run link.sql first." : "Couldn’t make a code. Check your connection.";
       return;
     }
-    current = data;
-    send.disabled = false;
-    shown.replaceChildren(...[...pairCode.clean(data)].map((letter) => Object.assign(document.createElement("b"), { textContent: letter })));
-    shown.setAttribute("aria-label", "Your code: " + [...pairCode.clean(data)].join(" "));
-    shown.querySelectorAll("b").forEach((letter, n) => play(letter, [{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 260, delay: n * 28 + (n > 3 ? 40 : 0), easing: easeOut, fill: "backwards" }));
-    feel.play("pick");
+    keep(pairCode.clean(data));
+    settled(data);
   }
   send.onclick = async () => {
     if (!current) return;
-    const text = "Come be the other half of our app. The code is " + pairCode.show(current) + ". It works once, until this time tomorrow.";
+    const text = "Come be the other half of our app. The code is " + pairCode.show(current) + ". It works for a week.";
     try {
       if (navigator.share) await navigator.share({ title: "Us, Here", text, url: address() });
       else { await navigator.clipboard.writeText(text + " " + address()); message.textContent = "Copied. Paste it to them."; }
     } catch (problem) { if (problem?.name !== "AbortError") message.textContent = "Couldn’t open sharing. Read them the code instead."; }
   };
-  again.onclick = () => void make();
+  again.onclick = () => void make(true);
   sheet.addEventListener("close", () => { current = ""; shown.replaceChildren(); shown.removeAttribute("aria-label"); });
   trays.prepare(sheet, () => making);
 
@@ -163,6 +184,6 @@ function createLink(client, { enter, peek, say, shy, partner, home }) {
     invite() { trays.open(sheet, partner(), "happy"); void make(); },
     // The other one just arrived.
     arrived() { if (sheet.open) trays.close(sheet); },
-    clear() { session = null; form.reset(); form.elements.password.type = "password"; form.hidden = swap.hidden = other.hidden = true; }
+    clear() { session = null; form.reset(); form.hidden = swap.hidden = other.hidden = true; }
   };
 }

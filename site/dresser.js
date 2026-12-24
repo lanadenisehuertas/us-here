@@ -19,6 +19,8 @@ function createDresser({ partner, save }) {
   };
   let draft = null, group = "Clothes", sub = "Tops", colorKey = null, camera = [...cameras.body], cameraFrame = 0, live = null, blinkTimer = 0, saving = false;
   const lastSub = { ...landing };
+  // The style each piece had before its color was taken off.
+  const before = new Map();
 
   for (const name of lookGroups) {
     const button = document.createElement("button");
@@ -34,10 +36,9 @@ function createDresser({ partner, save }) {
   function colorsHere() {
     const own = partsHere().filter((part) => part.colors), more = (alsoColors[sub] ?? []).map(partFor);
     if (sub === "Body" || sub === "Ideas") return own;
-    // Nothing to color while the piece itself is off.
+    // A second color has nothing to color while its piece is off. The first one brings the piece back.
     const main = choicesHere()[0];
-    if (main && own.length && draft.look[main.key] === "none" && !["Jewelry", "Dye", "Makeup", "Mouth"].includes(sub)) return more;
-    return [...more, ...own];
+    return [...more, ...(main && draft.look[main.key] === "none" ? own.filter((part) => colorOf[part.key] || !own.some((one) => colorOf[one.key] === main.key)) : own)];
   }
 
   /* Drawing */
@@ -76,6 +77,12 @@ function createDresser({ partner, save }) {
   };
   const wordFor = (part, id) => isCustom(id) ? "your own" : id === "own" ? (part.key === "cheekColor" ? "natural" : "their color") : id === "auto" ? "matching" : say(id);
 
+  const isOff = (part) => Boolean(colorOf[part.key]) && draft.look[colorOf[part.key]] === "none";
+  function putBack(part) {
+    if (!isOff(part)) return {};
+    const piece = partFor(colorOf[part.key]), last = before.get(piece.key);
+    return choose(piece, last && last !== "none" ? last : partIds(piece).find((id) => id !== "none"));
+  }
   function drawPalette() {
     const parts = colorsHere(), scroll = palette.querySelector(".swatch-grid")?.scrollTop ?? 0, kept = palette.dataset.key;
     palette.hidden = !parts.length;
@@ -92,6 +99,7 @@ function createDresser({ partner, save }) {
       for (const item of parts) {
         const button = action("", () => { colorKey = item.key; feel.play("tap"); drawPalette(); });
         button.style.setProperty("--tone", swatchTone(item, draft.look[item.key]));
+        button.classList.toggle("no-color", isOff(item));
         button.setAttribute("aria-label", item.label);
         button.setAttribute("aria-pressed", String(item === part));
         pick.append(button);
@@ -103,22 +111,33 @@ function createDresser({ partner, save }) {
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", part.label);
     // Any color at all, from the phone's own picker.
-    const own = document.createElement("label"), input = document.createElement("input");
-    own.className = "any-color" + (isCustom(now) ? " picked" : "");
+    const own = document.createElement("label"), input = document.createElement("input"), off = isOff(part);
+    own.className = "any-color" + (isCustom(now) && !off ? " picked" : "");
     input.type = "color";
     const plain = swatchTone(part, now);
     input.value = /^#[0-9a-f]{6}$/i.test(plain) ? plain : "#8636ce";
     input.setAttribute("aria-label", part.label + ": mix your own");
-    input.oninput = () => wear({ [part.key]: toCustom(input.value) }, { live: part.key });
+    input.oninput = () => wear({ [part.key]: toCustom(input.value), ...putBack(part) }, { live: part.key });
     input.onchange = () => { live = null; drawPalette(); drawTiles(); };
     own.append(input);
+    if (colorOf[part.key]) {
+      const none = action("", () => {
+        if (isOff(part)) return;
+        before.set(colorOf[part.key], draft.look[colorOf[part.key]]);
+        wear({ [colorOf[part.key]]: "none" });
+      });
+      none.className = "no-color";
+      none.setAttribute("aria-label", part.label + ": none");
+      none.setAttribute("aria-pressed", String(off));
+      grid.append(none);
+    }
     grid.append(own);
     if (isCustom(now)) own.style.setProperty("--tone", customHex(now));
     for (const id of partIds(part)) {
-      const button = action("", () => { if (draft.look[part.key] !== id) wear({ [part.key]: id }); });
+      const button = action("", () => { if (off || draft.look[part.key] !== id) wear({ [part.key]: id, ...putBack(part) }); });
       button.style.setProperty("--tone", swatchTone(part, id));
       button.setAttribute("aria-label", part.label + ": " + wordFor(part, id));
-      button.setAttribute("aria-pressed", String(now === id));
+      button.setAttribute("aria-pressed", String(!off && now === id));
       grid.append(button);
     }
     palette.replaceChildren(...pieces, grid);
@@ -150,7 +169,7 @@ function createDresser({ partner, save }) {
         button.insertAdjacentHTML("afterbegin", '<svg viewBox="-112 40 224 256" aria-hidden="true">' + avatarMarkup({ ...draft.look, ...wearIdea(id) }, partner().color) + "</svg>");
         grid.append(button);
       }
-      sections.push(element("p", "Somewhere to start. Every piece can still be changed.", "part-name"), action("Surprise me with a whole look", () => wear(shuffleLook(draft.look)), "surprise"), grid);
+      sections.push(element("p", "Pick one to start from.", "part-name"), action("Surprise me with a whole look", () => wear(shuffleLook(draft.look)), "surprise"), grid);
       if (partner().look) sections.push(action("Take it all off and go back to plain", () => void run(null, "Plain again."), "undress"));
     }
     for (const part of choicesHere()) {
@@ -168,7 +187,7 @@ function createDresser({ partner, save }) {
       }
       sections.push(title, grid);
       const { look } = draft;
-      if (part.key === "legs" && look.legs !== "none" && look.dress === "none" && !bottoms[look.bottom].skirt && !["shorts", "cutoffs", "jorts"].includes(look.bottom)) title.after(element("p", "Long bottoms cover these. They show with shorts, skirts and dresses.", "quiet"));
+      if (part.key === "legs" && look.legs !== "none" && look.dress === "none" && !bottoms[look.bottom].skirt && !["shorts", "cutoffs", "jorts"].includes(look.bottom)) title.after(element("p", "These show with shorts, skirts and dresses.", "quiet"));
     }
     tiles.replaceChildren(...sections);
     tiles.scrollTop = scroll;
@@ -309,6 +328,6 @@ function createDresser({ partner, save }) {
       buttons();
       blink();
     },
-    clear() { draft = null; if (sheet.open) sheet.close(); }
+    clear() { draft = null; before.clear(); if (sheet.open) sheet.close(); }
   };
 }

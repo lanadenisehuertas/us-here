@@ -1,10 +1,10 @@
 "use strict";
 // Looking back: every note, answer, song and ask in one list by month, with a search. The trays themselves only keep what still needs someone.
 // Everything is read once and searched on the phone, so what someone types here never leaves it.
-function createPast(client, { people, me, today, dayOf, memories, saved, plans, answers, block, cover, song, asks, promise, open }) {
+function createPast(client, { people, me, today, dayOf, memories, saved, plans, answers, block, cover, song, asks, promise, open, match }) {
   const byId = (id) => document.getElementById(id);
   const sheet = byId("past-sheet"), list = byId("past-list"), field = byId("past-search"), tabs = byId("past-kinds"), message = byId("past-message");
-  const kinds = { all: "All", note: "Notes", answer: "Answers", song: "Songs", ask: "Asks", date: "Dates", promise: "Promises" };
+  const kinds = { all: "All", note: "Notes", answer: "Answers", song: "Songs", ask: "Asks", date: "Dates", promise: "Promises", match: "Matches" };
   let kind = "all", pool = [], ready = false, fresh = 0, run = 0, left = null, drawn = "", timer = 0, again = 0, words = [];
 
   const plain = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -32,9 +32,9 @@ function createPast(client, { people, me, today, dayOf, memories, saved, plans, 
     if (!me()) return;
     const mine = ++run, person = me();
     const parts = await Promise.allSettled([rows("asks", "*", "send_at", "id"), rows("music_shares", "*", "created_at", "id"), rows("daily_photos", "day, user_id, photo_path, note", "day", "user_id"),
-      rows("promises", "id, created_by, body, made_by, target_date, kept_at, created_at, kind", "created_at", "id"), answers()]);
+      rows("promises", "id, created_by, body, made_by, target_date, kept_at, created_at, kind", "created_at", "id"), answers(), rows("day_shots", "id, day, user_id, photo_path, note", "taken_at", "id").catch(() => [])]);
     if (mine !== run || person !== me()) return;
-    const [asked, songs, daily, promises, said] = parts.map((part) => part.status === "fulfilled" ? part.value : []), next = [], now = new Date().toISOString();
+    const [asked, songs, daily, promises, said, shots] = parts.map((part) => part.status === "fulfilled" ? part.value : []), next = [], now = new Date().toISOString();
     for (const row of asked) {
       // One that is set for later isn't in the past yet. It waits in its own tray.
       if (Date.parse(row.send_at) > Date.parse(now)) continue;
@@ -42,7 +42,7 @@ function createPast(client, { people, me, today, dayOf, memories, saved, plans, 
       next.push(one(row.kind === "note" ? "note" : "ask", day, row.from_user, row.kind === "note" ? row.body : asks.words(row), { id: row.id, at: row.send_at, row }));
     }
     for (const row of songs) if (readMusicLink(row.link)) next.push(one("song", dayOf(new Date(row.created_at)), row.user_id, row.title || row.label || "", { id: row.id, at: row.created_at, row, extra: row.label }));
-    for (const row of daily) if (row.note) next.push(one("note", row.day, row.user_id, row.note, { id: row.day + row.user_id, photo: row.photo_path, run: () => open.day(row.day) }));
+    for (const row of [...daily, ...shots]) if (row.note) next.push(one("note", row.day, row.user_id, row.note, { id: row.id ?? row.day + row.user_id, photo: row.photo_path, run: () => open.day(row.day) }));
     for (const memory of memories()) {
       // The words on a daily photo are already here, and its kept copy always says the same.
       if (!memory.pair_day) for (const photo of memory.photos ?? []) if (photo.note && !photo.removed_at) next.push(one("note", memory.date, photo.uploaded_by, photo.note, { id: photo.id, photo: photo.preview_path, extra: memory.title, run: () => open.date(memory.id) }));
@@ -56,6 +56,13 @@ function createPast(client, { people, me, today, dayOf, memories, saved, plans, 
     // Theirs stays closed until yours is in, here as well.
     for (const [day, pair] of days) if (pair.mine?.body) next.push(one("answer", day, "", pair.question, { id: day, pair, extra: [pair.mine.body, pair.theirs?.body].filter(Boolean).join(" ") }));
     for (const row of promises) next.push(one("promise", dayOf(new Date(row.kept_at ?? row.created_at)), "", row.body, { id: row.id, at: row.kept_at ?? row.created_at, row, about: promise.about(row), extra: promise.about(row), run: () => open.promise(row) }));
+    const things = next.flatMap((item) => {
+      const base = { id: item.id, mine: item.who === person, at: Date.parse(item.at) || Date.parse(item.day + "T12:00:00Z") };
+      return item.type === "note" && item.who ? [{ ...base, type: "note", text: item.text }] : item.type === "song" ? [{ ...base, type: "song", title: item.row.title, link: item.row.link }]
+        : item.type === "ask" ? [{ ...base, type: item.row.kind === "own" ? "note" : "ask", kind: item.row.kind, text: item.row.body }]
+        : item.type === "answer" && item.pair.theirs?.body ? [true, false].map((mine) => ({ id: item.day + mine, mine, day: item.day, at: base.at, type: "answer", text: item.pair[mine ? "mine" : "theirs"].body })) : [];
+    });
+    for (const both of findMatches(things)) next.push(one("match", dayOf(new Date(both.at)), "", both.type === "ask" ? asks.words(both.mine) : both.mine.title || both.mine.text || "The same song", { id: both.id, at: new Date(both.at).toISOString(), both, extra: both.theirs.title || both.theirs.text }));
     pool = next.sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
     ready = true;
     fresh = Date.now();
@@ -68,7 +75,7 @@ function createPast(client, { people, me, today, dayOf, memories, saved, plans, 
     words = plain(field.value).split(/[\s,.:;“”"()]+/).filter(Boolean);
     // A number is a whole number: 24 finds the 24th, not everything from 2024.
     const tests = words.map((word) => /^\d+$/.test(word) ? new RegExp("(^|\\D)" + word + "(\\D|$)") : { test: (hay) => hay.includes(word) });
-    const found = pool.filter((item) => (kind === "all" ? words.length || !["date", "promise"].includes(item.type) : item.type === kind) && tests.every((test) => test.test(item.hay)));
+    const found = pool.filter((item) => (kind === "all" ? words.length || !["date", "promise", "match"].includes(item.type) : item.type === kind) && tests.every((test) => test.test(item.hay)));
     const lines = [];
     let month = "";
     for (const item of found) {
@@ -95,7 +102,7 @@ function createPast(client, { people, me, today, dayOf, memories, saved, plans, 
   function nothing() {
     const item = element("li", "", "past-none");
     item.append(element("p", !ready ? "Gathering it all…" : words.length ? "Nothing with “" + field.value.trim() + "”" + (kind === "all" ? "." : " in " + kinds[kind] + ".")
-      : { note: "No notes yet. The first one you leave stays here.", answer: "No answers yet. Today’s question is on Today.", song: "No songs yet. Send the first one from Today.", ask: "Nobody asked for anything yet.", date: "No dates yet.", promise: "No promises yet.", all: "Nothing here yet. Notes, answers, songs and asks stay here." }[kind], "quiet"));
+      : { note: "No notes yet. The first one you leave stays here.", answer: "No answers yet. Today’s question is on Today.", song: "No songs yet. Send the first one from Today.", ask: "Nobody asked for anything yet.", date: "No dates yet.", match: "Say or play the same thing and it lands here.", promise: "No promises yet.", all: "Nothing here yet. Notes, answers, songs and asks stay here." }[kind], "quiet"));
     if (ready && words.length && kind !== "all") item.append(action("Look in everything", () => { kind = "all"; feel.play("tap"); render(); }));
     return item;
   }
@@ -190,6 +197,7 @@ function createPast(client, { people, me, today, dayOf, memories, saved, plans, 
       const make = () => [block(day.pair)], inside = words.some((word) => !plain(day.text).includes(word) && plain(day.pair.mine.body + " " + (day.pair.theirs?.body ?? "")).includes(word));
       return folding(line(face(icon("answer")), day.text, (day.pair.theirs?.body ? "Both of you" : "Only you") + ", " + when(day.day), unfold(make)), make, inside);
     },
+    match: ({ text, day, both }) => line(face(dayMark(people().them.color, people().me.color)), text, matchLine(both) + " " + when(day) + ".", leave(() => match(both))),
     song: ({ row, day }) => song(row, sheet, when(day)),
     ask(ask) {
       const { row } = ask, own = row.from_user === me(), look = asks.look(row), open = row.answer !== "yes", make = () => {

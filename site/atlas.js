@@ -4,6 +4,8 @@
 function createAtlas({ client, bucket, memories, people, whoSent, today, base, shrink, cover, link, openDate, openDaily, tiles, credit }) {
   const byId = (id) => document.getElementById(id);
   const view = byId("map-view"), sheet = byId("atlas-sheet"), shelf = byId("map-shelf"), strip = byId("places"), years = byId("map-years"), placeSheet = byId("place-sheet");
+  // While the story plays or a photo gets its place, the map has the screen to itself.
+  const busy = () => document.documentElement.toggleAttribute("data-map-busy", sheet.matches(".telling, .placing"));
   let map = null, layer = null, items = [], loose = [], daily = [], year = "", stacks = new Map(), homes = new Map(), framed = false, request = 0, lit = null, story = null, placer = null, deck = null;
   const say = (day, style = { month: "short", day: "numeric", year: "numeric" }) => dayWords(day, style);
   const range = (list) => {
@@ -74,16 +76,17 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
   async function refresh() {
     const mine = ++request, rows = [];
     const back = new Date(Date.parse(today() + "T00:00:00Z") - 120 * 864e5).toISOString().slice(0, 10);
-    const read = async (narrow) => {
+    const read = async (narrow, table = "daily_photos") => {
       for (let from = 0; ; from += 500) {
-        const { data, error } = await narrow(client().from("daily_photos").select("day, user_id, photo_path, latitude, longitude").is("removed_at", null)).order("day", { ascending: false }).range(from, from + 499);
+        const { data, error } = await narrow(client().from(table).select("day, user_id, photo_path, latitude, longitude").is("removed_at", null)).order("day", { ascending: false }).range(from, from + 499);
         if (error) return;
         rows.push(...data);
         if (data.length < 500) return;
       }
     };
     // Without places.sql the daily photos stay off the map, and dates with a pin still show.
-    try { await Promise.all([read((query) => query.not("latitude", "is", null)), read((query) => query.is("latitude", null).gte("day", back))]); } catch {}
+    try { await Promise.all([read((query) => query.not("latitude", "is", null)), read((query) => query.is("latitude", null).gte("day", back)),
+      read((query) => query.not("latitude", "is", null), "day_shots"), read((query) => query.is("latitude", null).gte("day", back), "day_shots")]); } catch {}
     if (mine !== request) return;
     daily = rows;
     draw();
@@ -369,6 +372,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     // Sound has to be asked for right on the tap, before anything else is waited for.
     const sound = filming ? feel.film() : null, film = journey.create(plan), mine = story = { film, filming, at: 0, cue: 0, held: false, slow: 0 }, alive = () => story === mine;
     sheet.classList.add("telling");
+    busy();
     sheet.classList.toggle("filming", filming);
     byId("story").hidden = false;
     canvas.hidden = true;
@@ -494,6 +498,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     byId("story").hidden = true;
     storyCard.replaceChildren();
     sheet.classList.remove("telling", "filming");
+    busy();
     if (quietly) return;
     restack();
     stock();
@@ -528,6 +533,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     if (!map || !list.length) return;
     placer = { list, at: 0, single: Boolean(from) };
     sheet.classList.add("placing");
+    busy();
     byId("placer").hidden = false;
     pane().style.opacity = .35;
     if (from) map.setView(from, Math.max(map.getZoom(), 15), { animate: false });
@@ -556,6 +562,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     const { single } = placer;
     placer = null;
     sheet.classList.remove("placing");
+    busy();
     byId("placer").hidden = true;
     byId("placer-print").replaceChildren();
     if (map) pane().style.opacity = "";
@@ -675,6 +682,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
       if (story) stop(true);
       placer = deck = lit = null;
       sheet.classList.remove("placing", "telling");
+      busy();
       byId("placer").hidden = byId("story").hidden = true;
       for (const waiting of line.splice(0)) waiting[1]("");
       for (const url of small.values()) void Promise.resolve(url).then((link) => link && URL.revokeObjectURL(link));

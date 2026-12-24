@@ -14,6 +14,25 @@ function play(node, frames, options) {
     { fill: "both", ...options, duration: fades ? Math.min(options.duration, 150) : 1, delay: 0, iterations: 1 });
 }
 
+/* The land stands still while something else moves. It is slow enough that nobody sees it wait, and older phones keep up. */
+const settleLand = (() => {
+  const page = document.documentElement;
+  let timer = 0, until = 0;
+  return (time = 300) => {
+    const now = performance.now();
+    if (now + time <= until) return;
+    until = now + time;
+    if (!timer) page.dataset.moving = "";
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = 0; delete page.dataset.moving; }, time);
+  };
+})();
+addEventListener("scroll", () => settleLand(), { passive: true, capture: true });
+
+// The page knows that a tray is open without the style sheet looking through all of it for every picture.
+new MutationObserver(() => document.documentElement.toggleAttribute("data-tray", Boolean(document.querySelector("dialog[open]"))))
+  .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+
 /* Trays. A character holds each one up from behind its top edge. */
 const trays = {
   dress(dialog, person, mood, whole) {
@@ -161,46 +180,84 @@ const toast = {
   }
 };
 
-/* The day's photo slides out of the black bar, stays milky while it uploads, then lands in its tile. */
+/* A photo just taken is held up in front of everything, then glides into its tile and becomes it. The card is the tile, only larger:
+   same shape, same white edge, same corners. So nothing changes when one takes the other's place. */
 const printer = {
-  show(url) {
-    const box = document.getElementById("print");
+  box: document.getElementById("print"), run: 0, kept: null,
+  // The picture on this phone, for the tile that shows it.
+  has(path) { return this.kept?.path === path ? this.kept.url : ""; },
+  size(tile) {
+    const to = tile?.getBoundingClientRect(), shape = to?.width ? to.width / to.height : .8;
+    const wide = Math.min(innerWidth * .74, innerHeight * .56 * shape, 330);
+    this.scale = to?.width ? to.width / wide : .55;
+    this.box.style.setProperty("--wide", wide + "px");
+    this.box.style.setProperty("--shape", shape);
+    this.box.style.setProperty("--k", 1 / this.scale);
+  },
+  keep(url, path) {
+    if (this.kept) URL.revokeObjectURL(this.kept.url);
+    this.kept = { url, path };
+  },
+  async show(url, path, tile, land) {
+    const mine = ++this.run, { box } = this, sheet = box.querySelector(".print-sheet"), image = document.getElementById("upload-preview");
     this.clear();
-    this.url = url;
-    document.getElementById("upload-preview").src = url;
-    box.hidden = false;
+    this.run = mine;
+    const before = this.kept;
+    this.kept = { url, path };
+    this.tile = tile;
+    image.src = url;
+    await image.decode().catch(() => {});
+    if (before) URL.revokeObjectURL(before.url);
+    if (this.run !== mine) return;
+    this.size(tile);
     box.dataset.state = "sending";
-    this.entry = play(box.querySelector(".print-sheet"), [
-      { transform: "translateY(-105%)" }, { transform: "translateY(-62%)", offset: .4, easing: "ease-out" },
-      { transform: "translateY(-58%)", offset: .5 }, { transform: "none" }
-    ], { duration: 1050, easing: "cubic-bezier(.4,.1,.3,1)" });
+    box.hidden = false;
+    settleLand(1500);
+    play(box.querySelector(".print-shade"), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    play(sheet, [{ opacity: 0, transform: "translateY(26px) scale(.9)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: easeOut });
+    if (!tile) return;
+    await new Promise((resolve) => setTimeout(resolve, calmMotion.matches ? 350 : 760));
+    if (this.run === mine) await this.fly(mine, land);
   },
-  fail() { document.getElementById("print").dataset.state = "failed"; },
-  async land(tile) {
-    const box = document.getElementById("print"), url = this.url;
-    if (box.hidden || !url) return;
-    box.dataset.state = "sent";
-    await this.entry?.finished.catch(() => {});
-    if (!calmMotion.matches) await new Promise((resolve) => setTimeout(resolve, 620));
-    if (this.url !== url || box.hidden) return;
-    const from = document.getElementById("upload-preview").getBoundingClientRect(), to = tile.getBoundingClientRect();
-    if (to.width && from.width) {
-      const dx = to.left + to.width / 2 - from.left - from.width / 2, dy = to.top + to.height / 2 - from.top - from.height / 2;
-      const flight = play(box.querySelector(".print-sheet"), [{ transform: "none" }, { transform: "translate(" + dx + "px," + dy + "px) scale(" + to.width / from.width + ")" }],
-        { duration: 480, easing: "cubic-bezier(.5,0,.2,1)" });
-      await flight.finished.catch(() => {});
+  async fly(mine, land) {
+    const { box, tile } = this, sheet = box.querySelector(".print-sheet"), card = box.querySelector(".print-photo");
+    box.dataset.state = "landing";
+    const from = card.getBoundingClientRect(), to = tile.getBoundingClientRect();
+    if (to.width && from.width && !calmMotion.matches) {
+      const dx = to.left + to.width / 2 - from.left - from.width / 2, dy = to.top + to.height / 2 - from.top - from.height / 2, time = { duration: 560 };
+      play(box.querySelector(".print-shade"), [{ opacity: 1 }, { opacity: 0 }], { duration: 420, delay: 90, easing: "ease-in-out" });
+      // Sideways and down on two clocks, so it curves the way a hand would set it down.
+      play(sheet, [{ transform: "none" }, { transform: "translateX(" + dx + "px)" }], { ...time, easing: "cubic-bezier(.45,.05,.3,1)" });
+      const down = play(card, [{ transform: "none" }, { transform: "translateY(" + dy + "px) scale(" + this.scale + ")" }], { ...time, easing: "cubic-bezier(.55,0,.2,1)" });
+      await down.finished.catch(() => {});
     }
-    if (this.url === url) this.clear();
+    if (this.run !== mine) return;
+    land?.();
+    // The tile's own picture has to be painted before the card lets go.
+    await tile.querySelector("img")?.decode?.().catch(() => {});
+    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); setTimeout(resolve, 120); });
+    if (this.run === mine && box.dataset.state === "landing") this.clear();
   },
-  clear() {
-    const box = document.getElementById("print");
-    // Nothing is out, so there is nothing to stop.
-    if (box.hidden && !this.url) return;
-    for (const running of box.querySelector(".print-sheet").getAnimations()) running.cancel();
-    if (this.url) URL.revokeObjectURL(this.url);
-    this.url = null;
-    document.getElementById("upload-preview").removeAttribute("src");
+  // It comes back up with the reason and a way to try again.
+  fail() {
+    const { box } = this, away = box.hidden || box.dataset.state === "landing";
+    this.run += 1;
+    for (const running of box.getAnimations({ subtree: true })) running.cancel();
+    if (this.kept && !document.getElementById("upload-preview").src) document.getElementById("upload-preview").src = this.kept.url;
+    box.dataset.state = "failed";
+    box.hidden = false;
+    if (!away) return;
+    play(box.querySelector(".print-shade"), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    play(box.querySelector(".print-sheet"), [{ opacity: 0, transform: "translateY(26px) scale(.9)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: easeOut });
+  },
+  // The picture stays for its tile until the next one comes, or until someone signs out.
+  clear(all = false) {
+    const { box } = this;
+    this.run += 1;
+    for (const running of box.getAnimations({ subtree: true })) running.cancel();
     box.hidden = true;
+    document.getElementById("upload-preview").removeAttribute("src");
+    if (all && this.kept) { URL.revokeObjectURL(this.kept.url); this.kept = null; }
   }
 };
 
