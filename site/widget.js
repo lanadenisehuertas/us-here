@@ -83,8 +83,11 @@ function createWidget(client, { people, data, settings, go }) {
     for (const button of byId("widget-buttons").children) drawWidget(button.querySelector("canvas"), 60, 60, now, button.dataset.kind);
     const [, how] = parts();
     group.toggleAttribute("data-clear", Boolean(how));
-    for (const button of byId("widget-grounds").children) button.querySelector("i").style.setProperty("--fill", widgetTones({ ...now, look: { ...look, ground: button.dataset.value + (how && "-" + how) } }).sheet);
+    for (const button of byId("widget-grounds").children) button.querySelector("i").style.setProperty("--fill", widgetTones({ ...now, look: { ...look, ground: button.dataset.value + (how && "-" + how) } })[how === "clear" ? "pill" : "sheet"]);
+    veilHow();
   }
+  // An iPhone widget can't look behind itself, so the script asks for the wallpaper. Said where it is picked, or it looks broken.
+  const veilHow = () => { byId("widget-veil-how").hidden = !parts()[1] || byId("phone-iphone").hidden; };
   // The color and how see-through it is are two choices, kept as one word: "dark", "dark-glass" or "dark-clear".
   const parts = () => { const [ground, how = ""] = look.ground.split("-"); return [ground, how]; };
   function mark() {
@@ -105,7 +108,7 @@ function createWidget(client, { people, data, settings, go }) {
     if (person !== owner) return;
     // Something newer was picked meanwhile, so its own save will answer.
     if (Object.keys(wanted).some((key) => wanted[key] !== look[key])) return;
-    message.textContent = error?.code === "23514" ? "This look needs glass.sql. Run it once in your database, then pick it again." : error ? "Didn’t save. Check your connection and pick it again." : "Saved. Your home screen follows within the hour.";
+    message.textContent = error?.code === "23514" ? "This look needs glass.sql. Run it once in your database, then pick it again." : error ? "Didn’t save. Check your connection and pick it again." : "Saved. Your home screen follows soon.";
     if (!error) await sketch().catch(() => {});
   }
   // Quick taps end up as one save, and saves never overtake each other.
@@ -205,6 +208,7 @@ function createWidget(client, { people, data, settings, go }) {
     for (const button of byId("widget-phone").children) button.setAttribute("aria-pressed", String(button.dataset.phone === name));
     byId("phone-iphone").hidden = name !== "iphone";
     byId("phone-android").hidden = name !== "android";
+    veilHow();
   }
   for (const button of byId("widget-phone").children) button.onclick = () => { feel.play("tap"); pickPhone(button.dataset.phone); };
   pickPhone(android ? "android" : "iphone");

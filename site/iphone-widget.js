@@ -167,7 +167,7 @@ function makeButtons(family, kind, spot) {
     return widget;
   }
   const under = last.look?.style === "dots" ? "#0c0b0d" : "#f1e6fa", [chosen, how] = String(last.look?.ground ?? "dark").split("-"), sheet = makePen(width, height, wall);
-  sheet.box(0, 0, width, height, 0, how ? hexGlass(under, widgetVeil(under, inkOn(under), how)) : under);
+  sheet.box(0, 0, width, height, 0, how ? hexGlass(under, widgetVeil(under, inkOn(under))) : under);
   widget.backgroundImage = sheet.paper.getImage();
   // On glass the row is what you see through. Each button keeps its own solid color.
   const plain = { ...last, look: { ...last.look, ground: chosen } };
@@ -234,11 +234,14 @@ async function make(family, wanted) {
   let data;
   try { data = await load(); } catch { return note("No connection. It tries again on its own."); }
   if (!data) return note("Tap to sign in.");
-  const [width, height] = sizeOf(family), pen = makePen(width, height, behind(family, spot)), widget = new ListWidget();
+  const [width, height] = sizeOf(family), wall = behind(family, spot), [solid, how] = String(data.look.ground).split("-"), widget = new ListWidget();
+  // Without a picture of the wallpaper nothing can shine through. It stays solid then and says what is missing.
+  if (how && !wall) { data.look.ground = solid; data.hint = "Tap to add your wallpaper"; }
+  const pen = makePen(width, height, wall);
   paintWidget(pen, width, height, data);
   widget.backgroundImage = pen.paper.getImage();
   widget.setPadding(0, 0, 0, 0);
-  if (/^https:/.test(HOME)) widget.url = HOME;
+  if (data.hint) widget.url = URLScheme.forRunningScript(); else if (/^https:/.test(HOME)) widget.url = HOME;
   // iOS decides the real moment. Twice an hour is what it usually allows.
   widget.refreshAfterDate = new Date(Date.now() + 30 * 60000);
   return widget;
@@ -350,6 +353,10 @@ function coarse(png, columns, rows, done) {
 }
 async function menu() {
   if (!read(SESSION) && !await signIn()) return;
+  if (!read(WALL)) {
+    const now = await load().catch(() => null);
+    if (String(now?.look?.ground).includes("-") && await pick("Your widget is see-through", "iPhones don’t let a widget look behind itself. It needs a picture of your wallpaper once.", ["Add my wallpaper"], "Not now") === 0) await setWall();
+  }
   for (;;) {
     const shown = read(PHOTOS) === "yes", box = new Alert();
     box.title = "Your widget";

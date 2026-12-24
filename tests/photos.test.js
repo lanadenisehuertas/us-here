@@ -73,12 +73,16 @@ test("see-through widgets stay readable on any wallpaper", () => {
   for (const color of ["#f78b64", "#8636ce", "#ff6fa5", "#f2c230", "#3f7fd6", "#2a9d8f", "#111111", "#ffffff"]) for (const ground of ["dark", "paper", "theirs", "mine"]) for (const how of ["glass", "clear"]) {
     const tone = widgetTones({ ...data({ ground: ground + "-" + how }), my_color: color, their_color: color });
     for (const wall of [[255, 255, 255], [0, 0, 0], [120, 160, 210], [240, 120, 60]]) {
-      const sheet = over(tone.sheet, wall), tile = over(tone.tile, sheet), name = [color, ground, how, wall].join(" ");
+      const bottom = over(tone.sheet, wall), sheet = over(tone.pill || tone.sheet, wall), tile = over(tone.tile, bottom), name = [color, ground, how, wall].join(" ");
       assert.ok(gap(parts(tone.ink), sheet) >= 4.5, name + " words " + gap(parts(tone.ink), sheet));
       assert.ok(gap(parts(tone.on), tile) >= 4.5, name + " tile " + gap(parts(tone.on), tile));
       assert.ok(Math.min(gap(parts(tone.mine), tile), gap(parts(tone.theirs), tile)) >= 2.9, name + " dots");
     }
-    assert.ok(parseInt(tone.sheet.slice(7), 16) < 250, "lets something through");
+    // A note or a promise stands on a person's color, and a face on a thinner one.
+    for (const wall of [[255, 255, 255], [0, 0, 0]]) { const [fill, words] = tone.under(color); assert.ok(gap(parts(words), over(fill, over(tone.sheet, wall))) >= 4.5, [color, ground, how, wall, "sheet"].join(" ")); }
+    const thick = (hex) => parseInt(hex.slice(7), 16) / 255;
+    assert.ok(how === "clear" ? thick(tone.sheet) === 0 && thick(tone.pill) < .95 : thick(tone.sheet) < .95 && !tone.pill, "lets something through");
+    assert.ok(thick(tone.thin(color)) <= .8);
   }
 });
 test("the iPhone script makes every widget, with and without a connection", async () => {
@@ -118,6 +122,9 @@ test("the iPhone script makes every widget, with and without a connection", asyn
     await run(family, word, { ...session, ...wall }, clear);
     await run(family, word, session, clear);
   }
+  // Without the wallpaper it stays solid and says what to do.
+  assert.ok((await run("medium", "", session, clear)).words.includes("Tap to add your wallpaper"));
+  assert.ok(!(await run("medium", "", { ...session, ...wall }, clear)).words.includes("Tap to add your wallpaper"));
   assert.deepEqual((await run("small", "bottom right note", session, clear)).urls, ["https://app.test/#open=note"]);
   // What the script's own menu keeps for each size, and a word on one widget that wins over it.
   const sizes = { ...session, "us-here-sizes": JSON.stringify({ small: "song bottom right", medium: "buttons" }) };

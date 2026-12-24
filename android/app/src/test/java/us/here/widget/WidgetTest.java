@@ -201,26 +201,27 @@ public class WidgetTest {
     /** The same looks as in widget-paint.js: what the web app shows is what the phone draws. */
     @Test public void aSeeThroughWidgetLetsTheWallpaperThrough() throws Exception {
         String[][] web = {
-            {"dark-glass", "D10C0B0D", "750C0B0D", "FF242325", "FFF8F4F6", "FFF78B64"},
-            {"dark-clear", "990C0B0D", "750C0B0D", "FF404041", "FFF8F4F6", "FFF89774"},
-            {"paper-glass", "CFF1E6FA", "9EFFFFFF", "FFE8E5EB", "FF2A1140", "FFB46649"},
-            {"paper-clear", "94F1E6FA", "9EFFFFFF", "FFD3D1D5", "FF2A1140", "FFA25C42"},
-            {"theirs-glass", "E66F2DAB", "9E2C1243", "FF4B246E", "FFFFFFFF", "FFF78B64"},
-            {"theirs-clear", "B3562385", "9E250F3A", "FF4B3065", "FFFFFFFF", "FFF78B64"},
-            {"mine-glass", "E1F9A283", "9EFFFFFF", "FFF2D4CA", "FF2A1140", "FFB46649"},
-            {"mine-clear", "ADFABCA5", "9EFFFFFF", "FFDFCFC9", "FF2A1140", "FFA25C42"}
+            {"dark-glass", "990C0B0D", "00000000", "750C0B0D", "FF404041", "FFF8F4F6", "FFF89774", "CCF78B64", "CC6B2BA4"},
+            {"dark-clear", "000C0B0D", "990C0B0D", "C70C0B0D", "FF414142", "FFF8F4F6", "FFF89774", "9EF78B64", "B3562385"},
+            {"paper-glass", "94F1E6FA", "00000000", "9EFFFFFF", "FFD3D1D5", "FF2A1140", "FFA25C42", "CCF78B64", "CC6B2BA4"},
+            {"paper-clear", "00F1E6FA", "94F1E6FA", "C7FFFFFF", "FFC7C7C7", "FF2A1140", "FF92533B", "9EF78B64", "B3562385"},
+            {"theirs-glass", "B3562385", "00000000", "9E250F3A", "FF4B3065", "FFFFFFFF", "FFF78B64", "CCF78B64", "CC6B2BA4"},
+            {"theirs-clear", "00562385", "B3562385", "C7250F3A", "FF554465", "FFFFFFFF", "FFFAAA8F", "9EF78B64", "B3562385"},
+            {"mine-glass", "ADFABCA5", "00000000", "9EFFFFFF", "FFDFCFC9", "FF2A1140", "FFA25C42", "CCF78B64", "CC6B2BA4"},
+            {"mine-clear", "00FABCA5", "ADFABCA5", "C7FFFFFF", "FFC7C7C7", "FF2A1140", "FF92533B", "9EF78B64", "B3562385"}
         };
         Painter painter = new Painter(context);
         JSONObject given = snapshot(Store.today().toString(), true).put("my_color", "#f78b64").put("their_color", "#8636ce");
         for (String[] row : web) {
             given.put("look", new JSONObject().put("ground", row[0]).put("style", "soft"));
             Painter.Tones tone = new Painter.Tones(given);
-            int[] ours = {tone.sheet, tone.tile, tone.slot, tone.ink, tone.mine};
+            int[] ours = {tone.sheet, tone.pill, tone.tile, tone.slot, tone.ink, tone.mine, tone.thin(tone.mineAwake), tone.under(tone.theirsAwake)};
             for (int at = 0; at < ours.length; at += 1) for (int shift = 0; shift < 32; shift += 8)
                 assertTrue(row[0] + " " + at + " " + Integer.toHexString(ours[at]) + " " + row[at + 1], Math.abs((ours[at] >>> shift & 255) - (Integer.parseUnsignedInt(row[at + 1], 16) >>> shift & 255)) <= 1);
             Bitmap picture = painter.draw(328, 160, given, true, null, null);
             assertEquals(Color.alpha(tone.sheet), Color.alpha(picture.getPixel(picture.getWidth() / 2, 4)));
-            assertTrue(Color.alpha(tone.sheet) < 250);
+            // A little keeps a thin ground. A lot has none, only the words do.
+            assertTrue(row[0], row[0].endsWith("clear") ? Color.alpha(tone.sheet) == 0 && Color.alpha(tone.pill) > 120 : Color.alpha(tone.sheet) < 200);
             save("glass-" + row[0], wall(picture));
             save("glass-" + row[0] + "-button", wall(painter.button(150, 150, given, 0, false)));
         }

@@ -177,7 +177,7 @@ The widget runs in [Scriptable](https://apps.apple.com/app/scriptable/id14054591
 3. In Scriptable tap +, paste, and tap play. Sign in once. It keeps the session in the phone's Keychain, never the password.
 4. The script then shows a menu. **Choose what it shows** sets each size from a list: the whole widget, one button or all five. Nothing has to be typed.
 5. Hold the Home Screen, add a Scriptable widget, hold it, tap **Edit Widget** and choose the script.
-6. A see-through widget needs a picture of your wallpaper, because iPhones don't let widgets look behind themselves. Tap **See-through: set your wallpaper** in the same menu. It asks where the widget sits. The picture stays on the phone.
+6. A see-through widget needs a picture of your wallpaper, because iPhones don't let widgets look behind themselves. Until then it stays solid and says so. Open the script once and it asks, or tap **See-through: set your wallpaper** in the same menu. It asks where the widget sits. The picture stays on the phone.
 
 Play the script again for the same menu. Only two small widgets that show different things need a word typed in Parameter: `photo`, `note`, `song`, `date` or `ask`.
 
