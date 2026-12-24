@@ -23,7 +23,7 @@ const clothTones = {
 const trimTones = { auto: "auto", ...clothTones };
 const metalTones = { silver: "#b3bccd", gold: "#e9b43c", rose: "#e79a86", black: "#1a1620", own: "own" };
 const makeupTones = { black: "#1a1620", brown: "#6b3b24", plum: "#6b2358", red: "#c9263a", pink: "#ff7fb6", peach: "#ff9f7a", purple: "#8b5cd6", blue: "#3f6fe0", teal: "#1f8f8c", green: "#3f9c86", gold: "#eaa62e", silver: "#c7c9d3", white: "#fffaf4" };
-const lipTones = { natural: "natural", nude: "#c98b7a", pink: "#f0608f", coral: "#f0604f", red: "#c81e35", berry: "#93264f", plum: "#5a1f46", purple: "#6a3fb0", blue: "#2f4fa8", black: "#1f1622" };
+const lipTones = { none: "none", natural: "natural", nude: "#c98b7a", pink: "#f0608f", coral: "#f0604f", red: "#c81e35", berry: "#93264f", plum: "#5a1f46", purple: "#6a3fb0", blue: "#2f4fa8", black: "#1f1622" };
 
 // A color someone mixes themselves is stored as "x" and six hex digits, so a look stays plain letters and numbers.
 const isCustom = (id) => typeof id === "string" && /^x[0-9a-f]{6}$/i.test(id);
@@ -184,6 +184,65 @@ Object.assign(hairStyles, {
   }),
   shaved: (h) => ({ on: shape(cap(skull(h), -24, "H" + (h.w - 5) + "V-40H" + (-h.w + 5) + "V-24"), "C", 'opacity=".32"') })
 });
+// Short cuts. The sides are shaved down to a shadow and only the top carries the shape.
+const faded = (h, low = -8, strong = .36) => shape(cap(skull(h), low, "H" + (h.w - 6) + "V-34H" + (-h.w + 6) + "V" + low), "C", 'opacity="' + strong + '"');
+// The top on its own, from temple to temple. "rise" is how far it stands above the head, "edge" its hairline from right to left.
+const crown = (h, rise, edge, inset = 4) => {
+  const w = h.w - inset, t = h.t - rise, r = Math.min(h.r, 30);
+  return "M" + -w + " " + (h.t + 27) + "V" + (t + r) + "Q" + -w + " " + t + " " + (-w + r) + " " + t + "H" + (w - r) + "Q" + w + " " + t + " " + w + " " + (t + r) + "V" + (h.t + 27) + edge + "Z";
+};
+const strands = (list) => line(list.map(([x, y, dx, dy]) => "M" + x + " " + y + "l" + dx + " " + dy).join(""), "D", 3);
+const soften = (wide) => 'stroke="C" stroke-width="' + wide + '" stroke-linejoin="round"';
+const shortCuts = {
+  fade: (h) => ({ on: faded(h) + shape(crown(h, 4, "Q0 -39 " + (-h.w + 4) + " " + (h.t + 27)), "C") }),
+  caesar: (h) => ({ on: faded(h, -4, .55) + shape(crown(h, 3, "V-29H" + (-h.w + 4) + "V" + (h.t + 27)), "C") + strands([[-36, -29, 0, -9], [-18, -29, 0, -12], [0, -29, 0, -9], [18, -29, 0, -12], [36, -29, 0, -9]]) }),
+  edgar: (h) => ({ on: faded(h, -14, .28) + shape(crown(h, 7, "V-23H" + (-h.w + 2) + "V" + (h.t + 27), 2), "C") }),
+  textured: (h) => ({
+    on: faded(h) + shape(crown(h, 4, "L" + (h.w - 6) + " -30L40 -24L33 -33L22 -21L12 -32L1 -20L-10 -32L-21 -22L-31 -33L-40 -25L" + (-h.w + 6) + " -31"), "C", soften(3)),
+    top: shape("M" + (-h.w + 6) + " " + (h.t + 12) + "L" + (-h.w + 8) + " " + (h.t - 8) + "L-34 " + (h.t - 7) + "L-24 " + (h.t - 17) + "L-8 " + (h.t - 9) + "L6 " + (h.t - 19) + "L18 " + (h.t - 9) + "L34 " + (h.t - 15) + "L" + (h.w - 8) + " " + (h.t - 5) + "L" + (h.w - 6) + " " + (h.t + 12) + "Z", "C", soften(4)) + strands([[-26, h.t - 2, 7, 12], [-2, h.t - 4, 6, 13], [22, h.t - 1, 6, 11]])
+  }),
+  brushUp: (h) => ({
+    on: faded(h, -10) + shape(crown(h, 2, "Q" + (h.w - 14) + " -36 0 -37Q" + (-h.w + 14) + " -36 " + (-h.w + 4) + " " + (h.t + 27)), "C"),
+    top: shape("M" + (-h.w + 4) + " " + (h.t + 22) + "Q" + (-h.w - 4) + " " + (h.t - 8) + " -38 " + (h.t - 16) + "Q-30 " + (h.t - 25) + " -18 " + (h.t - 19) + "Q-6 " + (h.t - 32) + " 6 " + (h.t - 21) + "Q20 " + (h.t - 32) + " 30 " + (h.t - 18) + "Q" + (h.w + 6) + " " + (h.t - 14) + " " + (h.w - 4) + " " + (h.t + 22) + "Z", "C") + strands([[-30, h.t + 14, -4, -20], [-10, h.t + 13, -1, -24], [10, h.t + 13, 2, -24], [30, h.t + 14, 5, -20]])
+  }),
+  sideSwept: (h) => ({
+    on: faded(h, -8, .5) + shape(crown(h, 3, "Q" + (h.w - 6) + " -28 " + (h.w - 14) + " -27Q8 -29 -26 " + (h.t + 16) + "Q" + (-h.w + 12) + " -40 " + (-h.w + 4) + " " + (h.t + 27)), "C"),
+    top: shape("M-32 " + (h.t + 12) + "Q-34 " + (h.t - 14) + " -4 " + (h.t - 19) + "Q" + (h.w - 6) + " " + (h.t - 22) + " " + (h.w + 1) + " " + (h.t + 6) + "Q" + (h.w + 3) + " " + (h.t + 20) + " " + (h.w - 3) + " " + (h.t + 30) + "Q10 " + (h.t + 2) + " -32 " + (h.t + 12) + "Z", "C") + line("M-27 " + (h.t + 14) + "Q-22 " + (h.t - 4) + " 8 " + (h.t - 5) + "M-14 " + (h.t + 13) + "Q4 " + (h.t + 4) + " 32 " + (h.t + 10), "D", 3)
+  }),
+  twoBlock: (h) => ({
+    on: faded(h, 2, .5) + shape(crown(h, 6, "Q" + (h.w - 2) + " -24 " + (h.w - 12) + " -17Q42 -22 33 -32Q26 -18 8 -14Q14 -24 6 -36Q-6 -18 -26 -14Q-20 -22 -25 -33Q-34 -20 " + (-h.w + 10) + " -16Q" + (-h.w + 1) + " -26 " + (-h.w + 1) + " " + (h.t + 27), 1), "C") + line("M4 " + (h.t + 3) + "Q-14 " + (h.t + 8) + " -26 -34M10 " + (h.t + 3) + "Q26 " + (h.t + 8) + " 33 -34", "D", 3)
+  }),
+  wavyFringe: (h) => ({
+    on: faded(h, -2, .55) + shape(crown(h, 5, "Q" + (h.w + 2) + " -28 " + (h.w - 10) + " -21" + "q-9 5 -15 -5q-6 12 -19 6q-8 10 -20 2q-10 8 -19 -1q-9 7 -17 -2q-8 5 " + (-h.w + 38) + " -4Q" + (-h.w - 2) + " -30 " + (-h.w + 2) + " " + (h.t + 27), 2), "C") + line("M-32 " + (h.t + 8) + "q8 8 2 17M-6 " + (h.t + 4) + "q9 9 2 19M22 " + (h.t + 6) + "q9 8 3 18", "D", 3)
+  }),
+  curlTop: (h) => ({
+    on: faded(h, -10) + shape(crown(h, 0, "V-34" + ("a" + (h.w - 6) / 5 + " 9 0 0 1 " + -2 * (h.w - 6) / 5 + " 0").repeat(5) + "V" + (h.t + 27), 6), "C"),
+    top: [[-46, 6, 15], [-28, -8, 16], [-8, -13, 16], [13, -12, 16], [32, -6, 16], [47, 7, 14]].map(([x, y, r]) => round(x * h.w / 62, h.t + y, r, "C")).join("") + [[-34, -6], [-10, -12], [14, -11], [36, -2]].map(([x, y]) => line("M" + x + " " + (h.t + y) + "a7 7 0 1 1 8 7", "D", 3)).join("")
+  }),
+  twists: (h) => ({
+    on: faded(h, -10) + shape(crown(h, 0, "V-37H" + (-h.w + 6) + "V" + (h.t + 27), 6), "C"),
+    top: [-50, -38, -25, -13, 0, 13, 25, 38, 50].map((x, n) => { const at = x * h.w / 62, y = h.t - 16 + Math.abs(x) * .22 + n % 2 * 5, turn = 'transform="rotate(' + x * .3 + " " + at + " " + h.t + ')"'; return box(at - 6.5, y, 13, 32, 6.5, "C", turn) + line("M" + (at - 3) + " " + (y + 9) + "l6 -3M" + (at - 3) + " " + (y + 17) + "l6 -3", "D", 2.2, turn); }).join("")
+  }),
+  flatTop: (h) => ({
+    on: faded(h, -10) + shape(crown(h, 0, "V-38H" + (-h.w + 5) + "V" + (h.t + 27), 5), "C"),
+    top: shape("M" + (-h.w + 6) + " " + (h.t + 24) + "L" + (-h.w + 1) + " " + (h.t - 24) + "H" + (h.w - 1) + "L" + (h.w - 6) + " " + (h.t + 24) + "Z", "C", soften(6))
+  }),
+  fauxHawk: (h) => ({
+    on: faded(h, -10, .46) + shape("M-30 -36L-34 " + (h.t + 3) + "H34L30 -36Q0 -44 -30 -36Z", "C"),
+    top: shape("M-34 " + (h.t + 8) + "L-33 " + (h.t - 8) + "L-22 " + (h.t - 12) + "L-17 " + (h.t - 24) + "L-6 " + (h.t - 19) + "L1 " + (h.t - 33) + "L9 " + (h.t - 19) + "L19 " + (h.t - 23) + "L23 " + (h.t - 11) + "L33 " + (h.t - 7) + "L34 " + (h.t + 8) + "Z", "C", soften(5)) + strands([[-12, h.t + 12, 3, -22], [10, h.t + 12, -2, -22]])
+  }),
+  waves360: (h) => ({ on: shape(cap(skull(h), -20, "Q" + (h.w - 6) + " -38 " + (h.w - 14) + " -38H" + (-h.w + 14) + "Q" + (-h.w + 6) + " -38 " + (-h.w) + " -20"), "C", 'opacity=".78"') + [0, 8].map((down) => line("M" + (-h.w + 15) + " " + (h.t + 10 + down) + ("q" + (h.w - 15) / 6 + " -7 " + (h.w - 15) / 3 + " 0").repeat(6), "D", 2.6)).join("") }),
+  topKnot: (h) => ({
+    on: faded(h, -6, .4) + shape(crown(h, 2, "Q" + (h.w - 16) + " -42 0 -43Q" + (-h.w + 16) + " -42 " + (-h.w + 4) + " " + (h.t + 27)), "C") + line("M-30 -41Q-20 " + (h.t + 8) + " -6 " + (h.t + 1) + "M30 -41Q20 " + (h.t + 8) + " 6 " + (h.t + 1), "D", 3),
+    top: round(0, h.t - 15, 17, "C") + line("M-7 " + (h.t - 18) + "a9 9 0 0 1 14 0", "D", 3.5), ties: box(-10, h.t - 5, 20, 7, 3.5, "A")
+  }),
+  flow: (h) => ({
+    back: shape("M" + (-h.w - 3) + " -34Q" + (-h.w - 13) + " 0 " + (-h.w - 8) + " 20Q" + (-h.w - 11) + " 31 " + (-h.w - 18) + " 36Q" + (-h.w - 4) + " 44 " + (-h.w + 14) + " 36H" + (h.w - 14) + "Q" + (h.w + 4) + " 44 " + (h.w + 18) + " 36Q" + (h.w + 11) + " 31 " + (h.w + 8) + " 20Q" + (h.w + 13) + " 0 " + (h.w + 3) + " -34Z", "C"),
+    on: shape(cap(h, -8, "Q" + (h.w - 6) + " -34 " + (h.w - 22) + " -40Q0 -47 " + (-h.w + 22) + " -40Q" + (-h.w + 6) + " -34 " + (-h.w - 2) + " -8"), "C"),
+    top: shape("M" + (-h.w - 2) + " " + (h.t + 26) + "Q" + (-h.w - 6) + " " + (h.t - 14) + " -22 " + (h.t - 17) + "Q-4 " + (h.t - 28) + " 16 " + (h.t - 19) + "Q" + (h.w + 8) + " " + (h.t - 18) + " " + (h.w + 2) + " " + (h.t + 26) + "Z", "C") + line("M-24 -42Q-26 " + (h.t + 6) + " -34 " + (h.t - 5) + "M-6 -45Q-8 " + (h.t + 4) + " -10 " + (h.t - 12) + "M14 -45Q16 " + (h.t + 4) + " 20 " + (h.t - 9) + "M31 -40Q36 " + (h.t + 8) + " 42 " + (h.t - 1), "D", 3)
+  })
+};
+Object.assign(hairStyles, shortCuts);
 // Backs, from none to past the hips. "same" keeps whatever back the front style came with.
 const hairBacks = {
   same: null, none: () => ({}),
@@ -387,6 +446,36 @@ const lashStyles = {
   doll: (e, s) => e.end ? shutLashes(e, s, 2, 10) : lidLine(e, s, 3.5) + many(e, s, [[108, 4.5, 0], [76, 5, 6], [44, 9], [14, 10]]),
   flutter: (e, s) => e.end ? shutLashes(e, s, 2, 12) : lidLine(e, s, 4) + many(e, s, [[46, 8, 16], [24, 12, 14], [2, 10, 10]]),
   wing: (e, s) => e.end ? shutLashes(e, s, 1, 13) : lidLine(e, s, 3) + flick(e, s, 11)
+};
+// Eyeliner has its own color. A wing leaves the outer corner toward a point that is "out" past the eye and "up" above it.
+const lidStroke = (e, s, heavy, c, from = 165, to = 0) => {
+  const steps = [...Array(13).keys()].map((n) => from + (to - from) * n / 12);
+  return shape("M" + steps.map((angle) => spot(lidPoint(e, s, angle, -1.5))).join("L") + "L" + steps.reverse().map((angle, n) => spot(lidPoint(e, s, angle, heavy * (1 - n / 13)))).join("L") + "Z", c, 'stroke="' + c + '" stroke-width="1.5" stroke-linejoin="round"');
+};
+const lidRim = (e, s, from, to, c, wide, out = 1) => line("M" + [...Array(11).keys()].map((n) => spot(lidPoint(e, s, from + (to - from) * n / 10, out))).join("L"), c, wide);
+// It stops short of the temple, where hair would cover it.
+const wingTip = (e, s, out, up) => [s * Math.min(57, 25 + e.rx + out), -up];
+const innerTip = (e) => Math.max(3.5, 25 - e.rx - 6);
+const wing = (e, s, out, up, c, from = 38) => {
+  const tip = wingTip(e, s, out, up), under = up < 0 ? 24 : -4;
+  return shape("M" + spot(lidPoint(e, s, from, 3.5)) + "Q" + spot([s * (25 + e.rx * .98), up < 0 ? -e.t * .5 : -Math.max(up * .55, e.t * .42)]) + " " + spot(tip) + "Q" + spot([s * (25 + e.rx + out * .4), up < 0 ? 1.5 : -up * .22]) + " " + spot(lidPoint(e, s, under, -1)) + "Z", c, 'stroke="' + c + '" stroke-width="2" stroke-linejoin="round"');
+};
+// A closed eye keeps only the stroke that leaves its corner.
+const shutWing = (e, s, out, up, c) => line("M" + s * 39 + " " + e.end + "l" + s * out + " " + -up, c, 4);
+const winged = (out, up, heavy, more = () => "", from = 27) => (e, s, c) => e.end ? shutWing(e, s, out * .8, up * .6, c) : lidStroke(e, s, heavy, c) + wing(e, s, out, up, c, from) + more(e, s, c);
+const linerStyles = {
+  none: () => "",
+  thin: (e, s, c) => e.end ? "" : lidStroke(e, s, 2.2, c), bold: (e, s, c) => e.end ? "" : lidStroke(e, s, 7.5, c, 172, -8),
+  kitten: winged(7, 8, 3, undefined, 20), cat: winged(14, 16, 5), siren: winged(14, 5, 3.5, (e, s, c) => shape("M" + spot(lidPoint(e, s, 168, 1)) + "L" + spot([s * innerTip(e), 3.5]) + "L" + spot(lidPoint(e, s, -166, 0)) + "Z", c, 'stroke="' + c + '" stroke-width="2" stroke-linejoin="round"') + lidRim(e, s, -4, -62, c, 2.4)),
+  straight: winged(13, 0, 4), puppy: winged(9, -8, 4),
+  double: winged(12, 14, 4, (e, s, c) => line("M" + spot(lidPoint(e, s, -20, 2)) + "Q" + spot([s * (25 + e.rx + 3), 5]) + " " + spot(wingTip(e, s, 11, 2)), c, 3)),
+  fishtail: winged(12, 12, 4, (e, s, c) => wing({ ...e, t: e.b * .6 }, s, 9, -8, c, 20)),
+  hollow: (e, s, c) => e.end ? shutWing(e, s, 11, 9, c) : lidStroke(e, s, 2.5, c) + line("M" + spot(lidPoint(e, s, 48, 2)) + "L" + spot(wingTip(e, s, 13, 16)) + "L" + spot(lidPoint(e, s, -14, 2)), c, 3),
+  crease: (e, s, c) => e.end ? "" : lidRim(e, s, 146, 14, c, 2.8, 5.5) + lidStroke(e, s, 2, c), floating: (e, s, c) => e.end ? "" : line("M" + [...Array(9).keys()].map((n) => spot(lidPoint(e, s, 120 - n * 11, 5.5))).join("L") + "L" + spot(wingTip(e, s, 14, e.t * .5 + 7)), c, 3.2),
+  under: (e, s, c) => e.end ? "" : lidRim(e, s, -6, -172, c, 3.4), rimmed: (e, s, c) => e.end ? "" : lidStroke(e, s, 4.5, c, 178, -4) + lidRim(e, s, 0, -180, c, 3.4),
+  lifted: (e, s, c) => e.end ? shutWing(e, s, 9, 7, c) : lidRim(e, s, -100, -14, c, 3.4) + wing(e, s, 12, 14, c, 12),
+  dotted: (e, s, c) => (e.end ? "" : lidStroke(e, s, 3, c)) + [-34, -62, -90].map((angle, n) => { const [x, y] = lidPoint(e, s, angle, 6); return round(x.toFixed(1), y.toFixed(1), 2.3 - n * .3, c); }).join(""),
+  inner: (e, s, c) => e.end ? "" : winged(8, 9, 3.5)(e, s, c) + shape("M" + spot(lidPoint(e, s, 150, 1)) + "Q" + spot([s * (25 - e.rx - 1), 0]) + " " + spot([s * innerTip(e), 6]) + "Q" + spot([s * (25 - e.rx + 1), 5]) + " " + spot(lidPoint(e, s, -150, 1)) + "Z", c, 'stroke="' + c + '" stroke-width="1.5" stroke-linejoin="round"')
 };
 const noseStyles = {
   oval: (c) => oval(0, 14, 6, 9, c), dot: (c) => round(0, 15, 5, c), long: (c) => box(-6, 0, 12, 27, 6, c), wide: (c) => oval(0, 16, 11, 7, c),

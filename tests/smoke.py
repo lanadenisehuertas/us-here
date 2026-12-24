@@ -452,6 +452,24 @@ def dress(browser):
     expect(p.locator("#open-dress")).to_be_hidden()
     it.close("#person-sheet")
     p.click("#dress-now")
+    # The camera goes to what is being changed: close for a face, the whole person for clothes.
+    tab("Face", "Mouth")
+    it.until("Number(document.querySelector('#dress-svg').getAttribute('viewBox').split(' ')[2]) < 190")
+    # Lips can go. The plain mouth stays, and picking lips or a color brings them back.
+    piece("Mouth: lips").click()
+    assert p.evaluate("document.querySelectorAll('#dress-figure .lips path').length") == 2
+    p.locator('#dress-colors [aria-label="Lip color: none"]').click()
+    expect(p.locator('#dress-colors [aria-label="Lip color: none"]')).to_have_attribute("aria-pressed", "true")
+    assert p.evaluate("document.querySelectorAll('#dress-figure .lips path').length") == 0
+    p.locator('#dress-colors [aria-label="Lip color: red"]').click()
+    assert p.evaluate("document.querySelectorAll('#dress-figure .lips path').length") == 2
+    p.locator('#dress-colors [aria-label="Lip color: none"]').click()
+    piece("Mouth: smile").click()
+    tab("Face", "Eyeliner")
+    piece("Eyeliner: puppy").click()
+    tab("Hair", "Front")
+    piece("Front: two block").click()
+    it.until("Number(document.querySelector('#dress-svg').getAttribute('viewBox').split(' ')[2]) > 230")
     # Pieces mix: a new skirt leaves the top alone, and undo steps back.
     tab("Clothes", "Tops")
     piece("Top: raglan").click()
@@ -473,6 +491,9 @@ def dress(browser):
     expect(p.locator("#dress-sheet")).to_be_hidden()
     look = p.evaluate("people.them.look")
     assert (look["top"], look["bottom"], look["hat"]) == ("raglan", "pleated", "beanie"), look
+    assert (look["mouth"], look["lipColor"], look["liner"], look["hair"]) == ("smile", "none", "puppy", "twoBlock"), look
+    # A look from before lips had their own switch keeps the mouth it was drawn with.
+    assert p.evaluate("[readLook({ mouth: 'lips' }).lipColor, readLook({ mouth: 'smile' }).lipColor, readLook({ mouth: 'smile', lipColor: 'red' }).lipColor].join()") == "natural,none,red"
     assert p.evaluate("people.me.look === null")
     p.locator("#toast button").click()
     it.until("people.them.look === null")
