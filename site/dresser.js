@@ -148,8 +148,8 @@ function createDresser({ partner, save }) {
     else grid.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "center" });
   }
 
-  function tileMarkup(part, id) {
-    const { color } = partner(), look = draft.look;
+  // The look is handed in, because a tile can be drawn after the draft was saved and is gone.
+  function tileMarkup(part, id, look, color) {
     // Hats and tall hair hide each other, so a part is shown without what would cover it.
     const clear = part.group === "Hair" ? { hat: "none", glasses: "none" } : ["eyes", "face"].includes(part.view) ? { hat: "none", hair: "middle", beard: "none", ...(part.key === "glasses" ? {} : { glasses: "none" }) } : {};
     if (part.key === "mouth" && look.lipColor === "none" && hasLips(id)) clear.lipColor = "natural";
@@ -172,6 +172,7 @@ function createDresser({ partner, save }) {
       const frame = tiles.getBoundingClientRect();
       for (const one of tiles.querySelectorAll(".parts button")) { const at = one.getBoundingClientRect(); if (at.bottom > frame.top - 20 && at.top < frame.bottom + 20) shown.add(one.getAttribute("aria-label")); }
     }
+    const wearing = draft.look, { color } = partner();
     let first = shown.size ? 0 : 12;
     const fill = (button, markup) => { if (first-- > 0 || shown.has(button.getAttribute("aria-label"))) button.insertAdjacentHTML("afterbegin", markup()); else whenNear(button, () => button.insertAdjacentHTML("afterbegin", markup())); };
     tiles.dataset.tab = sub;
@@ -179,7 +180,7 @@ function createDresser({ partner, save }) {
       const grid = element("div", "", "parts wide");
       for (const id of Object.keys(ideas)) {
         const button = action(id, () => wear(wearIdea(id)));
-        const look = { ...draft.look, ...wearIdea(id) }, { color } = partner();
+        const look = { ...wearing, ...wearIdea(id) };
         button.setAttribute("aria-label", id);
         button.classList.add("waits");
         fill(button, () => { button.classList.remove("waits"); return '<svg viewBox="-112 40 224 256" aria-hidden="true">' + avatarMarkup(look, color) + "</svg>"; });
@@ -198,7 +199,7 @@ function createDresser({ partner, save }) {
         button.setAttribute("aria-label", part.label + ": " + (id === "none" ? "none" : say(id)));
         button.setAttribute("aria-pressed", String(now === id));
         if (id === "none") button.innerHTML = '<svg class="nothing" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="m6.500 17.500 11-11"/></svg>';
-        else fill(button, () => tileMarkup(part, id));
+        else fill(button, () => tileMarkup(part, id, wearing, color));
         grid.append(button);
       }
       sections.push(title, grid);

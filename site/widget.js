@@ -105,7 +105,8 @@ function createWidget(client, { people, data, settings, go }) {
     canvas.classList.toggle("small", !wide);
     drawWidget(canvas, ...size, now);
     canvas.setAttribute("aria-label", "Your widget. " + widgetLabel(now));
-    const small = (button, ...how) => { const picture = button.querySelector("canvas"); whenNear(picture, () => drawWidget(picture, ...how)); };
+    // Signing out empties every picture. One that was still waiting must not bring a photo back.
+    const person = owner, small = (button, ...how) => { const picture = button.querySelector("canvas"); whenNear(picture, () => { if (owner && owner === person) drawWidget(picture, ...how); }); };
     for (const button of byId("widget-layouts").children) small(button, 158, 158, { ...now, look: { ...look, layout: button.dataset.value, foot: "none" } });
     for (const [at, [, set]] of widgetSets.entries()) small(byId("widget-sets").children[at], 338, 158, { ...now, look: { ...look, ...set } });
     for (const button of byId("widget-styles").children) small(button, 158, 158, { ...now, look: { ...look, style: button.dataset.value } });
