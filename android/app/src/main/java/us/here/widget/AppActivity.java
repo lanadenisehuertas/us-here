@@ -67,6 +67,8 @@ public final class AppActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Only a build made on a computer for testing can be looked into. The one people install cannot.
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
         web = new WebView(this);

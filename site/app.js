@@ -1896,6 +1896,13 @@ function receiveShare() {
   // The Android app hands over shared words itself. They go the same way as a shared link.
   if (pendingShare.get("share") === "text" && native.here) {
     const text = native.takeShare()?.text ?? "", music = readMusicLink(text), plan = readPlanLink(text);
+    // A caption with no link, such as "Night market, Dec 28, 7pm", still makes a plan when it holds a day, place or price.
+    if (!music && !plan && text && guessPlan(text, coupleDay())) {
+      pendingShare = new URLSearchParams();
+      switchView("gallery");
+      showDays("ahead");
+      return void planBook.words(text);
+    }
     pendingShare = new URLSearchParams(music && music.url.length <= 1024 ? { song: music.url } : plan ? { plan: plan.url } : { share: "unsupported" });
   }
   if (pendingShare.has("open")) {

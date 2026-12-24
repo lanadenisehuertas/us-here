@@ -571,6 +571,12 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     },
     // A date that turned out to be ahead. What was typed comes along, and still has to be saved.
     plan: (start) => edit(null, start),
+    // Words another app shared, such as a copied caption, fill a new draft the same way a pasted caption does. Nothing is saved until Save.
+    words(text) {
+      edit(null, {});
+      byId("read-caption").value = text.slice(0, 4000);
+      void read("caption");
+    },
     clear() {
       viewer = undefined;
       session += 1;
