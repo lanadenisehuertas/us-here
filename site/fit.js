@@ -1,15 +1,18 @@
 "use strict";
 // How big everything is and how much moves behind it. It runs before the first paint, so nothing jumps.
 const comfort = (() => {
-  const page = document.documentElement, scales = { small: 1.12, large: .87 };
+  const page = document.documentElement, scales = { small: 1.12, large: .87 }, words = { small: "90%", large: "118%" };
   const read = (key) => { try { return localStorage.getItem("us-here-" + key) ?? ""; } catch { return ""; } };
   let size = read("size"), still = read("still"), slow = false;
 
   // The page is laid out a bit wider or narrower than the phone, and the phone scales it to fit. So every part keeps its proportions.
   // Never narrower than 320, because two photos have to fit side by side.
+  // Computers and tablets don't scale a page that way. There the words grow instead, and with them everything that is measured in words.
+  const desk = Math.min(screen.width, screen.height) >= 700 || matchMedia("(hover: hover) and (pointer: fine)").matches;
   function apply() {
+    page.style.fontSize = desk && words[size] || "";
     const own = Math.min(screen.width, screen.height), across = /^landscape/.test(screen.orientation?.type) ? Math.max(screen.width, screen.height) : own;
-    const view = document.querySelector('meta[name="viewport"]'), width = scales[size] && own < 700 ? Math.round(Math.max(320 / own, scales[size]) * across) : 0;
+    const view = document.querySelector('meta[name="viewport"]'), width = scales[size] && !desk ? Math.round(Math.max(320 / own, scales[size]) * across) : 0;
     const wanted = (width ? "width=" + width : "width=device-width, initial-scale=1") + ", viewport-fit=cover, interactive-widget=resizes-content";
     if (view.content !== wanted) view.content = wanted;
     page.toggleAttribute("data-small", size === "small" && width > 0);

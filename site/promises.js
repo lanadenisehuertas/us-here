@@ -37,6 +37,8 @@ function createPromiseBook(client, { people, remove, changed }) {
   let planted = 0;
   let session = 0;
   let saving = false;
+  let flying = 0;
+  let drawn = "";
 
   function node(tag, text, className) {
     const item = document.createElement(tag);
@@ -98,7 +100,30 @@ function createPromiseBook(client, { people, remove, changed }) {
     if (matchMedia("(hover: hover)").matches) body.focus();
   }
 
+  // What the cards on the screen say. The day is part of it, because a forever promise counts days.
+  const saying = () => JSON.stringify([rows, new Date().toDateString()]);
+
+  // A card goes and the others close up. What is left is what the next load brings, so nothing has to be drawn a second time.
+  function leave(card) {
+    const rest = [...list.children].filter((other) => other !== card), before = rest.map((other) => other.getBoundingClientRect().top);
+    rows = rows.filter((row) => row.id !== card.dataset.id);
+    drawn = saying();
+    card.remove();
+    if (!rest.length) {
+      render();
+      play(list.firstChild, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: 220, easing: easeOut, fill: "backwards" });
+      return;
+    }
+    rest.forEach((other, n) => other.style.setProperty("--n", Math.min(n, 7)));
+    const after = rest.map((other) => other.getBoundingClientRect().top);
+    rest.forEach((other, n) => {
+      const moved = before[n] - after[n];
+      if (Math.abs(moved) > 1 && Math.min(before[n], after[n]) < innerHeight) play(other, [{ transform: "translateY(" + moved + "px)" }, { transform: "none" }], { duration: 420, delay: 60, easing: easeTray, fill: "backwards" });
+    });
+  }
+
   function render() {
+    drawn = saying();
     list.replaceChildren();
     if (!rows.length) {
       list.append(node("li", { keep: "No open promises. Tap + and make one you’ll keep.", forever: "Nothing forever yet. Tap + for the kind that never runs out.", kept: "Nothing kept yet. Mark a promise when you do it." }[shown], "empty-card"));
@@ -162,7 +187,8 @@ function createPromiseBook(client, { people, remove, changed }) {
       nextOffset = offset + page.length;
       more.hidden = data.length <= pageSize;
       message.textContent = "";
-      render();
+      // The same cards stay as they are.
+      if (!list.firstChild || saying() !== drawn) render();
     } catch {
       if (current === request) message.textContent = "Couldn’t load promises. Open this tab again to retry.";
     } finally {
@@ -239,12 +265,11 @@ function createPromiseBook(client, { people, remove, changed }) {
         plot = next;
         draw();
       }
-      const kinds = data.map(kindOf);
-      for (const [button, name] of [[openFilter, "keep"], [foreverFilter, "forever"], [keptFilter, "kept"]]) {
-        const count = kinds.filter((kind) => kind === name).length;
-        button.querySelector("small").textContent = count || "";
-      }
+      tally();
     } catch {}
+  }
+  function tally() {
+    for (const [button, name] of [[openFilter, "keep"], [foreverFilter, "forever"], [keptFilter, "kept"]]) button.querySelector("small").textContent = plot.kinds.filter((kind) => kind === name).length || "";
   }
 
   function press(next) {
@@ -261,10 +286,13 @@ function createPromiseBook(client, { people, remove, changed }) {
   }
 
   async function setKept(promise, button) {
-    const activeSession = session;
+    const activeSession = session, card = button.closest(".promise-card");
     const keep = !promise.kept_at;
     button.disabled = true;
     message.textContent = "";
+    // The card answers the tap at once, whatever the network takes. The land stops now too, so the flight starts with nothing else to do.
+    settleLand(2400);
+    const press = calmMotion.matches ? null : play(card, [{ transform: "none" }, { transform: "scale(.97)" }], { duration: 140, easing: easeOut });
     try {
       let query = client.from("promises").update({ kept_at: keep ? new Date().toISOString() : null }).eq("id", promise.id);
       query = keep ? query.is("kept_at", null) : query.eq("kept_at", promise.kept_at);
@@ -274,75 +302,121 @@ function createPromiseBook(client, { people, remove, changed }) {
       if (data && keep) {
         if (!plot.ids.includes(promise.id)) await plant();
         if (activeSession !== session) return;
-        await bloom(promise, button.closest(".promise-card"));
+        await bloom(promise, card);
         if (activeSession !== session) return;
+      } else toast.show(data ? "Back in open promises." : "This promise was already updated.");
+      if (data && !keep && card.isConnected) {
+        await play(card, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out" }).finished.catch(() => {});
+        if (activeSession !== session) return;
+        if (card.isConnected) leave(card);
       }
-      toast.show(data ? (keep ? "Promise kept." : "Back in open promises.") : "This promise was already updated.");
       await load();
       changed();
     } catch {
       if (activeSession === session) message.textContent = "Couldn’t update the promise. Try again.";
     } finally {
       button.disabled = false;
+      if (card.isConnected) press?.reverse();
     }
   }
 
-  // A kept promise folds into a seed in its own colors, goes up into the garden and opens there, on the plant it always had.
-  async function bloom(promise, card) {
-    const { spot, box, seat } = seatOf(promise.id);
-    if (box) garden.scrollLeft = box.offsetLeft - (garden.clientWidth - box.offsetWidth) / 2;
-    const open = () => {
-      if (!seat?.isConnected) return;
-      seat.querySelector(".grown").innerHTML = worlds.plant("kept", plot.tones, spot);
-      plot.kinds[spot] = "kept";
-      const ground = seat.querySelector(".under").getBoundingClientRect();
-      scene.watch(ground.left + ground.width / 2, ground.top - 50);
-      play(seat, [{ transform: "scale(1.06,.5)" }, { transform: "scale(.95,1.07)", offset: .55 }, { transform: "none" }], { duration: 480, easing: easeOut, fill: "none" });
-      play(seat.querySelector(".under"), [{ transform: "scale(.4)" }, { transform: "scale(1.7,1.4)", offset: .4 }, { transform: "none" }], { duration: 420, easing: easeOut, fill: "none" });
-      seat.querySelectorAll(".petal").forEach((petal, n) => play(petal, [{ transform: "scale(0)" }, { transform: "none" }], { duration: 300, delay: 150 + (n % 6) * 34 + (n > 5 ? 90 : 0), easing: easeSpring, fill: "backwards" }));
-      play(seat.querySelector(".heartwood"), [{ transform: "scale(0)" }, { transform: "none" }], { duration: 260, delay: 430, easing: easeSpring, fill: "backwards" });
-    };
-    if (!card || !seat || calmMotion.matches) { open(); feel.play("bloom"); return; }
+  const wait = (time) => new Promise((done) => setTimeout(done, time));
+  const ease = (share) => share < .5 ? 4 * share ** 3 : 1 - (2 - 2 * share) ** 3 / 2;
 
-    const from = card.getBoundingClientRect(), bed = garden.getBoundingClientRect(), hole = seat.querySelector(".under").getBoundingClientRect();
-    // The garden may be above the screen. The page goes back up to it while the seed is in the air.
-    const top = scrollY, lift = Math.max(-top, Math.min(0, bed.top - 96));
-    const x = hole.left + hole.width / 2 - from.left - from.width / 2, y = hole.top + hole.height / 2 - lift - from.top - from.height / 2;
-    const across = node("div", "", "seed"), down = node("div"), paper = card.cloneNode(true), size = 34;
-    across.setAttribute("aria-hidden", "true");
-    Object.assign(across.style, { left: from.left + "px", top: from.top + "px", width: from.width + "px", height: from.height + "px" });
+  // A kept promise shrinks into a seed in its own colors, flies up into the garden in one arc and opens there, on the plant it always had.
+  // Only transform and opacity move, and nothing is loaded or drawn again before the flower stands: our own change comes back from the
+  // project while the seed is still in the air.
+  async function bloom(promise, card) {
+    request += 1;
+    planted += 1;
+    flying += 1;
+    try {
+      const { spot, box, seat } = seatOf(promise.id);
+      if (spot >= 0) plot.kinds[spot] = "kept";
+      if (card?.isConnected && seat && !view.hidden && !calmMotion.matches) await fly(card, box, seat);
+      else if (card?.isConnected) leave(card);
+      toast.show("Promise kept.");
+      tally();
+      // Someone who already went to another screen finds the flower open when they come back.
+      if (view.hidden) due = true;
+      else if (spot >= 0) await open(promise.id);
+    } finally {
+      flying -= 1;
+    }
+  }
+
+  async function open(id) {
+    // Another list may have drawn the garden again since.
+    const { spot, box, seat } = seatOf(id);
+    if (!seat) return;
+    const own = box.bed.find(({ n }) => n === spot);
+    own.kind = "kept";
+    seat.querySelector(".grown").innerHTML = worlds.plant("kept", plot.tones, spot);
+    const shade = seat.querySelector(".under"), ground = shade.getBoundingClientRect();
+    scene.watch(ground.left + ground.width / 2, ground.top - 50);
+    feel.play("bloom");
+    if (calmMotion.matches) return;
+    play(seat, [{ transform: "scale(1.1,.4)" }, { transform: "none" }], { duration: 460, easing: easeSpring, fill: "none" });
+    play(shade, [{ transform: "scale(1.7,1.4)" }, { transform: "none" }], { duration: 420, easing: easeOut, fill: "none" });
+    seat.querySelectorAll(".petal").forEach((petal, n) => play(petal, [{ transform: "scale(0)" }, { transform: "none" }], { duration: 340, delay: 60 + (n % 6) * 28 + (n > 5 ? 70 : 0), easing: easeSpring, fill: "backwards" }));
+    play(seat.querySelector(".heartwood"), [{ transform: "scale(0)" }, { transform: "none" }], { duration: 280, delay: 300, easing: easeSpring, fill: "backwards" });
+    await wait(640);
+  }
+
+  async function fly(card, box, seat) {
+    const base = garden.parentElement, from = card.getBoundingClientRect(), bed = garden.getBoundingClientRect(), hole = seat.querySelector(".under").getBoundingClientRect(), origin = base.getBoundingClientRect();
+    // The bed with its plant comes into view first, and the seed aims at where the plant will be then.
+    const left = Math.max(0, Math.min(garden.scrollWidth - garden.clientWidth, box.offsetLeft - (garden.clientWidth - box.offsetWidth) / 2)), aside = left - garden.scrollLeft;
+    const near = bed.bottom > 0 && Math.abs(aside) < garden.clientWidth * 1.5;
+    // The seed flies over the page, not over the screen, so the page can go up to the garden meanwhile. It stops where it can stay without the card.
+    const top = scrollY, most = document.documentElement.scrollHeight - innerHeight - from.height, goal = Math.max(0, Math.min(top, top + bed.top - 96, Math.max(0, most)));
+    const wide = card.offsetWidth, high = card.offsetHeight, tall = list.offsetHeight, round = Math.min(wide, high), small = 30 / round, held = from.width / wide;
+    const start = { x: from.left + from.width / 2 - origin.left, y: from.top + from.height / 2 - origin.top }, end = { x: hole.left - aside + hole.width / 2 - origin.left, y: hole.top + hole.height / 2 - origin.top };
+    const seed = node("div", "", "seed"), disc = node("i", "", card.classList.contains("both") ? "both" : ""), paper = card.cloneNode(true);
+    seed.setAttribute("aria-hidden", "true");
     paper.inert = true;
-    down.append(paper);
-    across.append(down);
-    document.body.append(across);
-    // What stays closes up at once, while the seed is still leaving.
-    const rest = [...list.children].filter((other) => other !== card), before = rest.map((other) => other.getBoundingClientRect().top);
-    card.remove();
-    rest.forEach((other, n) => {
-      const moved = before[n] - other.getBoundingClientRect().top;
-      if (Math.abs(moved) > 1 && before[n] < innerHeight) play(other, [{ transform: "translateY(" + moved + "px)" }, { transform: "none" }], { duration: 340, delay: 60, easing: easeTray, fill: "backwards" });
-    });
+    Object.assign(seed.style, { left: start.x - wide / 2 + "px", top: start.y - high / 2 + "px", width: wide + "px", height: high + "px" });
+    seed.style.setProperty("--fill", card.style.getPropertyValue("--fill"));
+    seed.style.setProperty("--round", round + "px");
+    seed.append(disc, paper);
+    const time = Math.min(860, 480 + Math.hypot(end.x - start.x, end.y - start.y) * .7);
+    // Everything is measured above, and only what is left of the list is measured again.
+    list.style.minHeight = tall + "px";
+    leave(card);
+    base.append(seed);
+    settleLand(time + 900);
     feel.play("fold");
-    const flight = 560, hold = 150;
-    for (const part of paper.children) play(part, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" });
-    play(paper, [{ clipPath: "inset(0px round 34px)" }, { clipPath: "inset(" + (from.height - size) / 2 + "px " + (from.width - size) / 2 + "px round " + size / 2 + "px)" }], { duration: 270, easing: "cubic-bezier(.5,0,.1,1)" });
-    play(across, [{ transform: "none" }, { transform: "translateX(" + x + "px)" }], { duration: flight, delay: hold, easing: "cubic-bezier(.45,.1,.6,.95)" });
-    if (lift) {
-      const began = performance.now() + hold;
+    if (Math.abs(aside) > 1) garden.scrollTo({ left, behavior: near ? "smooth" : "instant" });
+
+    // One curve: straight up from the card, over the flowers, and down into the ground from above.
+    const bend = [start, { x: start.x, y: start.y - 40 }, { x: end.x, y: end.y - 190 }, end];
+    const along = (share, axis) => (1 - share) ** 3 * bend[0][axis] + 3 * (1 - share) ** 2 * share * bend[1][axis] + 3 * (1 - share) * share ** 2 * bend[2][axis] + share ** 3 * bend[3][axis];
+    const steps = 36, frames = [];
+    for (let n = 0; n <= steps; n += 1) {
+      const share = n / steps, way = share * share * (1.7 - .7 * share), sunk = Math.max(0, (share - .92) / .08);
+      const scale = (held + (small - held) * ease(Math.min(1, share / .62))) * (1 - .5 * sunk);
+      frames.push({ transform: "translate(" + (along(way, "x") - start.x).toFixed(2) + "px," + (along(way, "y") - start.y).toFixed(2) + "px) scale(" + scale.toFixed(4) + ")" });
+    }
+    const flight = play(seed, frames, { duration: time });
+    // The words go first. Then the card melts into the round seed that lay behind it the whole time.
+    for (const part of paper.children) play(part, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-out" });
+    play(paper, [{ transform: "none" }, { transform: "scale(" + round / wide + "," + round / high + ")" }], { duration: time * .4, easing: "cubic-bezier(.3,0,.5,1)" });
+    play(paper, [{ opacity: 1 }, { opacity: 0 }], { duration: time * .24, delay: 70, easing: "ease-in-out" });
+    // The sprout ducks just before it is hit.
+    play(seat, [{ transform: "none" }, { transform: "scale(1.1,.4)" }], { duration: 120, delay: time - 120, easing: "ease-in", fill: "forwards" });
+    if (goal < top) {
+      const began = performance.now(), last = time * .8;
       const step = (now) => {
-        const share = Math.min(1, Math.max(0, (now - began) / (flight * .8)));
-        scrollTo(0, top + lift * (1 - (1 - share) ** 3));
-        if (share < 1 && across.isConnected && !view.hidden) requestAnimationFrame(step);
+        const share = Math.min(1, Math.max(0, (now - began) / last));
+        scrollTo(0, top + (goal - top) * ease(share));
+        if (share < 1 && seed.isConnected && !view.hidden) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
     }
-    // Up past the flowers, then straight down into the ground.
-    await play(down, [{ transform: "none", easing: "cubic-bezier(.2,.6,.3,1)" }, { transform: "translateY(" + (y - 88) + "px) scale(.8)", offset: .66, easing: "cubic-bezier(.5,0,.9,.6)" }, { transform: "translateY(" + y + "px) scale(.3)" }],
-      { duration: flight, delay: hold }).finished.catch(() => {});
-    across.remove();
-    if (view.hidden) return;
-    open();
-    feel.play("bloom");
+    await Promise.race([flight.finished.catch(() => {}), wait(time + 500)]);
+    seed.remove();
+    seat.getAnimations().forEach((one) => one.cancel());
+    list.style.minHeight = "";
   }
 
   form.addEventListener("submit", async (event) => {
@@ -429,12 +503,12 @@ function createPromiseBook(client, { people, remove, changed }) {
       viewer = userId;
       session += 1;
       channel = client.channel("couple-promises")
-        .on("postgres_changes", { event: "*", schema: "public", table: "promises" }, () => { void load(); changed(); })
+        .on("postgres_changes", { event: "*", schema: "public", table: "promises" }, () => { if (flying) return; void load(); changed(); })
         .subscribe();
     },
     refresh() {
       if (due) draw();
-      return load();
+      return flying ? undefined : load();
     },
     // From Look back: who made it, and the way to it.
     about: (promise) => ({ both: "Both of us", self: "You promised", partner: (people().them.name || "They") + " promised" }[directionForViewer(promise)]) + (promise.kept_at ? ", kept" : promise.kind === "forever" ? ", forever" : ""),
