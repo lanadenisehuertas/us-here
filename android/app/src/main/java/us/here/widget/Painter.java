@@ -379,11 +379,12 @@ final class Painter {
                     face(edge + across / 2, top, across / 2, room, "mine", card);
                 }
             } else if (layout.equals("note") || layout.equals("promise")) {
-                // A sheet of its own color for words, so a note doesn't look like a promise.
+                // Words stand on a sheet in someone's color: a note on theirs, because it is from them, and a promise on yours.
                 boolean note = layout.equals("note");
                 float pad = Math.min(16, room / 6);
-                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : note ? 0xFFFBE08A : 0xFFB5E3CF);
-                pen.passage(note ? note(snapshot) : promise(snapshot), edge + pad, top + pad * .7f, across - pad * 2, room - pad * 1.4f, dots ? tone.on : 0xFF2A1140, 32);
+                int own = note ? tone.theirsAwake : tone.mineAwake;
+                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : own);
+                pen.passage(note ? note(snapshot) : promise(snapshot), edge + pad, top + pad * .7f, across - pad * 2, room - pad * 1.4f, dots ? tone.on : inkOn(own), 32);
             } else if (layout.equals("days")) month(edge, top, across, room);
             else if (layout.equals("song")) {
                 float r = room / 2;
@@ -465,7 +466,7 @@ final class Painter {
         int my = color(snapshot.optString("my_color"), 0xFFF78B64), their = color(snapshot.optString("their_color"), 0xFF8636CE);
         // On glass the button borrows the widget's own ground, and its color moves into the picture. In the row the glass is the row itself.
         Tones glass = seeThrough(snapshot) && !rounded ? new Tones(snapshot) : null;
-        int own = new int[] {my, 0xFFFBE08A, 0xFFB5E3CF, their, 0xFFFFB3CC}[kind], ink = glass != null ? glass.ink : dots ? INK : inkOn(own);
+        int own = my, ink = glass != null ? glass.ink : dots ? INK : inkOn(own);
         int ground = glass != null ? toward(own, Color.luminance(ink) > .5 ? 0xFF14081F : Color.WHITE, .5f) : dots ? GROUND : own;
         float least = Math.min(width, height), s = least * (least >= 110 ? .44f : .54f);
         boolean named = least >= 110;

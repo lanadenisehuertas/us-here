@@ -172,7 +172,7 @@
 
       <section id="gallery-view" class="view" hidden>
         <div class="view-head">
-          <h1><span id="kept-count">0</span> <small id="kept-label">days kept</small></h1>
+          <div><h1>Days</h1><p><span id="kept-count">0</span> <span id="kept-label">kept</span></p></div>
           <button id="new-memory" type="button" class="add" data-icon="plus">Add a date</button>
           <button id="new-plan" type="button" class="add" data-icon="plus" hidden>Plan a date</button>
         </div>
@@ -296,7 +296,7 @@
           <p id="notice-message" class="feedback" role="status"></p>
         </details>
         <label class="row"><i data-icon="lock"></i><strong>Hide their photo until I send mine</strong><input type="checkbox" id="wait-mine"></label>
-        <label class="row"><i data-icon="map"></i><strong>Put my photos on the map<small>Right where you took them</small></strong><input type="checkbox" id="map-mine"></label>
+        <label class="row"><i data-icon="map"></i><strong>Photos on the map<small>Right where you took them</small></strong><input type="checkbox" id="map-mine"></label>
         <p id="map-mine-message" class="feedback" role="status"></p>
         <label class="row"><i data-icon="sound"></i><strong>Little sounds</strong><input type="checkbox" id="feel-sound"></label>
         <label class="row"><i data-icon="touch"></i><strong>Little taps you can feel</strong><input type="checkbox" id="feel-touch"></label>
@@ -715,7 +715,7 @@
         <div id="reader">
           <div class="fill-from" role="group" aria-label="Fill it in">
             <button id="paste-plan" type="button"><i data-icon="link"></i><span>From a link</span></button>
-            <label id="read-picture"><i data-icon="image"></i><span>From a picture</span><input id="read-images" class="sr-only" type="file" accept="image/*" multiple></label>
+            <label id="read-picture" class="pick"><i data-icon="image"></i><span>From a picture</span><input id="read-images" class="sr-only" type="file" accept="image/*" multiple></label>
           </div>
           <label id="plan-link" hidden>Link <input name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="TikTok, Reels, a map…"></label>
           <p id="plan-twin" class="quiet" role="status"></p>
@@ -855,7 +855,7 @@
       <div id="memory-actions" class="actions">
         <button id="add-photos" type="button">Add photos</button>
         <button id="edit-memory" type="button">Edit</button>
-        <button id="delete-memory" type="button" class="danger">Delete album</button>
+        <button id="delete-memory" type="button" class="danger" aria-label="Delete album">Delete</button>
       </div>
     </div>
   </dialog>
@@ -864,7 +864,8 @@
     <div class="tray-body">
       <div class="tray-head"><h2 id="editor-title">Add a date</h2><button class="close round small" type="button" data-icon="close" aria-label="Close editor"></button></div>
       <form id="editor-form">
-        <label>Photos <small id="files-hint">The day and the place fill in from them.</small><input id="files" type="file" accept="image/*,.heic,.heif" multiple></label>
+        <label id="pick-photos" class="pick"><i data-icon="image"></i><span id="files-label">Choose photos</span><input id="files" class="sr-only" type="file" accept="image/*,.heic,.heif" multiple></label>
+        <p id="files-hint" class="quiet">The day and the place fill in from them.</p>
         <ul id="file-notes" class="file-notes"></ul>
         <fieldset id="details-fields">
           <label>Title <input name="title" maxlength="100" required placeholder="Rainy Sunday"></label>

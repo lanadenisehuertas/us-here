@@ -7,8 +7,8 @@ const path = require("node:path");
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", "site", file), "utf8");
 const avatar = read("avatar.js"), at = avatar.indexOf("function mixColor");
 globalThis.document ??= { documentElement: { dataset: { theme: "paper" } }, querySelectorAll: () => [] };
-const { scenery, sceneryRules, accents, pairColors, readable, onColor, contrast, shades, hours, INK } = new Function(avatar.slice(at, avatar.indexOf("\n}", at) + 2) + "\n" + read("art.js") +
-  "\nreturn { scenery, sceneryRules, accents, pairColors, readable, onColor, contrast, shades, hours, INK };")();
+const { scenery, sceneryRules, tones, pairColors, readable, onColor, contrast, shades, hours } = new Function(avatar.slice(at, avatar.indexOf("\n}", at) + 2) + "\n" + read("art.js") +
+  "\nreturn { scenery, sceneryRules, tones, pairColors, readable, onColor, contrast, shades, hours };")();
 
 // The hard ones, each with each, and many more from a fixed shuffle so a failure can be repeated.
 const hard = ["#000000", "#ffffff", "#ffff00", "#00ff00", "#0000ff", "#ff0000", "#00ffff", "#ff00ff", "#808080", "#8636ce", "#f78b64", "#fbcb55", "#ffd6e8", "#111133"];
@@ -32,12 +32,20 @@ test("words can be read on both people in both styles, and nobody disappears", (
 test("the scenery of every pair keeps its words readable at every hour", () => {
   for (const [a, b] of pairs) {
     const drawn = pairColors({ chosen: a, id: "1" }, { chosen: b, id: "2" }, false), them = readable(drawn.them), me = readable(drawn.me);
-    for (const [name, color] of Object.entries(accents(them, me))) assert.ok(contrast(color, INK) >= 4.5, name + ": " + a + " " + b);
     for (const hour in hours) {
       const place = scenery(them, me, hour), who = [a, b, hour].join(" ");
       for (const ground of ["page", "sky", "low", "land"]) for (const words of ["ink", "muted"]) assert.ok(contrast(place[ground], place[words]) >= 4.5, words + " on " + ground + ": " + who);
       assert.ok(contrast("#ffffff", place.muted) >= 4.5 && contrast(place.field, place.muted) >= 4.5, "quiet words on a card: " + who);
     }
+  }
+});
+test("a tray and its buttons can be read in anyone's color", () => {
+  for (const color of new Set(pairs.flat().map((color) => readable(color)))) {
+    const { sheet, key, tile } = tones(color);
+    // Fallbacks in styles.css, the darkest quiet word an hour gives, and the red of a button that deletes.
+    for (const words of ["#2a1140", "#534367", "#b3261e"]) for (const [name, ground] of [["sheet", sheet], ["key", key]]) assert.ok(contrast(ground, words) >= 4.5, words + " on " + name + " of " + color);
+    assert.ok(contrast(tile, "#2a1140") >= 4.5, "words on the tile of " + color);
+    assert.ok(apart(sheet, key) >= 12, "a button disappears on the tray of " + color);
   }
 });
 test("another pair gets another place, and Dots keeps its own ground", () => {

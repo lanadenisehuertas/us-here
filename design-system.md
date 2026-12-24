@@ -23,10 +23,14 @@ Each tab is a place, drawn flat, and the two of them are in it. The drawing alwa
     "field": "#f5f2fa",
     "line": "#dcd6e6",
     "bar": "#ffffff",
-    "yellow": "#fdcb58",
-    "mint": "#a8e3cf",
     "land": "#fecbc2",
-    "flag": "#ff6f91",
+    "them-sheet": "#f2eafe",
+    "them-key": "#e3d1fe",
+    "them-tile": "#d7bbff",
+    "me-sheet": "#feeae3",
+    "me-key": "#fecfbe",
+    "me-tile": "#ffb79d",
+    "dots-key": "#37323b",
     "danger": "#b3261e",
     "dots-page": "#0c0b0d",
     "dots-ink": "#f8f4f6",
@@ -84,13 +88,14 @@ Each tab is a place, drawn flat, and the two of them are in it. The drawing alwa
 }
 ```
 
-The colors above are the ones for the two starting colors. Everything from `page` to `sunlight`, `yellow` and `mint` follows the pair, so never write one of them into a rule by hand.
+The colors above are the ones for the two starting colors. Everything from `page` to `sunlight`, and the sheets, keys and tiles, follows the pair, so never write one of them into a rule by hand.
 
 Characters, avatar parts, sample pictures and the color picker have their own palettes in art.js, avatar.js and app.js. Those are drawing colors, so they stay out of the interface.
 
 ### Colors that follow the pair
 - **The place**: `scenery()` in art.js mixes it from the two colors. Their color gives the sky, the far ridges and the words. Yours gives the ground. `hours` says how light and how strong each part is at dawn, by day, at dusk and at night, and pulls the hues a little toward that hour's light. `sceneryRules()` writes the result into `<style id="scenery">`.
-- **Accents**: `yellow` and `mint` sit in the widest gap between the two hues, so an accent never passes for a person.
+- **A color always means one of the two.** There is no third accent. Something from them is in their color, something you do is in yours, and what belongs to nobody is white, cream or ink. Only the red of deleting stands outside.
+- **Trays**: `tones()` in art.js makes three light shades of a person: `sheet` for the paper of a tray, `key` for its buttons, `tile` for a picture on it. They are equally light for every color. A tray is on the paper of whoever holds it. Fields and lists on it are white, so what you fill in never looks like what you press.
 - **Hard colors**: black, white and gray have no hue, so they borrow the hour's. A faint color gives a faint sky. Two colors close together are pushed apart, so the sky is never the ground.
 - **People**: `fit()` makes a chosen color show against the cards and keeps the words on it readable. If both picked the same color, `pairColors()` draws one of them a shade away. The ids decide which one, so both phones agree. The widget gets the chosen colors and does its own fitting.
 - **Words**: `ink` or white on a person, whichever reads better (`onColor`). A light button on a person's color uses `--tint`.
@@ -98,8 +103,8 @@ Characters, avatar parts, sample pictures and the color picker have their own pa
 
 Text is 4.5:1 or more in every pair, at every hour and in both styles. `tests/colors.test.js` checks about 900 pairs, so run it after any change to a shade. If a pair fails, change the rule in art.js, never one pair.
 
-Type: Gabarito for everything, 500 for notes up to 900 for titles and counts. Doto 900 replaces it in the Dots theme's titles and on the widget. Sizes jump: a title is at least twice the text under it.
-Corners: buttons are pills, fields 22 px, cards and trays rounder than what they hold, so the corners stay concentric. Characters, days and round tools are circles. Nothing is a box.
+Type: Gabarito for everything. Doto 900 replaces it in the Dots theme's titles and on the widget. One scale: .8, .9, 1, 1.12, 1.32, 1.6, 2.3 and 3.9 rem. Three weights: 500 for reading, 700 for what can be pressed, 800 for titles and counts. Short lines are balanced, so no word is left alone. No dots between words, two lines instead.
+Corners: 16, 22, 28, 36 and 44 px, buttons are pills, fields 22 px, cards and trays rounder than what they hold, so the corners stay concentric. `tests/scale.test.mjs` fails on a size, weight or corner that is not on the scale. Characters, days and round tools are circles. Nothing is a box.
 Layout: one column up to 480 px, 18 to 20 px at the sides. The two photos stay side by side at 320 px.
 Motion: transform and opacity only, 140 ms for presses, about 460 ms for trays. A sent photo takes about a second to print. Reduced motion shows the finished position.
 A photo just taken: it settles in the middle for about 0.8 seconds over a shade, then the same card flies into its tile in 0.56 seconds, sideways and down on two clocks so it curves. The tile's own picture is painted before the card lets go. Nothing fades into the background and nothing is swapped halfway.
@@ -113,14 +118,14 @@ Characters: they blink, breathe and look at what is touched, one short movement 
 
 ## Components
 - **Bodies**: one per person, larger than the screen. Purple comes from the top, orange from the bottom.
-- **Trays**: the only popup. They rise from the bottom and close with a swipe, a tap outside or Escape.
+- **Trays**: the only popup, on the paper of whoever holds them. They rise from the bottom and close with a swipe, a tap outside or Escape.
 - **Places** (worlds.js): a horizon behind the two people (`.vista`), then ground in front of them that holds the content. They hold the edge of the ground. `data-crest` gives the height of a rounded hill, so their hands follow the curve.
-- **The road**: the days of a month as stones, five to a row, winding back from today. Sky is them, hill is you, eyes mean kept, a flag is a date. Below it lie the kept days, which can be pushed around.
+- **The road**: the days of a month as stones, five to a row, winding back from today. Sky is them, hill is you, a ring means kept, a flag in ink is a date. Below it lie the kept days, which can be pushed around.
 - **The garden**: a leafy stem is a promise to keep, a flower is a kept one, a tree in both colors is forever. Every promise has its own, with room around it. When a screen is full another bed starts, and swiping goes back to the first promise. A tap leads to the promise.
 - **Look back**: one tall tray for everything from before, by month, newest first. A row is a round picture, up to two lines of words and who and when. The other trays stay short and lead here. Plan every new screen for three years of use: a page at a time, a way to jump, a way to search.
-- **The terrace**: both people on one rug, under string lights. Below each stand their name, color and, for the other one, the button to dress them.
+- **The terrace**: both people on one rug, under string lights. Below each stand their name and color in plain words, and one button: to dress the other one.
 - **Navigation**: one floating, see-through bar with five tabs. The open one has your color behind it. The page fades out under it, so words never show through.
-- **Round buttons on Today**: five in a row, each with one word under it: the ask, the question, the note, the song and the next date. The word is the state, such as Asked, On it or Answered. A dot means something is waiting.
+- **Round buttons on Today**: five in a row, each with one word under it: the ask, the question, the note, the song and the next date. The word is the state, such as Asked, On it or Answered. When something from them is waiting, they peek out from behind the button and it turns solid. The others stay quiet, in your color.
 - **Photo tiles**: white-edged prints held by hands, with a name tag at the bottom. States: empty, sending, in, couldn't load. With more than one photo that day a number sits in the outer top corner.
 - **Same brain**: when both send the same thing, one tray shows the two next to each other, each with its sender on top. A high five is the whole celebration. It waits until no other tray is open.
 - **Steps**: a how-to is at most three numbered lines with the verb first and one short line under it (`.how`). The button that does it comes before the steps, never after.
@@ -138,7 +143,7 @@ Characters: they blink, breathe and look at what is touched, one short movement 
 - **Sounds**: two short recordings in site/sounds, never generated tones: a round boop and a tiny bell. They are cute and light. A note is one clean clip near its own pitch, never a stack, with no knocks, no drum and no room noise, because that is what sounds rough. There are two voices, because there are two people: yours is the boop, which hops up into its note, theirs is the bell, with one quiet answer behind it. Most things get one or two notes. feel.js keeps them in one scale, D major pentatonic, and knows the pitch each clip has of its own, so nothing is off key. Picks walk up and down the scale, so trying things on turns into a tune. Saving hops up and ends in the bell. Sending floats up and lands with the other person. Moving around is the quietest and closing something is silent. Something that went wrong is two low boops, a step down. The first sound waits for the first touch.
 - **The map film** (journey.js): the two hop from place to place, photos jump out where they were taken and stay on the map. Every frame comes from the time alone, so the screen and the saved video are the same. Quick moves, then a rest long enough to see the photos.
 - **Notes**: words with a photo sit under it, and a small speech mark on the name tag says there is one. An empty note is a quiet "Add a note", never a box.
-- **Widget**: near-black ground with clearly lighter tiles, dot faces, one line for the next date. A face sleeps until that photo is in. On a person's color the tiles are a deep shade of it. Each of the four grounds also comes a little and very see-through. The Android app and the preview in Us must match.
+- **Widget**: near-black ground with clearly lighter tiles, dot faces, one line for the next date. A face sleeps until that photo is in. On a person's color the tiles are a deep shade of it. A note stands on their color, a promise and the five buttons on yours. Each of the four grounds also comes a little and very see-through. The Android app and the preview in Us must match.
 
 ## Do
 - Let the characters do a job: hold, look, react.

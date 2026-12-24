@@ -1,21 +1,23 @@
 "use strict";
 // Asking for a hug, a call, dinner, or leaving a small reminder. One tap sends it. The other phone says "on it" or "later".
 const askKinds = {
-  hug: { word: "A hug", asks: "wants a hug.", yes: "Hug on its way.", ground: "#ff9fbf", art: '<path d="M3 42V26a12 12 0 0 1 24-3v19Z" fill="var(--them)"/><path d="M21 42V28a12 12 0 0 1 24 0v14Z" fill="var(--me)"/><path d="M8 34q14 6 25-1" fill="none" stroke="#5f1f9c" stroke-width="6" stroke-linecap="round"/><path d="M11 23q2 3 5 0M19 23q2 3 5 0M28 25q2 3 5 0M36 25q2 3 5 0" fill="none" stroke="#fffaf4" stroke-width="2.4" stroke-linecap="round"/>' },
-  kiss: { word: "A kiss", asks: "wants a kiss.", yes: "Kiss promised.", ground: "#ffd2dd", art: '<path d="M7 24q8-10 13-7 4 2 4 3 0-1 4-3 5-3 13 7-8 12-17 12T7 24Z" fill="#e0365f"/><path d="M9 24q8 3 15 1 7 2 15-1" fill="none" stroke="#7c1433" stroke-width="3" stroke-linecap="round"/>' },
-  call: { word: "A call", asks: "wants to hear your voice.", yes: "They’ll call.", ground: "#a9dcc6", art: '<path d="M13 9l6 1 2 8-4 3q3 6 9 9l3-4 8 2 1 6q0 5-5 5C19 39 9 28 9 15q0-5 4-6Z" fill="#1d6b58"/><path d="M29 10q8 2 9 10M29 16q3 1 4 4" fill="none" stroke="#fffaf4" stroke-width="3" stroke-linecap="round"/>' },
-  come: { word: "You, here", asks: "wants you here.", yes: "On the way.", ground: "#fbcb55", art: '<path d="M8 24 24 10l16 14v15H8Z" fill="#f0713f"/><path d="M5 25 24 8l19 17" fill="none" stroke="#7a2c12" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 39V29q0-5 5-5t5 5v10Z" fill="#fffaf4"/>' },
-  food: { word: "Something to eat", asks: "is hungry. Feed them?", yes: "Food is handled.", ground: "#ffb38a", art: '<path d="M7 25h34q0 14-17 14T7 25Z" fill="#fffaf4"/><path d="M11 25q3-9 7-1 2-10 7-1 3-9 6 0 4-7 6 2Z" fill="#fbcb55"/><path d="M28 22 40 7M32 23 44 10" stroke="#7a2c12" stroke-width="3" stroke-linecap="round"/>' },
-  date: { word: "A date night", asks: "wants a date night.", yes: "It’s a date.", ground: "#c9a6f0", art: '<path d="M13 8h9l-1 13q-1 4-3.5 4T14 21Z" fill="#e0365f"/><path d="M26 8h9l-1 13q-1 4-3.5 4T27 21Z" fill="#e0365f"/><path d="M17.5 25v13M30.5 25v13M12 39h11M25 39h11" stroke="#fffaf4" stroke-width="3" stroke-linecap="round"/>' },
-  quiet: { word: "Some quiet", asks: "needs some quiet for a bit.", yes: "Got it. No hurry.", ground: "#9cc7f2", art: '<path d="M10 30a8 8 0 0 1 2-15 11 11 0 0 1 21 2 7 7 0 0 1 2 13Z" fill="#fffaf4"/><path d="M16 37h16" stroke="#3f7be8" stroke-width="4" stroke-linecap="round"/>' },
-  thinking: { word: "Nothing, just hi", asks: "is thinking of you.", yes: "Thinking of you too.", ground: "#ffe0b8", art: '<path d="M24 39C12 31 8 26 8 19c0-8 11-11 16-3 5-8 16-5 16 3 0 7-4 12-16 20Z" fill="#ff6f91"/>' },
-  water: { word: "Drink water", asks: "says: drink some water.", yes: "Glass finished.", ground: "#bfe6f5", group: "tell", art: '<path d="M11 9h26l-3 30H14Z" fill="#fffaf4"/><path d="M12.5 20q6 4 11.5 0t11.5 0L34 39H14Z" fill="#3f9fe0"/>' },
-  eat: { word: "Eat something", asks: "says: go eat something.", yes: "Eating now.", ground: "#f3dca0", group: "tell", art: '<path d="M8 22q2-12 16-12t16 12Z" fill="#c9702c"/><path d="M8 25h32" stroke="#4f9a4a" stroke-width="5" stroke-linecap="round"/><path d="M9 31h30" stroke="#8a3b1c" stroke-width="6" stroke-linecap="round"/><path d="M9 36h30q-1 4-6 4H15q-5 0-6-4Z" fill="#c9702c"/>' },
-  sleep: { word: "Go to sleep", asks: "says: go to sleep.", yes: "Good night.", ground: "#3a2c7d", ink: "#fffaf4", group: "tell", art: '<path d="M33 31A15 15 0 0 1 19 10a15 15 0 1 0 14 21Z" fill="#fbcb55"/><circle cx="34" cy="14" r="2" fill="#fffaf4"/><circle cx="39" cy="22" r="1.5" fill="#fffaf4"/>' },
-  home: { word: "Text when home", asks: "says: text when you’re home.", yes: "Home, safe.", ground: "#d5e8b0", group: "tell", art: '<path d="M8 11h32a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H24l-9 8v-8H8a4 4 0 0 1-4-4V15a4 4 0 0 1 4-4Z" fill="#3f8f5f"/><path d="M15 25v-5l9-6 9 6v5Z" fill="#fffaf4"/>' },
-  note: { word: "A note", asks: "left you a note.", yes: "Your note got a heart.", ground: "#fbe08a", group: "note", art: '<path d="M10 6h28a4 4 0 0 1 4 4v20L30 42H10a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4Z" fill="#fffaf4"/><path d="M42 30H34a4 4 0 0 0-4 4v8Z" fill="#f0a93a"/><path d="M13 16h22M13 24h13" stroke="#2a1140" stroke-width="3.5" stroke-linecap="round"/>' },
-  own: { word: "", asks: "asked for something.", yes: "They’re on it.", ground: "#ead8f7", art: '<path d="M9 8h30a4 4 0 0 1 4 4v17a4 4 0 0 1-4 4H26l-10 8v-8H9a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4Z" fill="var(--them)"/><path d="M14 17h20M14 24h12" stroke="#fffaf4" stroke-width="3.5" stroke-linecap="round"/>' }
+  hug: { word: "A hug", asks: "wants a hug.", yes: "Hug on its way.", art: '<path d="M3 42V26a12 12 0 0 1 24-3v19Z" fill="var(--them)"/><path d="M21 42V28a12 12 0 0 1 24 0v14Z" fill="var(--me)"/><path d="M8 34q14 6 25-1" fill="none" stroke="color-mix(in srgb,var(--them) 58%,#14081f)" stroke-width="6" stroke-linecap="round"/><path d="M11 23q2 3 5 0M19 23q2 3 5 0M28 25q2 3 5 0M36 25q2 3 5 0" fill="none" stroke="#fffaf4" stroke-width="2.4" stroke-linecap="round"/>' },
+  kiss: { word: "A kiss", asks: "wants a kiss.", yes: "Kiss promised.", art: '<path d="M7 24q8-10 13-7 4 2 4 3 0-1 4-3 5-3 13 7-8 12-17 12T7 24Z" fill="#e0365f"/><path d="M9 24q8 3 15 1 7 2 15-1" fill="none" stroke="#7c1433" stroke-width="3" stroke-linecap="round"/>' },
+  call: { word: "A call", asks: "wants to hear your voice.", yes: "They’ll call.", art: '<path d="M13 9l6 1 2 8-4 3q3 6 9 9l3-4 8 2 1 6q0 5-5 5C19 39 9 28 9 15q0-5 4-6Z" fill="#1d6b58"/><path d="M29 10q8 2 9 10M29 16q3 1 4 4" fill="none" stroke="#fffaf4" stroke-width="3" stroke-linecap="round"/>' },
+  come: { word: "You, here", asks: "wants you here.", yes: "On the way.", art: '<path d="M8 24 24 10l16 14v15H8Z" fill="#f0713f"/><path d="M5 25 24 8l19 17" fill="none" stroke="#7a2c12" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 39V29q0-5 5-5t5 5v10Z" fill="#fffaf4"/>' },
+  food: { word: "Something to eat", asks: "is hungry. Feed them?", yes: "Food is handled.", art: '<path d="M7 25h34q0 14-17 14T7 25Z" fill="#fffaf4"/><path d="M11 25q3-9 7-1 2-10 7-1 3-9 6 0 4-7 6 2Z" fill="#fbcb55"/><path d="M28 22 40 7M32 23 44 10" stroke="#7a2c12" stroke-width="3" stroke-linecap="round"/>' },
+  date: { word: "A date night", asks: "wants a date night.", yes: "It’s a date.", art: '<path d="M13 8h9l-1 13q-1 4-3.5 4T14 21Z" fill="#e0365f"/><path d="M26 8h9l-1 13q-1 4-3.5 4T27 21Z" fill="#e0365f"/><path d="M17.5 25v13M30.5 25v13M12 39h11M25 39h11" stroke="#fffaf4" stroke-width="3" stroke-linecap="round"/>' },
+  quiet: { word: "Some quiet", asks: "needs some quiet for a bit.", yes: "Got it. No hurry.", art: '<path d="M10 30a8 8 0 0 1 2-15 11 11 0 0 1 21 2 7 7 0 0 1 2 13Z" fill="#fffaf4"/><path d="M16 37h16" stroke="#3f7be8" stroke-width="4" stroke-linecap="round"/>' },
+  thinking: { word: "Nothing, just hi", asks: "is thinking of you.", yes: "Thinking of you too.", art: '<path d="M24 39C12 31 8 26 8 19c0-8 11-11 16-3 5-8 16-5 16 3 0 7-4 12-16 20Z" fill="#e0365f"/>' },
+  water: { word: "Drink water", asks: "says: drink some water.", yes: "Glass finished.", group: "tell", art: '<path d="M11 9h26l-3 30H14Z" fill="#fffaf4"/><path d="M12.5 20q6 4 11.5 0t11.5 0L34 39H14Z" fill="#3f9fe0"/>' },
+  eat: { word: "Eat something", asks: "says: go eat something.", yes: "Eating now.", group: "tell", art: '<path d="M8 22q2-12 16-12t16 12Z" fill="#c9702c"/><path d="M8 25h32" stroke="#4f9a4a" stroke-width="5" stroke-linecap="round"/><path d="M9 31h30" stroke="#8a3b1c" stroke-width="6" stroke-linecap="round"/><path d="M9 36h30q-1 4-6 4H15q-5 0-6-4Z" fill="#c9702c"/>' },
+  sleep: { word: "Go to sleep", asks: "says: go to sleep.", yes: "Good night.", group: "tell", art: '<path d="M33 31A15 15 0 0 1 19 10a15 15 0 1 0 14 21Z" fill="#3a2c7d"/><circle cx="34" cy="14" r="2" fill="#3a2c7d"/><circle cx="39" cy="22" r="1.5" fill="#3a2c7d"/>' },
+  home: { word: "Text when home", asks: "says: text when you’re home.", yes: "Home, safe.", group: "tell", art: '<path d="M8 11h32a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H24l-9 8v-8H8a4 4 0 0 1-4-4V15a4 4 0 0 1 4-4Z" fill="#3f8f5f"/><path d="M15 25v-5l9-6 9 6v5Z" fill="#fffaf4"/>' },
+  note: { word: "A note", asks: "left you a note.", yes: "Your note got a heart.", group: "note", art: '<path d="M10 6h28a4 4 0 0 1 4 4v20L30 42H10a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4Z" fill="#fffaf4"/><path d="M42 30H34a4 4 0 0 0-4 4v8Z" fill="#f0a93a"/><path d="M13 16h22M13 24h13" stroke="#2a1140" stroke-width="3.5" stroke-linecap="round"/>' },
+  own: { word: "", asks: "asked for something.", yes: "They’re on it.", art: '<path d="M9 8h30a4 4 0 0 1 4 4v17a4 4 0 0 1-4 4H26l-10 8v-8H9a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4Z" fill="var(--them)"/><path d="M14 17h20M14 24h12" stroke="#fffaf4" stroke-width="3.5" stroke-linecap="round"/>' }
 };
+// A wish stands on the color of whoever has it.
+const wishGround = (own) => own ? "var(--me-tile)" : "var(--them-tile)";
 const askArt = (kind) => '<svg viewBox="0 0 48 48" aria-hidden="true">' + (askKinds[kind] ?? askKinds.own).art + "</svg>";
 
 function createAsks(client, { people, notify, photo, seen, remember, view, changed }) {
@@ -50,7 +52,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
       const item = element("li"), text = element("div"), own = ask.from_user === owner, face = element("i");
       item.dataset.ask = ask.id;
       face.innerHTML = askArt(ask.kind);
-      face.style.background = askKinds[ask.kind]?.ground;
+      face.style.background = wishGround(own);
       text.append(element("strong", words(ask)), element("span", !due(ask) ? "Goes out " + new Date(ask.send_at).toLocaleDateString("en-US", { weekday: "short" }) + ", " + clock(ask.send_at)
         : (own ? "You asked" : (them() || "They") + " asked") + (ask.answer === "yes" ? ". Done." : ask.answer ? ". Later." : ".")));
       item.append(face, text);
@@ -135,7 +137,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     const art = byId("answer-art");
     art.classList.toggle("letter-art", note);
     if (note) art.replaceChildren(element("span", ask.body)); else art.innerHTML = askArt(ask.kind);
-    art.style.background = kind.ground;
+    art.style.background = note ? "var(--them)" : wishGround(false);
     byId("answer-later").hidden = ask.answer === "later" || ask.kind === "thinking";
     byId("answer-later").textContent = note ? "Write back" : "Later";
     byId("answer-yes").hidden = note && ask.answer === "yes";
@@ -231,10 +233,8 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     void refresh();
   }
   function tiles(group) {
-    return Object.entries(askKinds).filter(([kind, { group: own }]) => kind !== "own" && (own ?? "ask") === group).map(([kind, { word, ground, ink }]) => {
+    return Object.entries(askKinds).filter(([kind, { group: own }]) => kind !== "own" && (own ?? "ask") === group).map(([kind, { word }]) => {
       const button = action("", () => void send(kind, "", button), "ask-tile");
-      button.style.background = ground;
-      if (ink) button.style.color = ink;
       button.innerHTML = askArt(kind);
       button.append(element("span", word));
       return button;
@@ -303,7 +303,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
       await answer("yes", ask);
       button.disabled = false;
     },
-    look: (ask) => ({ art: askArt(ask.kind), ground: (askKinds[ask.kind] ?? askKinds.own).ground }),
+    look: (ask) => ({ art: askArt(ask.kind), ground: ask.from_user ? wishGround(ask.from_user === owner) : "" }),
     note() { void refresh().then(() => { if (owner && !document.querySelector("dialog[open]")) note(); }); },
     // From a notification.
     show() { void refresh().then(() => { const next = waiting(); if (next && !answerSheet.open && !document.querySelector("dialog[open]")) ring(next); }); },

@@ -74,7 +74,7 @@ const worlds = (() => {
     forever: ([mine, theirs]) => shade + '<path class="stem" d="M0 0Q-3-22 1-46M0-24Q-10-32-13-42M1-28Q10-36 14-46" style="stroke-width:4"/>' +
       '<circle cx="-14" cy="-56" r="20" fill="' + theirs + '"/><circle cx="15" cy="-58" r="19" fill="' + mine + '"/><circle cx="1" cy="-74" r="19" fill="' + theirs + '"/><path d="M1-93A19 19 0 0 1 18-66 20 20 0 0 1 32-50 19 19 0 0 1 4-43C16-52 16-78 1-93Z" fill="#2a1140" opacity=".16"/>',
     kept: ([mine, theirs], n) => {
-      const tone = [mine, theirs, "#ff6f91"][n % 3];
+      const tone = [mine, theirs][n % 2];
       const petals = (r, size, dim) => [0, 60, 120, 180, 240, 300].map((turn) => '<g transform="rotate(' + (turn + (dim ? 30 : 0)) + ')"><ellipse class="petal" cy="' + -r + '" rx="' + size + '" ry="' + size * 1.45 + '"' + (dim ? ' opacity=".72"' : "") + "/></g>").join("");
       return shade + '<path class="stalk" d="M0 0Q-4-30 0-62"/>' + leafPair(-20, .62) + '<g transform="translate(0 -70) scale(1.24)"><g fill="' + tone + '">' + petals(10, 6.5, true) + petals(9, 6) + '</g><circle class="heartwood" r="5.500" fill="#fbcb55"/></g>';
     }

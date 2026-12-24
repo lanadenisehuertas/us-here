@@ -230,7 +230,7 @@ def people(browser):
     p = it.page
     it.nav("style")
     # The copy is one real zip: every photo, plus the words as JSON.
-    expect(p.locator("#storage-words")).to_have_text(re.compile(r"^82 MB of 1 GB used\. Room for about \d+ more\.$"))
+    expect(p.locator("#storage-words")).to_have_text(re.compile(r"^82 MB of 1 GB\. Room for \d+ more\.$"))
     it.group("#backup")
     p.click("#backup")
     expect(p.locator("#backup-message")).to_have_text("Ready. Nothing is missing.")

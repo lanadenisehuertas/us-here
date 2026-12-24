@@ -55,8 +55,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     if (plan.day) stub.append(node("b", say(plan.day, { day: "numeric" })), node("small", say(plan.day, { month: "short" })));
     else stub.innerHTML = headIcon(holder(plan));
     text.append(node("strong", plan.title));
-    const line = [plan.day ? soon(plan.day) + (plan.starts ? ", " + sayTime(plan.starts) : "") : "", plan.place, price(plan)].filter(Boolean).join(" · ");
-    if (line) text.append(node("span", line));
+    for (const line of [plan.day ? soon(plan.day) + (plan.starts ? ", " + sayTime(plan.starts) : "") : "", plan.place, price(plan)]) if (line) text.append(node("span", line));
     const color = holder(plan).color;
     item.style.setProperty("--fill", color);
     item.style.setProperty("--on", onColor(color));

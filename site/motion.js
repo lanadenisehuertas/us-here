@@ -43,6 +43,11 @@ const trays = {
       dialog.prepend(holder);
     }
     holder.innerHTML = holderMarkup(person, mood, whole);
+    this.tint(dialog, person.color);
+  },
+  // The sheet is the paper of whoever holds it, also while a new color is being tried on.
+  tint(dialog, color) {
+    for (const [part, shade] of Object.entries(tones(color))) dialog.style.setProperty("--" + part, shade);
   },
   open(dialog, person, mood) {
     if (person) this.dress(dialog, person, mood);
