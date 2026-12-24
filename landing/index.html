@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
   <title>Us, Here: an app for exactly two people</title>
   <meta name="description" content="One photo each a day, a map of the days you keep, and widgets on both your phones. Pick your two colors and try the sample.">
   <meta property="og:title" content="Us, Here: an app for exactly two people">
@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" href="../site/apple-touch-icon.png">
   <link rel="preload" href="../site/vendor/gabarito.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./landing.css">
+  <script defer src="../site/feel.js"></script>
   <script defer src="../site/art.js"></script>
   <script defer src="../site/avatar.js"></script>
   <script defer src="../site/wardrobe.js"></script>
@@ -28,6 +29,8 @@
   <section class="hour hero" data-hour="dawn">
     <div class="inside" data-sky></div>
     <div class="wide">
+      <nav class="jump" aria-label="On this page"><a href="#start">How it starts</a><a href="#questions">Questions</a></nav>
+      <button class="sound" id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
       <div class="say">
         <p class="brand">us, here</p>
         <h1>An app for exactly two people.</h1>
@@ -115,16 +118,43 @@
     <div class="bed" id="bed"></div>
   </section>
 
-  <section class="hour tray night" data-hour="night">
+  <section class="hour tray night" id="start" data-hour="night">
     <div class="inside" data-sky></div>
     <div class="wide">
-      <h2>Room for two, and no more.</h2>
-      <p class="lead">One of you makes a code, the other types it in. After that, nobody else can join. This one is taken, but the sample is open to everyone.</p>
-      <div class="code" aria-hidden="true"></div>
-      <a class="go" href="../site/#peek">Try the sample</a>
-      <p class="small">It runs in your browser and forgets everything when you close it.</p>
+      <div class="door">
+        <h2>Room for two, and no more.</h2>
+        <p class="lead">One code joins your two phones. After that, nobody else can join. This one is taken, but the sample is open to everyone.</p>
+        <div class="code" aria-hidden="true"></div>
+        <a class="go" href="../site/#peek">Try the sample</a>
+        <p class="small">It runs in your browser and forgets everything when you close it.</p>
+      </div>
+      <ol class="steps" aria-label="How it starts">
+        <li class="step" data-step="code"><div class="draw" aria-hidden="true"></div><p><b>One of you makes a code.</b></p></li>
+        <li class="step" data-step="mark"><div class="draw" aria-hidden="true"></div><p><b>The other types it in.</b></p></li>
+        <li class="step" data-step="home"><div class="draw" aria-hidden="true"></div><p><b>Put it on both phones.</b><small>iPhone: Safari, Share, Add to Home Screen.</small><a class="get" href="../site/us-here.apk" download="us-here.apk">Download for Android</a></p></li>
+        <li class="step" data-step="pair"><div class="draw" aria-hidden="true"></div><p><b>Add a photo each.</b><small>That’s day one.</small></p></li>
+      </ol>
     </div>
     <div class="sleepers" id="sleepers" aria-hidden="true"></div>
+  </section>
+
+  <section class="hour tray questions" id="questions" data-hour="dawn" data-holder="both">
+    <div class="inside" data-sky></div>
+    <div class="wide">
+      <h2>Before you ask</h2>
+      <div class="talk">
+        <details open><summary><span>Which phones does it work on?</span></summary><p>iPhones, through Safari, and Android phones from Android 8. One of each is fine.</p></details>
+        <details><summary><span>What does it cost?</span></summary><p>Nothing. There’s nothing to buy in it either.</p></details>
+        <details><summary><span>Who can see our photos?</span></summary><p>Only your two accounts. No ads, no tracking, and you can download everything as one file.</p></details>
+        <details><summary><span>What if we pick the same color?</span></summary><p>Go ahead. The app moves one of them a little, so you can still tell who is who.</p></details>
+        <details><summary><span>What if one of us loses a phone?</span></summary><p>Sign in on another one. Everything is still there, and you can sign the lost one out.</p></details>
+        <details><summary><span>Can we have this one?</span></summary><p>It’s taken. The sample shows all of it, though, and nothing you do there is saved.</p></details>
+      </div>
+      <footer class="end">
+        <p class="brand">us, here</p>
+        <p><a href="../site/#peek">Try the sample</a><a href="../site/us-here.apk" download="us-here.apk">Android app</a><a href="#start">How it starts</a></p>
+      </footer>
+    </div>
   </section>
 </main>
 <noscript><p class="plain">This page is drawn by a script. Turn scripts on to see it.</p></noscript>

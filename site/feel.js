@@ -33,7 +33,8 @@ const feel = (() => {
 
   /* Sound. Two short recordings in sounds/, each under its own name, so either of them can be swapped for another file.
      Where a clip starts and how loud it is are both read from the clip itself. Who made them is in sounds/README.md. */
-  const names = ["boop", "ping"], clips = {};
+  // The sounds lie beside this file, wherever the page that loads it is.
+  const names = ["boop", "ping"], clips = {}, here = document.currentScript?.src || location.href;
   let loading = null, room = null;
   function load() {
     const Offline = window.OfflineAudioContext;
@@ -41,7 +42,7 @@ const feel = (() => {
     // Decoding here needs no touch first, so the very first tap already has its sound.
     return loading ??= Promise.all(names.map(async (name) => {
       try {
-        const reply = await fetch("./sounds/" + name + ".mp3");
+        const reply = await fetch(new URL("sounds/" + name + ".mp3", here));
         if (!reply.ok) return;
         const buffer = await new Offline(1, 1, 44100).decodeAudioData(await reply.arrayBuffer()), wave = buffer.getChannelData(0), window50 = Math.floor(buffer.sampleRate * .05);
         let peak = 0, start = 0, sum = 0, most = 0;

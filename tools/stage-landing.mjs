@@ -19,9 +19,10 @@ export function stageLanding(folder, siteUrl) {
   mkdirSync(out, { recursive: true });
   for (const name of readdirSync(out)) rmSync(join(out, name), { recursive: true, force: true });
   writeFileSync(join(out, marker), "");
-  const used = new Set(["vendor/OFL-gabarito.txt", "vendor/OFL-doto.txt"]);
+  // feel.js finds its sounds beside itself.
+  const used = new Set(["vendor/OFL-gabarito.txt", "vendor/OFL-doto.txt", "sounds/boop.mp3", "sounds/ping.mp3", "sounds/README.md"]);
   for (const page of pages) {
-    const text = readFileSync(join(root, "landing", page), "utf8").replaceAll("../site/#peek", siteUrl + "#peek")
+    const text = readFileSync(join(root, "landing", page), "utf8").replaceAll("../site/#peek", siteUrl + "#peek").replaceAll("../site/us-here.apk", siteUrl + "us-here.apk")
       .replace(/\.\.\/site\/([\w./-]+)/g, (whole, file) => { used.add(file); return "./app/" + file; });
     writeFileSync(join(out, page), text);
   }

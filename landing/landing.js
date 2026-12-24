@@ -3,8 +3,6 @@
 // the two characters, the land and its hours, the clothes, the garden and the widgets. Pick two colors and all of it follows.
 const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const easeOut = "cubic-bezier(.23,1,.32,1)";
-// The characters make sounds in the app. A web page stays silent.
-const feel = { play() {} };
 
 (() => {
   const byId = (id) => document.getElementById(id), all = (what, from = document) => [...from.querySelectorAll(what)];
@@ -39,7 +37,9 @@ const feel = { play() {} };
   mine.onclick = () => {
     posted = !posted;
     showDay();
-    if (!posted) return;
+    if (!posted) return void feel.play("fold");
+    feel.play("shutter");
+    setTimeout(() => feel.play("reveal"), 420);
     // It comes out of the bottom edge, like the print in the app, and drops into its place.
     move(mine.firstElementChild, [{ transform: "translateY(112%) rotate(5deg)" }, { transform: "translateY(-4%) rotate(-1deg)", offset: .7 }, { transform: "none" }], { duration: 620 });
     setTimeout(() => scene.cheer(), calmMotion.matches ? 0 : 420);
@@ -60,6 +60,7 @@ const feel = { play() {} };
   for (const who of ["them", "me"]) byId("model-" + who).onclick = ({ currentTarget }) => {
     worn[who] += 1;
     dress(who);
+    feel.play("wear");
     move(currentTarget.firstElementChild, [{ transform: "scale(1.04,.95)" }, { transform: "scale(.985,1.02)", offset: .5 }, { transform: "none" }], { duration: 340 });
   };
 
@@ -101,6 +102,8 @@ const feel = { play() {} };
       move(all(".spot>g")[n], [{ transform: "none" }, { transform: "scale(1.9)", offset: .3 }, { transform: "none" }], { duration: 620, delay: when, id: "trip" });
       move(all(".hung", line)[n], [{ rotate: "0deg" }, { rotate: "11deg", scale: 1.14, offset: .2 }, { rotate: "-7deg", offset: .5 }, { rotate: "3deg", offset: .76 }, { rotate: "0deg" }], { duration: 1500, delay: when, easing: "ease-in-out", id: "trip" });
     });
+    feel.play("fly");
+    marks.forEach((at, n) => setTimeout(() => feel.cue("card", n), calmMotion.matches ? 0 : long * (at < .5 ? Math.sqrt(at / 2) : 1 - Math.sqrt((1 - at) / 2))));
     trip.textContent = "Travelling";
     travelling = setTimeout(() => { trip.textContent = "Play it again"; }, long + 200);
   };
@@ -132,6 +135,7 @@ const feel = { play() {} };
     button.onclick = () => {
       shownLook = n;
       paintWidgets();
+      feel.play("pick");
       for (const canvas of all(".phone canvas")) move(canvas, [{ transform: "scale(.95)" }, { transform: "none" }], { duration: 260 });
     };
     byId("looks").append(button);
@@ -172,7 +176,8 @@ const feel = { play() {} };
       const on = thing.toggleAttribute("data-on");
       said.textContent = on ? said.dataset.after : before;
       clearTimeout(back);
-      if (!on) return;
+      if (!on) return void feel.play("fold");
+      feel.play(thing.matches(".hug") ? "heart" : thing.matches(".note") ? "send" : thing.matches(".song") ? "dance" : "success");
       if (thing.matches(".hug")) move(art, [{ transform: "none" }, { transform: "scale(1.1,.94)", offset: .3 }, { transform: "scale(.97,1.04)", offset: .6 }, { transform: "none" }], { duration: 620 });
       if (thing.matches(".date")) move(art, [{ transform: "none" }, { transform: "rotate(-5deg)", offset: .3 }, { transform: "rotate(3deg)", offset: .65 }, { transform: "none" }], { duration: 560 });
       // The note flies off, and a moment later there is room for the next one.
@@ -201,9 +206,11 @@ const feel = { play() {} };
       plant.setAttribute("tabindex", "0");
       plant.setAttribute("role", "button");
       plant.setAttribute("aria-label", "Keep this promise");
-      plant.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); plant.onclick(); } };
-      plant.onclick = () => {
-        const held = document.activeElement === plant;
+      plant.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); keep(true); } };
+      plant.onclick = () => keep(false);
+      // Only the keyboard goes on to the next sprout. A finger or a mouse leaves no ring behind.
+      const keep = (held) => {
+        feel.play("bloom");
         kinds[n] = "kept";
         plantBed();
         // The sprout is gone, so the keyboard goes on to the next one.
@@ -213,8 +220,39 @@ const feel = { play() {} };
     }
   }
 
-  /* Night */
-  for (const letter of "K7QM2XPA") document.querySelector(".code").append(node("b", "", letter));
+  /* Night. The code types itself in when the night arrives, and the four steps follow it. */
+  const code = document.querySelector(".code");
+  for (const letter of "K7QM2XPA") code.append(node("b", "", letter));
+  const drawStep = {
+    code: (place) => { place.innerHTML = '<span class="slip">' + [..."K7QM2XPA"].map((letter) => "<i>" + letter + "</i>").join("") + "</span>"; },
+    mark: (place) => { place.innerHTML = dayMark("var(--them)", "var(--me)", false); },
+    home: (place) => { place.innerHTML = '<span class="mini">' + Array.from({ length: 9 }, (_, n) => "<i>" + (n === 4 ? dayMark("var(--them)", "var(--me)", false) : "") + "</i>").join("") + "</span>"; },
+    pair: (place) => { const duo = node("span", "duo"); duo.append(picture("flowers"), picture("coffee")); place.replaceChildren(duo); }
+  };
+  for (const step of all(".step")) drawStep[step.dataset.step](step.querySelector(".draw"));
+  if (!calmMotion.matches) new IntersectionObserver((seen, watch) => {
+    if (!seen.some((one) => one.isIntersecting)) return;
+    watch.disconnect();
+    all("b", code).forEach((letter, n) => move(letter, [{ transform: "translateY(10px) scale(.6)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, delay: 120 + n * 90, fill: "backwards" }));
+    all(".step").forEach((step, n) => move(step, [{ transform: "translateY(28px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 520, delay: 700 + n * 140, fill: "backwards" }));
+  }, { threshold: .35 }).observe(byId("start"));
+
+  /* Questions: one answer at a time. */
+  const talk = document.querySelector(".talk");
+  for (const summary of all("summary", talk)) summary.insertAdjacentHTML("beforeend", icon("plus"));
+  talk.addEventListener("toggle", ({ target }) => {
+    if (!target.open) return;
+    for (const other of all("details[open]", talk)) if (other !== target) other.open = false;
+    move(target.querySelector("p"), [{ transform: "translateY(-8px) scale(.94)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 260 });
+  }, true);
+  talk.addEventListener("click", ({ target }) => { if (target.closest("summary") && !target.closest("details").open) feel.play("open"); });
+
+  /* Sound, on or off for this browser. */
+  const sound = byId("sound");
+  sound.innerHTML = icon("sound");
+  const showSound = () => sound.setAttribute("aria-pressed", String(feel.on.sound));
+  sound.onclick = () => { feel.set("sound", !feel.on.sound); showSound(); };
+  showSound();
   const asleep = '<path d="M-42 5q17 15 34 0M8 5q17 15 34 0M-10 44q10 8 20 0" fill="none" stroke-width="6" stroke-linecap="round"/>';
   const paintSleepers = () => {
     byId("sleepers").innerHTML = '<svg viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice"><g class="dozing"><circle cx="470" cy="700" r="560" fill="var(--them)"/><g transform="translate(560 250) rotate(7) scale(1.5)" stroke="var(--limb-them)">' + asleep + '</g></g><g class="dozing later"><circle cx="1010" cy="760" r="560" fill="var(--me)"/><g transform="translate(900 312) rotate(-7) scale(1.5)" stroke="var(--limb-me)">' + asleep + "</g></g></svg>";
@@ -262,7 +300,7 @@ const feel = { play() {} };
       const label = node("label"), input = node("input");
       Object.assign(input, { type: "radio", name: "color-" + who, value, checked: value === chosen[who] });
       input.setAttribute("aria-label", names[n]);
-      input.onchange = () => { chosen[who] = value; paintPlace(); scene.boop(who); };
+      input.onchange = () => { chosen[who] = value; paintPlace(); scene.boop(who); feel.play("pick"); };
       label.style.setProperty("--c", value);
       label.style.setProperty("--on", onColor(value));
       label.append(input);
@@ -283,6 +321,9 @@ const feel = { play() {} };
      What is covered or far away stands still. */
   const parts = all(".hour");
   const fit = () => { for (const part of parts) part.style.setProperty("--stick", Math.min(0, innerHeight - part.offsetHeight) + "px"); };
+  // Each part stays a moment after it is read, so it doesn't slip away. A part that sticks says nothing about its own place, but the parts before it do.
+  const placeOf = (n) => parts.slice(0, n).reduce((sum, part) => sum + part.offsetHeight + parseFloat(getComputedStyle(part).marginBottom), 0);
+  const covered = new Map();
   let asked = 0;
   function rest() {
     asked = 0;
@@ -293,17 +334,30 @@ const feel = { play() {} };
       part.toggleAttribute("data-under", (tops[n + 1] ?? innerHeight) <= 0);
       // Nobody has to hold a tray that has arrived at the top.
       part.toggleAttribute("data-top", tops[n] < 20);
+      // The part underneath sinks back a little while the next one slides over it.
+      const cover = calmMotion.matches ? 0 : Math.round(Math.min(1, Math.max(0, (innerHeight - (tops[n + 1] ?? innerHeight)) / innerHeight)) * 100) / 100;
+      if (covered.get(part) !== cover) { covered.set(part, cover); part.style.setProperty("--cover", cover); }
     });
   }
   // The Tab key can land on something the next part already lies over. Then the page goes back to where it can be seen.
   document.querySelector("main").addEventListener("focusin", ({ target }) => requestAnimationFrame(() => {
     const n = parts.indexOf(target.closest(".hour")), spot = target.getBoundingClientRect(), next = parts[n + 1]?.getBoundingClientRect().top ?? innerHeight;
     if (n < 0 || spot.bottom <= Math.min(next, innerHeight) && spot.top >= 0) return;
-    // A part that sticks says nothing about its own place, but the heights before it do.
-    const place = parts.slice(0, n).reduce((sum, part) => sum + part.offsetHeight, 0), inside = spot.top - parts[n].getBoundingClientRect().top;
+    const place = placeOf(n), inside = spot.top - parts[n].getBoundingClientRect().top;
     const middle = place + inside + spot.height / 2 - innerHeight / 2, last = place + parts[n].offsetHeight - parseFloat(parts[n].style.getPropertyValue("--stick")) - inside - spot.height - 24;
     scrollTo(0, Math.min(Math.max(place, middle), last));
   }));
+  // A link on the page goes to its part, and the keyboard goes with it.
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest?.('a[href^="#"]'), goal = link && document.getElementById(link.hash.slice(1));
+    if (!goal) return;
+    event.preventDefault();
+    feel.play("tap");
+    scrollTo({ top: placeOf(parts.indexOf(goal)), behavior: calmMotion.matches ? "auto" : "smooth" });
+    const head = goal.querySelector("h2");
+    head.tabIndex = -1;
+    head.focus({ preventScroll: true });
+  });
   new ResizeObserver(() => { fit(); rest(); }).observe(document.body);
   addEventListener("scroll", () => { asked ||= requestAnimationFrame(rest); }, { passive: true });
   fit();
