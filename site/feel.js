@@ -67,33 +67,39 @@ const feel = (() => {
     // Ambient sound mixes with whatever is playing and obeys the silent switch on iPhone.
     try { if (navigator.audioSession) navigator.audioSession.type = "ambient"; } catch {}
     audio = new Context();
+    ({ limiter, out, room } = desk(audio));
+    then();
+  }
+  // The way from a clip to the speaker. A video gets one of its own.
+  function desk(context) {
     // Everything goes through one gentle limiter, so two sounds together never crackle on a small speaker.
-    limiter = audio.createDynamicsCompressor();
+    const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -12;
     limiter.ratio.value = 6;
     limiter.attack.value = .002;
     limiter.release.value = .14;
-    limiter.connect(audio.destination);
-    out = audio.createGain();
+    limiter.connect(context.destination);
+    const out = context.createGain();
     out.gain.value = 1.25;
     // Small speakers are loudest where the ear is most sensitive. This rounds off everything above that.
-    const soft = audio.createBiquadFilter();
+    const soft = context.createBiquadFilter();
     soft.type = "lowpass";
     soft.frequency.value = 3600;
     soft.Q.value = .5;
     out.connect(soft).connect(limiter);
     // One quiet answer from across the room, for the bell only. It repeats the note itself: an echo made of noise sounds gritty.
-    const back = audio.createGain(), wet = audio.createGain();
-    room = audio.createDelay(.5);
+    const back = context.createGain(), wet = context.createGain(), room = context.createDelay(.5);
     room.delayTime.value = .13;
     back.gain.value = .26;
     wet.gain.value = .3;
     room.connect(back).connect(room);
     room.connect(wet).connect(out);
-    then();
+    return { limiter, out, room };
   }
   // The limiter needs a moment after it is made. Without it the very first sound comes out muffled.
-  const begin = () => Math.max(audio.currentTime, .06);
+  // A video says itself when a sound begins.
+  let moment = null;
+  const begin = () => moment ?? Math.max(audio.currentTime, .06);
   // Which note each clip plays by itself, in piano steps above the D in the middle of a phone's range. Measured, so clips from different makers agree.
   const own = { boop: 9, ping: 32.4 };
   // One clip. With "step" it goes higher or lower by piano steps, with "note" it lands on that note of the app's scale. With "to" it slides there within "glide", with "long" it is cut short.
@@ -224,7 +230,20 @@ const feel = (() => {
     play, on,
     // Lines up with a picture, so nothing is skipped because something else just played.
     cue(kind, detail) { touch(kind); sound(kind, detail); },
-    // A video gets the sound even when this phone is set to stay quiet. Then only the video hears it.
+    // The sound of a whole film in one go: the same cues through the same desk, only much faster than they play. Nobody hears it being made.
+    async track(cues, length, hertz = 48000) {
+      await load();
+      if (!clips.boop) return null;
+      const context = new OfflineAudioContext(2, Math.ceil(length * hertz), hertz), made = desk(context), louder = context.createGain(), live = { audio, out, room, walk };
+      louder.gain.value = 1.5;
+      made.limiter.disconnect();
+      made.limiter.connect(louder).connect(context.destination);
+      ({ out, room } = made);
+      audio = context;
+      try { for (const [at, kind, detail] of cues) { moment = at; sounds[kind](detail); } } finally { ({ audio, out, room, walk } = live); moment = null; }
+      return context.startRendering();
+    },
+    // The slow way to a video films the canvas while it plays, and listens. It gets the sound even when this phone is set to stay quiet. Then only the video hears it.
     async film() {
       await load();
       return new Promise((resolve) => {

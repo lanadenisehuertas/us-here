@@ -376,13 +376,13 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     const plan = script();
     if (plan.stops.length < 2) return;
     // Sound has to be asked for right on the tap, before anything else is waited for.
-    const sound = filming ? feel.film() : null, film = journey.create(plan), mine = story = { film, filming, at: 0, cue: 0, held: false, slow: 0 }, alive = () => story === mine;
+    const sound = filming ? feel.film() : null, film = journey.create(plan), mine = story = { film, plan, filming, at: 0, cue: 0, held: false, slow: 0 }, alive = () => story === mine;
     sheet.classList.add("telling");
     busy();
     sheet.classList.toggle("filming", filming);
     byId("story").hidden = false;
     canvas.hidden = true;
-    saveVideo.hidden = filming || !journey.kind();
+    saveVideo.hidden = filming || !savable();
     const steps = byId("story-steps");
     steps.replaceChildren(...(filming ? [element("i")] : film.scenes.map(() => element("i"))));
     const words = plate("", filming ? "Getting every photo ready…" : "Getting your photos…");
@@ -397,6 +397,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     steps.firstChild.style.removeProperty("--part");
     canvas.hidden = false;
     storyCard.replaceChildren();
+    if (!filming) mine.making = develop(mine);
     const show = () => film.draw(context, canvas.width, canvas.height, mine.at);
     const mark = () => {
       if (filming) return steps.firstChild.style.setProperty("--part", mine.at / film.length);
@@ -435,7 +436,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     const end = filming ? film.length : film.length - .9;
     let before = 0;
     const frame = (stamp) => {
-      if (!alive()) return;
+      if (!alive() || mine.saving) return;
       const passed = before ? Math.min(.25, (stamp - before) / 1000) : 0;
       before = stamp;
       // Photos that are still on their way get a few seconds.
@@ -444,23 +445,70 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
       for (; (!filming || mine.recorder.rolling) && mine.cue < film.cues.length && film.cues[mine.cue][0] <= mine.at; mine.cue += 1) feel.cue(film.cues[mine.cue][1], film.cues[mine.cue][2]);
       show();
       mark();
+      // A phone with time to spare makes one picture of the video in between.
+      if (passed < .024) mine.reel?.feed();
       if (mine.at < end) return void requestAnimationFrame(frame);
       if (filming) void wrap(mine); else over();
     };
     requestAnimationFrame(frame);
   }
+  /* The video is made quietly while the story plays, so it is usually there before anyone asks for it. */
+  const upright = 390 * 16 / 9, nameOf = ({ stops, title, totals, people, dark }) => JSON.stringify([stops, title, totals, people, dark]);
+  let kept = null;
+  const savable = () => reel.has() || Boolean(journey.kind());
+  async function develop(mine) {
+    const { film, plan } = mine;
+    if (kept?.name === nameOf(plan)) return void (mine.blob = kept.blob);
+    // A photo that never arrives doesn't hold the video up for longer than this.
+    const wait = Promise.race([film.all(upright), new Promise((resolve) => setTimeout(resolve, 40000))]);
+    const made = await reel.make({ length: film.length, draw: film.draw, track: () => feel.track(film.cues, film.length), wait, modest: comfort.calm() }).catch(() => null);
+    if (story !== mine) return made?.stop();
+    mine.reel = made;
+  }
+  // The rest of it at full speed.
+  async function rush(mine, progress) {
+    await mine.making;
+    if (mine.blob || !mine.reel) return mine.blob;
+    const blob = await mine.reel.rush(progress);
+    if (story === mine) { mine.blob = blob; kept = { name: nameOf(mine.plan), blob }; }
+    return blob;
+  }
+  async function save() {
+    const mine = story;
+    if (!mine || mine.saving) return;
+    const slowly = () => { stop(true); void tell(true); };
+    if (!reel.has() || mine.failed) return slowly();
+    mine.saving = true;
+    clearTimeout(mine.timer);
+    saveVideo.hidden = true;
+    if (mine.blob) return deliver(mine, mine.blob, true);
+    const bar = element("i");
+    byId("story-steps").replaceChildren(bar);
+    plate("", "Making your video…");
+    try {
+      const blob = await rush(mine, (part) => bar.style.setProperty("--part", part));
+      if (story !== mine) return;
+      if (blob) deliver(mine, blob); else slowly();
+    } catch { if (story === mine) slowly(); }
+  }
   function over() {
+    const mine = story;
     story.over = true;
+    // Nothing else moves now, so the rest is quick.
+    void rush(mine).catch(() => { mine.failed = true; });
     saveVideo.hidden = true;
     const again = action("Again", () => { stop(true); void tell(); });
-    plate("", "", ...(journey.kind() ? [action("Save video", () => { stop(true); void tell(true); }, "primary"), again] : [again]), action("Done", () => stop(), journey.kind() ? "" : "primary")).classList.add("bare");
+    plate("", "", ...(savable() ? [action("Save video", save, "primary"), again] : [again]), action("Done", () => stop(), savable() ? "" : "primary")).classList.add("bare");
   }
   async function wrap(mine) {
     mine.recorder.stop();
     let blob;
     try { blob = await mine.recorder.done; } catch { if (story === mine) plate("The video didn’t come out.", "Try once more. Nothing was lost.", action("Try again", () => { stop(true); void tell(true); }, "primary"), action("Done", () => stop())); feel.cut(); return; }
     feel.cut();
-    if (story !== mine) return;
+    if (story === mine) deliver(mine, blob);
+  }
+  // "fresh": the tap that asked for it was just now, so the phone may open its own sheet or save at once.
+  function deliver(mine, blob, fresh = false) {
     void mine.awake?.release?.();
     const file = new File([blob], "our-map-" + today() + (blob.type.includes("mp4") ? ".mp4" : ".webm"), { type: blob.type }), onApple = /iPhone|iPad/.test(navigator.userAgent), shares = Boolean(navigator.canShare?.({ files: [file] }));
     mine.url = URL.createObjectURL(blob);
@@ -483,12 +531,13 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     };
     const buttons = onApple && shares ? [action("Save or send", send, "primary")] : [action("Save video", keep, "primary"), ...(shares ? [action("Send it", send)] : [])];
     plate("Your video is ready.", Math.round(mine.film.length) + " seconds, " + Math.max(1, Math.round(blob.size / 1e6)) + " MB" + (onApple && shares ? ". “Save Video” puts it in your photos." : ""), ...buttons, action("Done", () => stop())).append(note);
-    feel.play("success");
+    if (!fresh) feel.play("success"); else if (onApple && shares) void send(); else keep();
     if (!still()) void clip.play().catch(() => {});
   }
   function stop(quietly) {
     if (!story) return;
     const { film, timer, recorder, url, awake, filming } = story;
+    story.reel?.stop();
     story = null;
     clearTimeout(timer);
     recorder?.stop();
@@ -510,7 +559,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     stock();
   }
   byId("map-play").onclick = () => { feel.play("pop"); void tell(); };
-  saveVideo.onclick = () => { stop(true); void tell(true); };
+  saveVideo.onclick = save;
   byId("story-close").onclick = () => stop();
   document.addEventListener("visibilitychange", () => story?.recorder?.hold(document.hidden));
   // Like any other story: a tap goes on, a tap on the left goes back, and holding it waits.
@@ -685,6 +734,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
         map.on("zoomstart", () => { center = null; });
       }
       map.invalidateSize({ animate: false });
+      reel.warm();
       draw();
       void refresh();
     },
@@ -695,7 +745,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     clear() {
       request += 1;
       if (story) stop(true);
-      placer = deck = lit = null;
+      placer = deck = lit = kept = null;
       sheet.classList.remove("placing", "telling");
       busy();
       byId("placer").hidden = byId("story").hidden = true;

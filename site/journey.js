@@ -56,9 +56,17 @@ const journey = (() => {
     image.onerror = () => reject(new Error("picture"));
     image.src = url;
   });
+  // Ready to be drawn hundreds of times. A canvas that was read from lies in slow memory, and a vector picture is worked out anew each time.
+  const still = async (canvas) => { try { return await createImageBitmap(canvas); } catch { return canvas; } };
   async function figure(person) {
     const url = URL.createObjectURL(new Blob([wholePerson(person).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="496" height="848"')], { type: "image/svg+xml" }));
-    try { return await picture(url); } finally { URL.revokeObjectURL(url); }
+    try {
+      const image = await picture(url), canvas = document.createElement("canvas");
+      canvas.width = 372;
+      canvas.height = 636;
+      canvas.getContext("2d").drawImage(image, 0, 0, 372, 636);
+      return await still(canvas);
+    } finally { URL.revokeObjectURL(url); }
   }
   function rounded(context, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
@@ -99,7 +107,7 @@ const journey = (() => {
     context.imageSmoothingQuality = "high";
     context.drawImage(photo, pad + w / 2 - photo.width * scale / 2, pad + h / 2 - photo.height * scale / 2, photo.width * scale, photo.height * scale);
     photo.close?.();
-    return { canvas, w: w + pad * 2, h: h + pad * 2 };
+    return { canvas: await still(canvas), w: w + pad * 2, h: h + pad * 2 };
   }
 
   // stops: [{ at, name, when, photos: [path], who }]. totals: the lines on the last plate. load(path) gives a blob.
@@ -197,7 +205,7 @@ const journey = (() => {
       const tile = async ([key]) => {
         const [z, x, y] = key.split("/");
         store.set(key, null);
-        try { store.set(key, recolor(await picture(tiles.replace("{z}", z).replace("{x}", x).replace("{y}", y).replace("{s}", "a").replace("{r}", ""), true), paint)); } catch { store.set(key, false); }
+        try { store.set(key, await still(recolor(await picture(tiles.replace("{z}", z).replace("{x}", x).replace("{y}", y).replace("{s}", "a").replace("{r}", ""), true), paint))); } catch { store.set(key, false); }
         step();
       };
       const first = [...people2, many(photos.filter(([index]) => soon(index)), 3, photo), many(wanted.filter(([, at]) => at < until), 6, tile), document.fonts?.load("900 40px Gabarito").catch(() => {})];
@@ -206,13 +214,15 @@ const journey = (() => {
       waiting.push(rest);
       if (until === Infinity) await rest;
     }
+    // Everything for a picture of another height too, the parts already on their way included.
+    const all = async (tall) => { await ready(tall); await Promise.all(waiting); };
     // The photos of a stop are in, or known not to come.
     const settled = (now) => { const next = scenes.findIndex((scene) => scene.arrive + .1 > now && scene.arrive - .1 < now); return next < 0 || stops[next].photos.slice(0, 3).every((_, n) => prints[next][n] !== null && prints[next][n] !== undefined); };
 
     /* At the end every pin shows its photo in full: prints that would cover each other slide apart, and their stems stay on the spot. */
-    let placed = null;
+    const placed = new Map();
     function spread(tall) {
-      if (placed?.tall === tall) return placed.at;
+      if (placed.has(tall)) return placed.get(tall);
       const goal = whole(tall), scale = 256 * 2 ** goal.zoom, spot = ({ x, y }) => ({ x: wide / 2 + (x - goal.x) * scale, y: tall * .74 + (y - goal.y) * scale });
       const marks = spots.map(spot), last = marks.map((one, n) => !marks.some((other, later) => later > n && Math.hypot(other.x - one.x, other.y - one.y) < 14)), at = marks.map((one) => ({ x: one.x, y: one.y - 58 })), kept = at.map((_, n) => n).filter((n) => last[n]);
       for (let round = 0; round < 160; round += 1) {
@@ -225,8 +235,8 @@ const journey = (() => {
         }
         for (const n of kept) { at[n].x = clamp(at[n].x + (marks[n].x - at[n].x) * .01, 44, wide - 44); at[n].y = clamp(at[n].y + (marks[n].y - 58 - at[n].y) * .01, 92, tall * .56); }
       }
-      placed = { tall, at: at.map((one, n) => last[n] ? { x: one.x - marks[n].x, y: one.y - marks[n].y } : null) };
-      return placed.at;
+      placed.set(tall, at.map((one, n) => last[n] ? { x: one.x - marks[n].x, y: one.y - marks[n].y } : null));
+      return placed.get(tall);
     }
 
     /* Drawing */
@@ -290,9 +300,14 @@ const journey = (() => {
       // The map gives a little when they land.
       const bump = after > 0 && after < .3 ? 1 + .022 * Math.sin(after / .3 * Math.PI) : 1;
       context.setTransform(k * bump, 0, 0, k * bump, width / 2 * (1 - bump), ground * k * (1 - bump));
-      const best = levelOf(cam);
-      for (const level of new Set([Math.max(2, best - 3), Math.max(2, best - 2), Math.max(2, best - 1), best])) for (const [x, y, left, top, size] of seen(cam, tall, level)) {
-        const tile = store.get(keyOf(level, x, y));
+      // From fine to coarse, until one covers everything. What lies under that one would cost most of the time and nobody would see it.
+      const best = levelOf(cam), layers = [];
+      for (let level = best; level >= Math.max(2, best - 3); level -= 1) {
+        const tiles = [...seen(cam, tall, level)].map(([x, y, ...spot]) => [store.get(keyOf(level, x, y)), ...spot]);
+        layers.unshift(tiles);
+        if (tiles.every(([tile]) => tile) && (bump === 1 || layers.length > 1)) break;
+      }
+      for (const [tile, left, top, size] of layers.flat()) {
         // Whole pixels, so no seams show between tiles.
         if (tile) { const l = Math.floor(left * k) / k, t = Math.floor(top * k) / k; context.drawImage(tile, l, t, Math.ceil((left + size) * k) / k - l, Math.ceil((top + size) * k) / k - t); }
       }
@@ -454,19 +469,20 @@ const journey = (() => {
     }
 
     return {
-      length, scenes, cues, ready, draw, settled, needs,
+      length, scenes, cues, ready, all, draw, settled, needs,
       // How many photos really came in, stop by stop.
       get shown() { return prints.map((list) => list.filter(Boolean).length); },
       free() {
         closed = true;
+        for (const tile of store.values()) tile?.close?.();
         store.clear();
-        for (const list of prints) for (const one of list) if (one) one.canvas.width = one.canvas.height = 0;
+        for (const list of prints) for (const one of list) if (one?.canvas.close) one.canvas.close(); else if (one) one.canvas.width = one.canvas.height = 0;
         prints.forEach((list) => { list.length = 0; });
       }
     };
   }
 
-  /* Saving. The phone films its own canvas while it plays, sound included, so a video takes as long as the story. */
+  /* Saving the slow way, for browsers without the encoders reel.js needs. The phone films its own canvas while it plays, sound included, so a video takes as long as the story. */
   // The simplest H.264 comes first: it starts at once, where the finer one can lose the first seconds.
   const kinds = ["video/mp4;codecs=avc1.42E028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
   const kind = () => window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? kinds.find((type) => MediaRecorder.isTypeSupported(type)) ?? "" : "";
