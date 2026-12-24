@@ -40,6 +40,10 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <!-- The library switches this page on every time the app opens, and Android closes an app that names a page it doesn't have. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false" android:theme="@style/App">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="${siteUrl}" />
+        </activity>
         <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" android:exported="true">
             <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/pair_small" />
             <intent-filter>

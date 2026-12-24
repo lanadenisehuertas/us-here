@@ -13,10 +13,10 @@ android {
     compileSdk 36
     defaultConfig {
         applicationId 'us.here.app'
-        minSdk 29
+        minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
         buildConfigField 'String', 'SUPABASE_URL', '"' + config.supabaseUrl.trim() + '"'
         buildConfigField 'String', 'SUPABASE_KEY', '"' + config.supabaseKey.trim() + '"'
         buildConfigField 'String', 'SITE_URL', '"' + site + '"'
