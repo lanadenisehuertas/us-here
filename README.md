@@ -45,6 +45,7 @@ Use a dedicated [Supabase](https://supabase.com/dashboard) project. Keep persona
    26. [shots.sql](shots.sql) lets each of you send up to twelve photos a day.
    27. [link-2.sql](link-2.sql) makes one code enough for both of you.
    28. [account.sql](account.sql) lets a person delete their own account.
+   29. [widget-4.sql](widget-4.sql) lets a widget show two things at once.
 2. Open Authentication in the Supabase dashboard and set up who may come in.
    1. Under Sign In / Providers, keep email and password on and allow new users to sign up.
    2. Under Hooks, add a **Before User Created** hook with the Postgres function `public.guard_signups`. An account can then only be made while a code of yours is waiting.
@@ -208,7 +209,7 @@ Build updates on the same computer, because the phone only accepts an update sig
 
 ### Existing installations
 
-Back up the database and Storage files first. Keep the project, members and URL. Skip scripts already installed. If you have the supplied Promises starter with all three initial scripts, run save-day.sql, together.sql, avatars.sql, plans.sql, notices.sql, widget.sql, storage.sql, avatars-2.sql, promises-2.sql, notices-2.sql, places.sql, notices-3.sql, asks.sql, widget-2.sql, storage-2.sql, notes.sql, since.sql, widget-3.sql, link.sql, questions.sql, room.sql, glass.sql, shots.sql, link-2.sql and account.sql, in that order, before deploying the new site. The new migration adds fields, restricts writes to daily pointers and removes client deletion rights for daily images. It never deletes an image or renames a legacy path. If an upgrade fails, restore the previous static deployment with the same config. Leave additive database changes and saved content in place. Older clients can still post daily photos through the existing RPC.
+Back up the database and Storage files first. Keep the project, members and URL. Skip scripts already installed. If you have the supplied Promises starter with all three initial scripts, run save-day.sql, together.sql, avatars.sql, plans.sql, notices.sql, widget.sql, storage.sql, avatars-2.sql, promises-2.sql, notices-2.sql, places.sql, notices-3.sql, asks.sql, widget-2.sql, storage-2.sql, notes.sql, since.sql, widget-3.sql, link.sql, questions.sql, room.sql, glass.sql, shots.sql, link-2.sql, account.sql and widget-4.sql, in that order, before deploying the new site. The new migration adds fields, restricts writes to daily pointers and removes client deletion rights for daily images. It never deletes an image or renames a legacy path. If an upgrade fails, restore the previous static deployment with the same config. Leave additive database changes and saved content in place. Older clients can still post daily photos through the existing RPC.
 
 ## On your phones
 

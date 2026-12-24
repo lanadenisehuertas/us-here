@@ -33,9 +33,10 @@ test("no place, zeros and broken files are all simply no place", () => {
 });
 
 const data = (look) => ({ day: "2026-12-22", today: "2026-12-22", month: "kbmtnkbmtnkbmtnkbmtnkb", note: "Your jacket is still at my place and I am keeping it", song: { title: "A song with a long name", mine: false }, mine: true, theirs: false, my_color: "#f78b64", their_color: "#8636ce", their_name: "", next: { title: "A very long evening at the night market", day: "2026-12-26" }, date: "Tue, Dec 22", kept: 3, promise: "", photos: null, drawing: null, look: { layout: "pair", ground: "dark", foot: "date", title: "us, here", ...look } });
+const kinds = ["pair", "them", "drawn", "count", "since", "days", "note", "song", "promise"], layouts = [...kinds, ...kinds.flatMap((one) => kinds.filter((other) => other !== one).map((other) => one + "-" + other))];
 test("every widget stays inside its edges at every size", () => {
   for (const [width, height] of [[148, 148], [160, 180], [170, 170], [328, 110], [329, 155], [364, 170], [380, 400]])
-    for (const layout of ["pair", "them", "drawn", "count", "note", "days", "song", "promise"]) for (const style of ["soft", "dots"]) for (const foot of ["date", "promise", "kept", "none", "since"]) for (const title of ["us, here", "", "ñ & me forever"]) {
+    for (const layout of layouts) for (const style of ["soft", "dots"]) for (const ground of ["dark", "mine-clear"]) for (const foot of layout.includes("-") ? ["none"] : ["date", "promise", "kept", "none", "since"]) for (const title of ["us, here", "", "ñ & me forever"]) {
       const inside = (x, y, name) => assert.ok(x >= -.5 && y >= -.5 && x <= width + .5 && y <= height + .5, [name, width, height, layout, style, foot, title, x, y].join(" "));
       const wide = (text, size) => [...text].length * size * .6;
       paintWidget({
@@ -44,7 +45,7 @@ test("every widget stays inside its edges at every size", () => {
         box(x, y, w, h) { assert.ok(w > 0 && h > 0, "empty box"); inside(x, y, "box"); inside(x + w, y + h, "box"); },
         picture(_image, x, y, w, h) { inside(x, y, "picture"); inside(x + w, y + h, "picture"); },
         words(text, x, middle, size) { if (!text) return; inside(x, middle - size * .4, "words"); inside(x + wide(text, size), middle + size * .4, text); }
-      }, width, height, data({ layout, style, foot, title }));
+      }, width, height, data({ layout, style, ground, foot, title }));
     }
 });
 const { daysTogether, nextMark } = require("../site/since.js");

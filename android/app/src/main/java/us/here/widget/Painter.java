@@ -144,6 +144,12 @@ final class Painter {
             return null;
         }
     }
+    /** What a widget shows: one thing, or two of them like "them-note". A word this version doesn't know turns into the two photos. */
+    static List<String> shows(JSONObject snapshot) {
+        List<String> asked = List.of(look(snapshot, "layout", "pair").split("-"));
+        return asked.size() < 3 && THINGS.containsAll(asked) ? asked : List.of("pair");
+    }
+    private static final List<String> THINGS = List.of("pair", "them", "drawn", "count", "since", "days", "note", "song", "promise");
     private static String text(JSONObject from, String key, String fallback) { return from == null || from.isNull(key) || from.optString(key).isEmpty() ? fallback : from.optString(key); }
     private static String them(JSONObject snapshot) { return text(snapshot, "their_name", "them"); }
     private static String note(JSONObject snapshot) { return text(snapshot, "note", "No note from " + them(snapshot) + " yet."); }
@@ -160,7 +166,7 @@ final class Painter {
         JSONObject plan = next(snapshot);
         String line = look(snapshot, "foot", "date");
         // A promise is never said twice on one widget.
-        if (line.equals("promise") && look(snapshot, "layout", "pair").equals("promise")) line = "date";
+        if (line.equals("promise") && shows(snapshot).contains("promise")) line = "date";
         switch (line) {
             case "since": return together(snapshot);
             case "none": return new String[] {"", ""};
@@ -177,6 +183,11 @@ final class Painter {
             return new String[] {"", "Add your start date in Us"};
         }
     }
+    /** The days together as a big number. */
+    private static String[] since(JSONObject snapshot) {
+        String[] said = together(snapshot);
+        return said[0].isEmpty() ? new String[] {"?", "Set it in Us"} : said;
+    }
     /** The big number counts the days together if that is the bottom line. Otherwise it counts down to the next date, and with none planned what's already kept. */
     static String[] count(JSONObject snapshot) {
         if (look(snapshot, "foot", "date").equals("since") && !together(snapshot)[0].isEmpty()) return together(snapshot);
@@ -187,15 +198,42 @@ final class Painter {
         return away == 0 ? new String[] {"Today", plan.optString("title")} : new String[] {String.valueOf(away), (away == 1 ? "day to " : "days to ") + plan.optString("title")};
     }
     static String aheadWords(JSONObject snapshot, boolean signedIn) {
-        String[] said = signedIn && look(snapshot, "layout", "pair").equals("count") ? count(snapshot) : foot(snapshot, signedIn);
+        if (signedIn && shows(snapshot).size() > 1) return words(snapshot, shows(snapshot).get(1));
+        String kind = shows(snapshot).get(0);
+        String[] said = signedIn && kind.equals("count") ? count(snapshot) : signedIn && kind.equals("since") ? since(snapshot) : foot(snapshot, signedIn);
         if (said[1].isEmpty()) return "Open your dates";
         return said[0].isEmpty() ? said[1] : said[0] + (Character.isDigit(said[0].charAt(0)) ? " " : ": ") + said[1];
     }
     static String todayWords(JSONObject snapshot, boolean signedIn) {
         if (!signedIn) return "Us, Here. Not signed in";
-        String name = snapshot.optString("their_name"), layout = look(snapshot, "layout", "pair");
-        String main = layout.equals("note") ? note(snapshot) : layout.equals("promise") ? promise(snapshot) : layout.equals("song") ? song(snapshot) : "";
-        return "You: " + state(snapshot, "mine") + ". " + (name.isEmpty() ? "Them" : name) + ": " + state(snapshot, "theirs") + (main.isEmpty() ? "" : ". " + main);
+        List<String> kinds = shows(snapshot);
+        if (kinds.size() > 1) return words(snapshot, kinds.get(0));
+        String layout = kinds.get(0), main = List.of("note", "promise", "song").contains(layout) ? words(snapshot, layout) : "";
+        return words(snapshot, "pair") + (main.isEmpty() ? "" : ". " + main);
+    }
+    /** One thing in words, for screen readers. */
+    private static String words(JSONObject snapshot, String kind) {
+        String name = snapshot.optString("their_name"), theirs = (name.isEmpty() ? "Them" : name) + ": " + state(snapshot, "theirs");
+        return switch (kind) {
+            case "them" -> theirs;
+            case "drawn" -> "The two of you";
+            case "count" -> String.join(" ", count(snapshot));
+            case "since" -> String.join(" ", since(snapshot));
+            case "days" -> "This month";
+            case "note" -> note(snapshot);
+            case "song" -> song(snapshot);
+            case "promise" -> promise(snapshot);
+            default -> "You: " + state(snapshot, "mine") + ". " + theirs;
+        };
+    }
+    private static boolean named(float width, float height, JSONObject snapshot) {
+        return height >= 140 && !(shows(snapshot).size() > 1 && width < 220) && !look(snapshot, "title", "us, here").isEmpty();
+    }
+    /** Two things stand side by side where it is wide enough, and otherwise one above the other. */
+    static boolean beside(float width, float height, JSONObject snapshot) {
+        boolean close = height < 190;
+        float edge = close ? 14 : 16;
+        return width - edge * 2 > (height - edge * 2 - (named(width, height, snapshot) ? close ? 27 : 34 : 0)) * 1.3f;
     }
     private static String state(JSONObject snapshot, String who) { return in(snapshot, who) ? "photo is in" : "no photo yet"; }
     private static boolean in(JSONObject snapshot, String who) { return Store.path(snapshot, who) != null; }
@@ -356,11 +394,14 @@ final class Painter {
         float inset() { return tone.free ? 10 : 0; }
         void draw() {
             float inset = inset();
-            String layout = signedIn ? look(snapshot, "layout", "pair") : "pair", title = look(snapshot, "title", "us, here");
-            boolean known = List.of("them", "drawn", "count", "note", "days", "song", "promise").contains(layout), pair = !known, close = height < 190, named = height >= 140 && !title.isEmpty();
+            List<String> kinds = signedIn ? shows(snapshot) : List.of("pair");
+            // Two things need the room, so they leave out the bottom line, and a small widget its name as well.
+            boolean two = kinds.size() > 1, pair = kinds.contains("pair"), close = height < 190, named = named(width, height, snapshot);
+            String layout = two ? "" : kinds.get(0), title = look(snapshot, "title", "us, here");
+            boolean number = layout.equals("count") || layout.equals("since");
             boolean narrowSong = layout.equals("song") && width < 220;
             // Small widgets give a note or a promise the whole tile.
-            boolean bare = signedIn && (look(snapshot, "foot", "date").equals("none") || width < 220 && (layout.equals("note") || layout.equals("promise"))) && !layout.equals("count") && !narrowSong;
+            boolean bare = two || signedIn && (look(snapshot, "foot", "date").equals("none") || width < 220 && (layout.equals("note") || layout.equals("promise"))) && !number && !narrowSong;
             float edge = close ? 14 : 16, right = width - edge, top = edge, foot = close ? 38 : 48, floor = height - foot / 2, bottom = height - (bare ? edge : foot);
             pen.box(0, 0, width, height, 0, tone.sheet);
             if (named) {
@@ -386,24 +427,12 @@ final class Painter {
             float end = low ? right - 38 : right, room = bottom - top, across = right - edge;
             if (low) lights(right - 21, floor);
 
-            if (layout.equals("them")) slot(edge, top, across, room, "theirs");
-            else if (layout.equals("drawn")) {
-                int card = toward(tone.theirsAwake, Color.WHITE, .62f);
-                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : tone.thin(card));
-                Bitmap drawing = drawing(snapshot);
-                if (drawing != null) pen.picture(drawing, edge, top + 6, across, room - 6, 0, true);
-                else {
-                    face(edge, top, across / 2, room, "theirs", card);
-                    face(edge + across / 2, top, across / 2, room, "mine", card);
-                }
-            } else if (layout.equals("note") || layout.equals("promise")) {
-                // Words stand on a sheet in someone's color: a note on theirs, because it is from them, and a promise on yours.
-                boolean note = layout.equals("note");
-                float pad = Math.min(16, room / 6);
-                int own = note ? tone.theirsAwake : tone.mineAwake;
-                pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : tone.under(own));
-                pen.passage(note ? note(snapshot) : promise(snapshot), edge + pad, top + pad * .7f, across - pad * 2, room - pad * 1.4f, dots ? tone.on : inkOn(own), 32);
-            } else if (layout.equals("days")) month(edge, top, across, room);
+            if (two) {
+                boolean beside = beside(width, height, snapshot);
+                float w = beside ? (across - 8) / 2 : across, h = beside ? room : (room - 8) / 2;
+                panel(kinds.get(0), edge, top, w, h);
+                panel(kinds.get(1), right - w, bottom - h, w, h);
+            } else if (!number && !layout.equals("song")) panel(layout, edge, top, across, room);
             else if (layout.equals("song")) {
                 float r = room / 2;
                 if (narrowSong) record(edge + across / 2, top + r, Math.min(r, across / 2));
@@ -415,8 +444,8 @@ final class Painter {
                     pen.passage(song(snapshot), from, top + pad, right - from - inset, room - pad * 2 - (said.isEmpty() ? 0 : 24), tone.ink, 26);
                     pen.words(pen.fit(said, 15, right - from - inset, false), from, bottom - pad - 12, 15, tone.soft, false);
                 }
-            } else if (layout.equals("count")) {
-                String[] said = count(snapshot);
+            } else {
+                String[] said = layout.equals("since") ? since(snapshot) : count(snapshot);
                 float free = across - inset * 2, size = Math.min(room / .84f, free / (pen.width(said[0], 100, true) / big / 100)) / big, step = Math.min(room / 8, free / (said[0].length() * 6 - 1)), used = (dots ? matrixWidth(said[0], step) : pen.width(said[0], size, true)) + inset * 2;
                 if (tone.free) pen.box(edge, top, used, room, corner(used, room), tone.pill);
                 if (dots) pen.matrix(said[0], edge + inset, top + room / 2, step, tone.ink); else pen.words(said[0], edge + inset, top + room / 2, size, tone.ink, true);
@@ -430,10 +459,6 @@ final class Painter {
                 back(edge, floor, pen.width(line, 17, true), 17);
                 pen.words(line, edge + inset, floor, 17, tone.ink, true);
                 return;
-            } else {
-                float wide = (across - 8) / 2;
-                slot(edge, top, wide, room, "mine");
-                slot(right - wide, top, wide, room, "theirs");
             }
             if (bare) return;
             String[] said = narrowSong ? new String[] {"", song(snapshot)} : foot(snapshot, signedIn);
@@ -441,10 +466,60 @@ final class Painter {
             float ahead = !lead ? 0 : dots ? matrixWidth(said[0], 1.9f) : pen.width(said[0], 15, true), after = edge + inset + (lead ? ahead + (dots ? 10 : 7) : 0);
             // On a narrow widget the countdown stands alone rather than beside two letters of the title.
             String line = end - inset - after >= 60 ? pen.fit(said[1], 15, end - inset - after, false) : "";
+            if (lead && !line.isEmpty() && !line.equals(said[1]) && said[1].endsWith(" together")) line = said[1].split(" ")[0];
             float all = line.isEmpty() ? ahead : after - edge - inset + pen.width(line, 15, false);
             if (all > 0) back(edge, floor, all, 15);
             if (lead && dots) pen.matrix(said[0], edge + inset, floor, 1.9f, tone.ink); else if (lead) pen.words(said[0], edge + inset, floor, 15, tone.ink, true);
             if (!line.isEmpty()) pen.words(line, after, floor, 15, lead || look(snapshot, "foot", "date").equals("promise") ? tone.ink : tone.soft, false);
+        }
+        /** One thing in one box. Two of these make a widget of two things. */
+        void panel(String kind, float x, float y, float w, float h) {
+            switch (kind) {
+                case "them": slot(x, y, w, h, "theirs"); return;
+                case "days": month(x, y, w, h); return;
+                case "pair": {
+                    boolean beside = w >= h * .9f;
+                    float pw = beside ? (w - 8) / 2 : w, ph = beside ? h : (h - 8) / 2;
+                    slot(x, y, pw, ph, "mine");
+                    slot(x + w - pw, y + h - ph, pw, ph, "theirs");
+                    return;
+                }
+                case "drawn": {
+                    int card = toward(tone.theirsAwake, Color.WHITE, .62f);
+                    pen.box(x, y, w, h, corner(w, h), dots ? tone.tile : tone.thin(card));
+                    Bitmap drawing = drawing(snapshot);
+                    if (drawing != null) { pen.picture(drawing, x, y + 6, w, h - 6, 0, true); return; }
+                    face(x, y, w / 2, h, "theirs", card);
+                    face(x + w / 2, y, w / 2, h, "mine", card);
+                    return;
+                }
+                case "note": case "promise": {
+                    // Words stand on a sheet in someone's color: a note on theirs, because it is from them, and a promise on yours.
+                    boolean note = kind.equals("note");
+                    float pad = Math.min(16, h / 6);
+                    int own = note ? tone.theirsAwake : tone.mineAwake;
+                    pen.box(x, y, w, h, corner(w, h), dots ? tone.tile : tone.under(own));
+                    pen.passage(note ? note(snapshot) : promise(snapshot), x + pad, y + pad * .7f, w - pad * 2, h - pad * 1.4f, dots ? tone.on : inkOn(own), 32);
+                    return;
+                }
+                default: break;
+            }
+            // A number or a song is about both of you, so it stands on a plain tile.
+            float pad = Math.min(12, h / 7);
+            pen.box(x, y, w, h, corner(w, h), tone.tile);
+            if (kind.equals("song")) {
+                boolean low = w > h * 1.7f;
+                float r = low ? h / 2 - pad * .8f : Math.min(w / 2 - pad, (h - pad * 1.7f - 20 * big) / 2), from = x + pad + r * 2 + 8;
+                record(low ? x + pad * .8f + r : x + w / 2, low ? y + h / 2 : y + pad * .8f + r, r);
+                if (low) { pen.passage(song(snapshot), from, y + pad * .6f, x + w - pad - from, h - pad * 1.2f, tone.on, 22); return; }
+                String line = pen.fit(song(snapshot), 14, w - pad * 2, true);
+                pen.words(line, x + (w - pen.width(line, 14, true)) / 2, y + h - pad * .7f - 10 * big, 14, tone.on, true);
+                return;
+            }
+            String[] said = kind.equals("since") ? since(snapshot) : count(snapshot);
+            float free = w - pad * 2, high = h - pad * 1.6f - 18 * big, size = Math.min(high / .8f, free / (pen.width(said[0], 100, true) / big / 100)) / big, step = Math.min(high / 8, free / (said[0].length() * 6 - 1));
+            if (dots) pen.matrix(said[0], x + pad, y + pad * .8f + high / 2, step, tone.on); else pen.words(said[0], x + pad, y + pad * .8f + high / 2, size, tone.on, true);
+            pen.words(pen.fit(said[1], 14, free, true), x + pad, y + h - pad * .8f - 8 * big, 14, tone.on, true);
         }
         /** The month so far. Theirs sits high on the left, yours low on the right, and a ring means the day was kept. */
         void month(float edge, float top, float across, float room) {

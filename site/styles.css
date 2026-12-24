@@ -874,14 +874,21 @@ button.row:active{transform:none;opacity:.6}
   .widget-live h3{scroll-margin-top:290px}
 }
 /* Behind a see-through widget there is a wallpaper, so what it lets in can be seen. */
-#widget-sheet[data-clear] :is(.widget-stage,.widget-styles canvas,.widget-layouts canvas,.widget-grounds i,.widget-buttons canvas){background:radial-gradient(60% 46% at 78% 26%,#ffe08a 38%,#0000 40%),radial-gradient(90% 60% at 18% 112%,#2f8f83 60%,#0000 61%),radial-gradient(90% 56% at 88% 116%,#f2796b 60%,#0000 61%),linear-gradient(#6fa8f5,#f7c6d8)}
+#widget-sheet{--wallpaper:radial-gradient(60% 46% at 78% 26%,#ffe08a 38%,#0000 40%),radial-gradient(90% 60% at 18% 112%,#2f8f83 60%,#0000 61%),radial-gradient(90% 56% at 88% 116%,#f2796b 60%,#0000 61%),linear-gradient(#6fa8f5,#f7c6d8)}
+#widget-sheet[data-clear] :is(.widget-stage,.widget-styles canvas,.widget-layouts canvas,.widget-grounds i,.widget-buttons canvas){background:var(--wallpaper)}
+.widget-sets [data-clear] canvas{background:var(--wallpaper)}
 [data-theme=nothing] #widget-sheet:not([data-clear]) .widget-stage{background:radial-gradient(circle,#ffffff1f 1.100px,#0000 1.500px) 0 0/11px 11px,var(--field)}
 #widget-view{display:block;width:100%;max-width:338px;aspect-ratio:338/158;border-radius:28px;box-shadow:0 16px 30px -20px #2a114066}
 #widget-view.small{width:158px;aspect-ratio:1}
 #widget-size{margin-top:10px}
 .widget-layouts,.widget-grounds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.widget-layouts{grid-template-columns:repeat(3,minmax(0,1fr))}
 .widget-layouts button,.widget-grounds button{display:grid;justify-items:center;align-content:start;gap:6px;padding:5px 4px 9px;font-size:.8rem;line-height:1.1;border-radius:28px;background:none;box-shadow:none}
 .widget-layouts canvas{width:100%;aspect-ratio:1;border-radius:22px}
+.widget-sets{display:flex;gap:4px;margin:8px -20px 0;padding:0 14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:14px;scrollbar-width:none;overscroll-behavior-x:contain}
+.widget-sets::-webkit-scrollbar{display:none}
+.widget-sets button{flex:none;display:grid;gap:7px;width:196px;padding:6px 6px 11px;border-radius:28px;background:none;box-shadow:none;font-size:.9rem;line-height:1.2;scroll-snap-align:start}
+.widget-sets canvas{width:100%;aspect-ratio:338/158;border-radius:22px}
 .widget-styles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
 .widget-styles button{display:grid;gap:9px;padding:8px 8px 12px;border-radius:36px;background:none;line-height:1.15}
 .widget-styles canvas{width:100%;aspect-ratio:1;border-radius:28px}
@@ -895,7 +902,7 @@ button.row:active{transform:none;opacity:.6}
 .widget-grounds i:after{content:"";display:block;height:100%;border-radius:50%;background:var(--fill);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 30%,#0000)}
 .widget-feet{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 22px}
 .widget-feet button{flex:1 1 auto}
-:is(.widget-styles,.widget-layouts,.widget-grounds,.widget-feet) [aria-pressed=true]{background:var(--chosen);color:var(--on-chosen)}
+:is(.widget-sets,.widget-styles,.widget-layouts,.widget-grounds,.widget-feet) [aria-pressed=true]{background:var(--chosen);color:var(--on-chosen)}
 [data-theme=nothing] .stage h1:not(#_),[data-theme=nothing] .view-head h1:not(#_),[data-theme=nothing] #chip-number{font-family:Doto,Gabarito,monospace;font-weight:900;letter-spacing:-.02em;-webkit-text-stroke:.03em currentColor}
 [data-theme=nothing] .stage h1{font-size:clamp(1.9rem,9.2vw,2.4rem);line-height:1.06}
 #storage-meter{height:8px;margin:2px 0 8px 46px;border-radius:99px;overflow:hidden;background:var(--glass)}
