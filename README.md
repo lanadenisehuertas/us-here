@@ -207,6 +207,16 @@ Build updates on the same computer, because the phone only accepts an update sig
 
 **Us → Your photos and copy → Download everything** makes one zip on the phone with every photo and all the words. Do this now and then, and always before running SQL on an existing project. The free storage holds 1 GB. Set `storageGb` in `android/us-here.properties` if yours is larger, or add stores as above.
 
+### The page about the app
+
+[landing](landing) is one page that shows what the app does, from morning to night. It draws with the app's own files, so the characters, the clothes, the garden and the widgets on it are the real ones, and a visitor's two colors change all of it. It has made-up people and photos only. Its button opens the sample on your site.
+
+```sh
+node tools/stage-landing.mjs ../us-here-landing/site
+```
+
+That folder is a site of its own. Put it online under its own address, never over the app.
+
 ### Existing installations
 
 Back up the database and Storage files first. Keep the project, members and URL. Skip scripts already installed. If you have the supplied Promises starter with all three initial scripts, run save-day.sql, together.sql, avatars.sql, plans.sql, notices.sql, widget.sql, storage.sql, avatars-2.sql, promises-2.sql, notices-2.sql, places.sql, notices-3.sql, asks.sql, widget-2.sql, storage-2.sql, notes.sql, since.sql, widget-3.sql, link.sql, questions.sql, room.sql, glass.sql, shots.sql, link-2.sql, account.sql and widget-4.sql, in that order, before deploying the new site. The new migration adds fields, restricts writes to daily pointers and removes client deletion rights for daily images. It never deletes an image or renames a legacy path. If an upgrade fails, restore the previous static deployment with the same config. Leave additive database changes and saved content in place. Older clients can still post daily photos through the existing RPC.

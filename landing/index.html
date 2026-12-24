@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+  <title>Us, Here: an app for exactly two people</title>
+  <meta name="description" content="One photo each a day, a map of the days you keep, and widgets on both your phones. Pick your two colors and try the sample.">
+  <meta property="og:title" content="Us, Here: an app for exactly two people">
+  <meta property="og:description" content="One photo each a day, a map of the days you keep, and widgets on both your phones.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#edc1e8">
+  <link rel="icon" href="../site/icon-192.png">
+  <link rel="apple-touch-icon" href="../site/apple-touch-icon.png">
+  <link rel="preload" href="../site/vendor/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./landing.css">
+  <script defer src="../site/art.js"></script>
+  <script defer src="../site/avatar.js"></script>
+  <script defer src="../site/wardrobe.js"></script>
+  <script defer src="../site/worlds.js"></script>
+  <script defer src="../site/widget-paint.js"></script>
+  <script defer src="../site/widget.js"></script>
+  <script defer src="../site/scene.js"></script>
+  <script defer src="./landing.js"></script>
+</head>
+<body>
+<main>
+  <section class="hour hero" data-hour="dawn">
+    <div class="inside" data-sky></div>
+    <div class="wide">
+      <div class="say">
+        <p class="brand">us, here</p>
+        <h1>An app for exactly two people.</h1>
+        <p class="lead">One photo each, every day. Theirs stays covered until yours is in.</p>
+        <a class="go" href="../site/#peek">Try the sample</a>
+      </div>
+      <div class="stage" id="stage">
+        <div id="scene" aria-hidden="true"></div>
+        <div class="gap" data-gap="them"></div>
+        <div class="day">
+          <figure class="print me"><button id="daily-mine" type="button"></button><figcaption>You</figcaption></figure>
+          <figure class="print them"><div id="daily-theirs"></div><figcaption>Them</figcaption></figure>
+        </div>
+        <div class="gap" data-gap="me"></div>
+        <svg id="arms" aria-hidden="true"></svg>
+      </div>
+      <div id="colors">
+        <p>Pick your two colors. The page is drawn in them, and so is the app.</p>
+        <fieldset data-who="them"><legend>Them</legend></fieldset>
+        <fieldset data-who="me"><legend>You</legend></fieldset>
+      </div>
+    </div>
+  </section>
+
+  <section class="hour tray meadow" data-hour="day" data-holder="them" style="--at:18%">
+    <div class="inside" data-sky><div class="hill"></div></div>
+    <div class="wide">
+      <div class="say">
+        <h2>You dress them. They dress you.</h2>
+        <p class="lead">Nobody picks their own clothes. Tap either one for another outfit.</p>
+      </div>
+      <button class="model" id="model-them" type="button" aria-label="Another outfit for them"></button>
+      <button class="model" id="model-me" type="button" aria-label="Another outfit for you"></button>
+    </div>
+  </section>
+
+  <section class="hour tray atlas" data-hour="day" data-holder="both">
+    <div class="inside" id="land"></div>
+    <div class="line" id="line" aria-hidden="true"></div>
+    <div class="wide">
+      <div class="say paper">
+        <h2>The days you keep hang on your map.</h2>
+        <p class="lead">Every kept day has its place. Press play and the whole trip becomes a film you can save.</p>
+        <button class="go" id="trip" type="button">Play the trip</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="hour tray homes" data-hour="dusk" data-holder="me" style="--at:80%">
+    <div class="inside"></div>
+    <div class="wide">
+      <div class="say">
+        <h2>Always one glance away.</h2>
+        <p class="lead">Widgets for Android, and for iPhone through the free Scriptable app. Pick a look, the app draws the rest.</p>
+        <div class="chips" id="looks" role="group" aria-label="Widget looks"></div>
+      </div>
+      <div class="phones">
+        <div class="phone round"><b class="clock">9:41</b><canvas id="widget-round" role="img"></canvas><div class="apps" aria-hidden="true"></div></div>
+        <div class="phone dots"><b class="clock">9:41</b><canvas id="widget-dots" role="img"></canvas><div class="apps" aria-hidden="true"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="hour tray asks" data-hour="dusk" data-holder="them" style="--at:26%">
+    <div class="inside"></div>
+    <div class="wide">
+      <h2>A hug is one tap away.</h2>
+      <div class="things">
+        <button class="thing hug" type="button"><span class="art"></span><b>Hug, please</b><small data-after="Hug on its way.">Ask for one</small></button>
+        <button class="thing note" type="button"><span class="art">Your jacket’s still here. I’m keeping it.</span><small data-after="Sent. It flew off.">Leave a note</small></button>
+        <button class="thing song" type="button"><span class="art"></span><small data-after="Playing">Send a song</small></button>
+        <button class="thing date" type="button"><span class="art"><i>In 5 days</i>Night market, then the pier</span><small data-after="It’s on.">Plan a date</small></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="hour tray grown" data-hour="dusk" data-holder="me" style="--at:62%">
+    <div class="inside" data-sky></div>
+    <div class="wide">
+      <div class="say">
+        <h2>Promises grow here.</h2>
+        <p class="lead">Tap a sprout to keep it. The trees are promises for always.</p>
+      </div>
+    </div>
+    <div class="bed" id="bed"></div>
+  </section>
+
+  <section class="hour tray night" data-hour="night">
+    <div class="inside" data-sky></div>
+    <div class="wide">
+      <h2>Room for two, and no more.</h2>
+      <p class="lead">One of you makes a code, the other types it in. After that, nobody else can join. This one is taken, but the sample is open to everyone.</p>
+      <div class="code" aria-hidden="true"></div>
+      <a class="go" href="../site/#peek">Try the sample</a>
+      <p class="small">It runs in your browser and forgets everything when you close it.</p>
+    </div>
+    <div class="sleepers" id="sleepers" aria-hidden="true"></div>
+  </section>
+</main>
+<noscript><p class="plain">This page is drawn by a script. Turn scripts on to see it.</p></noscript>
+</body>
+</html>

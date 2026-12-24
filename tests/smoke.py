@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort). Without it, every part runs in order.
+PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -1399,7 +1399,97 @@ def comfort(browser):
         it.end()
 
 
-parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort}
+def landing(browser):
+    # The page about the app lies beside it, so it is served from the top of the checkout.
+    top = root.parent
+
+    def file(route):
+        found = (top / route.request.url.split("#")[0].split("?")[0].split("/", 3)[3]).resolve()
+        if found.is_dir():
+            found = found / "index.html"
+        if top not in found.parents or found.parts[len(top.parts)] not in ("landing", "site") or not found.is_file():
+            return route.abort()
+        route.fulfill(path=found)
+
+    def tap(node):
+        # A focused control is never left under the next part, and a finger only taps what it sees.
+        node.focus()
+        node.page.wait_for_timeout(100)
+        node.click()
+
+    for width, height in [(320, 640), (375, 812), (768, 1024), (1440, 900)]:
+        errors = []
+        context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="no-preference" if width == 375 else "reduce")
+        context.route("https://**/*", file)
+        p = context.new_page()
+        p.on("pageerror", lambda error: errors.append(str(error)))
+        p.on("console", lambda said: errors.append(said.text) if said.type == "error" else None)
+        p.goto("https://pair.test/landing/")
+        until(p, "() => document.querySelectorAll('#looks button').length === 6")
+        assert p.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, width
+        # Everything to tap is large enough, and no words run out of the screen.
+        small = p.evaluate("[...document.querySelectorAll('main button, main a')].filter(n => Math.min(n.offsetWidth, n.offsetHeight) < 44).map(n => n.outerHTML.slice(0, 80))")
+        assert not small, small
+        cut = p.evaluate("[...document.querySelectorAll('h1,h2,.lead,.small,#colors,.model,.phone canvas,.thing,.code')].filter(n => { const r = n.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }).map(n => n.className + n.tagName + n.id)")
+        assert not cut, (width, cut)
+        # Theirs stays covered until yours is in.
+        assert p.locator("#daily-theirs[data-covered]").count() == 1
+        tap(p.locator("#daily-mine"))
+        assert p.locator("#daily-theirs[data-covered]").count() == 0
+        assert p.locator("#daily-mine img").count() == 1
+        # Two colors, and the land, the characters and the widgets follow. Both may be the same.
+        before = p.evaluate("[document.querySelector('.hero').style.getPropertyValue('--sky'), document.getElementById('widget-round').toDataURL()]")
+        for who in ("them", "me"):
+            choice = p.locator("#colors [data-who=" + who + "] input").nth(4)
+            choice.focus()
+            p.keyboard.press("Space")
+            expect(choice).to_be_checked()
+        after = p.evaluate("[document.querySelector('.hero').style.getPropertyValue('--sky'), document.documentElement.style.getPropertyValue('--them'), document.documentElement.style.getPropertyValue('--me')]")
+        assert after[0] != before[0] and after[1] != after[2], after
+        for who in ("them", "me"):
+            model = p.locator("#model-" + who)
+            look = model.inner_html()
+            tap(model)
+            assert model.inner_html() != look
+        tap(p.locator("#trip"))
+        expect(p.locator("#trip")).to_have_text(re.compile("Travelling|Play it again"))
+        shown = p.evaluate("document.getElementById('widget-dots').toDataURL()")
+        tap(p.locator("#looks button").nth(2))
+        assert p.locator("#looks [aria-pressed=true]").count() == 1
+        assert p.evaluate("document.getElementById('widget-dots').toDataURL()") != shown
+        tap(p.locator(".thing.song"))
+        expect(p.locator(".thing.song small")).to_have_text("Playing")
+        tap(p.locator(".thing.note"))
+        expect(p.locator(".thing.note small")).to_have_text("Leave a note")
+        sprouts = p.locator("#bed .plant[role=button]")
+        count = sprouts.count()
+        sprouts.nth(count // 2).focus()
+        p.keyboard.press("Enter")
+        expect(sprouts).to_have_count(count - 1)
+        assert p.evaluate("document.activeElement.matches('#bed .plant[role=button]')")
+        expect(p.locator("#trip")).to_have_text("Play it again")
+        # With the Tab key, forward and back, nothing that has the focus lies under the next part.
+        for key in ("Tab", "Shift+Tab") if width in (320, 1440) else ():
+            p.evaluate("scrollTo(0, " + ("0" if key == "Tab" else "document.body.scrollHeight") + ")")
+            p.locator("main a").nth(0 if key == "Tab" else 1).focus()
+            for _ in range(24):
+                p.keyboard.press(key)
+                seen = """() => {
+                    const n = document.activeElement, r = n.getBoundingClientRect(), on = document.elementFromPoint(r.x + r.width / 2, Math.min(innerHeight - 1, Math.max(0, r.y + r.height / 2)));
+                    return !n.closest("main") || Boolean(on) && on.closest(".hour") === n.closest(".hour");
+                }"""
+                p.wait_for_timeout(40)
+                try:
+                    p.evaluate(seen) or until(p, seen)
+                except AssertionError:
+                    raise AssertionError((width, key, "is covered", p.evaluate("document.activeElement.outerHTML.slice(0, 90)")))
+        # Every part can be read to its end before the next one covers it.
+        assert p.evaluate("[...document.querySelectorAll('.hour')].every(n => Math.abs(parseFloat(n.style.getPropertyValue('--stick')) - Math.min(0, innerHeight - n.offsetHeight)) < 2)")
+        assert not errors, errors
+        context.close()
+
+
+parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")
