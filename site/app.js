@@ -188,9 +188,9 @@ function showSince() {
 async function loadSince() {
   const owner = user, { data, error } = await client.rpc("pair_since").then((result) => result, (failure) => ({ error: failure }));
   if (user !== owner) return;
-  // Before since.sql has run there is nothing to set.
-  $("since-open").hidden = Boolean(error);
-  since = error ? null : data ?? null;
+  // Before since.sql has run there is nothing to set. Without a connection, what is known stays.
+  $("since-open").hidden = Boolean(error) && !since;
+  if (!error) since = data ?? null;
   showSince();
   renderToday();
 }
@@ -1594,6 +1594,9 @@ function syncGallery(change) {
 }
 async function refreshAll() {
   syncGallery();
+  // A phone that slept heard nothing: a new look, name or start date may be waiting too.
+  void loadPeople().catch(() => {});
+  void loadSince();
   await Promise.all([refreshToday(), promiseBook?.refresh(), planBook?.refresh(), asks?.refresh(), questions?.refresh(), view === "gallery" ? calendar.refresh() : null]);
 }
 window.addEventListener("hashchange", () => {
