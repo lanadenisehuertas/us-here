@@ -1,12 +1,20 @@
 "use strict";
 // The widget tray in Us. It draws the real thing with widget-paint.js, so what you pick here is what the phone shows.
 const widgetChoices = {
-  layout: [["pair", "Both photos"], ["them", "Just theirs"], ["count", "Countdown"], ["note", "Their note"], ["drawn", "Us, drawn"], ["days", "This month"], ["song", "Last song"], ["promise", "Promise"]],
+  layout: [["pair", "Both photos"], ["them", "Just theirs"], ["drawn", "Us, drawn"], ["count", "Countdown"], ["since", "Together"], ["days", "This month"], ["note", "Their note"], ["song", "Last song"], ["promise", "Promise"]],
   style: [["soft", "Soft", "Round and full of color"], ["dots", "Dots", "Dot matrix, for a Nothing phone"]],
   ground: [["dark", "Dark"], ["paper", "Light"], ["theirs", "Their color"], ["mine", "Your color"]],
   veil: [["", "Solid"], ["glass", "A little"], ["clear", "A lot"]],
   foot: [["since", "Together"], ["date", "Next date"], ["promise", "Promise"], ["kept", "Days kept"], ["none", "Nothing"]]
 };
+// Whole looks for one tap. Each one goes well together and differs from the others in what it shows and in how it looks.
+const widgetSets = [
+  ["Daily", { layout: "pair", style: "soft", ground: "dark", foot: "date" }], ["Love letter", { layout: "them-note", style: "soft", ground: "paper", foot: "none" }],
+  ["Clear", { layout: "pair", style: "soft", ground: "dark-clear", foot: "since" }], ["Mixtape", { layout: "them-song", style: "soft", ground: "theirs", foot: "none" }],
+  ["Dot matrix", { layout: "pair-days", style: "dots", ground: "dark", foot: "none" }], ["Day count", { layout: "since-drawn", style: "soft", ground: "mine", foot: "none" }],
+  ["Next up", { layout: "count-pair", style: "soft", ground: "paper-glass", foot: "none" }], ["Pinky swear", { layout: "drawn-promise", style: "soft", ground: "theirs-clear", foot: "none" }],
+  ["Quiet dots", { layout: "since-note", style: "dots", ground: "dark-clear", foot: "none" }], ["Our month", { layout: "days-drawn", style: "soft", ground: "mine-glass", foot: "none" }]
+];
 const widgetStart = { layout: "pair", ground: "dark", foot: "date", title: "us, here", style: "soft" };
 
 // The canvas side of the pen that widget-paint.js draws with.
@@ -40,7 +48,7 @@ function drawWidget(canvas, width, height, data, button) {
 function createWidget(client, { people, data, settings, go }) {
   const byId = (id) => document.getElementById(id);
   const group = byId("widget-sheet"), canvas = byId("widget-view"), title = byId("widget-title"), message = byId("widget-message"), copy = byId("copy-iphone");
-  const lists = [["layout", "widget-layouts"], ["ground", "widget-grounds"], ["veil", "widget-veils"], ["foot", "widget-feet"], ["style", "widget-styles"]];
+  const lists = [["layout", "widget-layouts"], ["beside", "widget-besides"], ["ground", "widget-grounds"], ["veil", "widget-veils"], ["foot", "widget-feet"], ["style", "widget-styles"]];
   let owner = null, look = { ...widgetStart }, ready = false, wide = true, drawing = null, drawnOf = "", savedOf = null, extra = {}, timer = 0, script = null, saving = Promise.resolve();
 
   /* The two of you, as one small picture both phones can show */
@@ -66,11 +74,14 @@ function createWidget(client, { people, data, settings, go }) {
       } finally { URL.revokeObjectURL(url); }
       paint();
     }
-    if (!ready || look.layout !== "drawn" || savedOf === of) return;
+    if (!ready || !shows().includes("drawn") || savedOf === of) return;
     const { error } = await client.rpc("save_widget_drawing", { p_drawn: drawing.toDataURL("image/png").split(",")[1], p_of: of });
     if (person === owner && !error) savedOf = of;
   }
 
+  const shows = () => look.layout.split("-");
+  // Theirs is in "both photos" already.
+  const same = (one, other) => one === other || ["pair", "them"].includes(one) && ["pair", "them"].includes(other);
   function facts() { return { ...data(), ...extra, look, drawing }; }
   function paint() {
     if (!owner || !group.open) return;
@@ -79,6 +90,7 @@ function createWidget(client, { people, data, settings, go }) {
     drawWidget(canvas, ...size, now);
     canvas.setAttribute("aria-label", "Your widget. " + widgetLabel(now));
     for (const button of byId("widget-layouts").children) drawWidget(button.querySelector("canvas"), 158, 158, { ...now, look: { ...look, layout: button.dataset.value, foot: "none" } });
+    for (const [at, [, set]] of widgetSets.entries()) drawWidget(byId("widget-sets").children[at].querySelector("canvas"), 338, 158, { ...now, look: { ...look, ...set } });
     for (const button of byId("widget-styles").children) drawWidget(button.querySelector("canvas"), 158, 158, { ...now, look: { ...look, style: button.dataset.value } });
     for (const button of byId("widget-buttons").children) drawWidget(button.querySelector("canvas"), 60, 60, now, button.dataset.kind);
     const [, how] = parts();
@@ -91,10 +103,12 @@ function createWidget(client, { people, data, settings, go }) {
   // The color and how see-through it is are two choices, kept as one word: "dark", "dark-glass" or "dark-clear".
   const parts = () => { const [ground, how = ""] = look.ground.split("-"); return [ground, how]; };
   function mark() {
-    const [ground, veil] = parts(), now = { ...look, ground, veil };
+    const [ground, veil] = parts(), [layout, beside = ""] = shows(), now = { ...look, ground, veil, layout, beside };
     for (const [key, list] of lists)
       for (const button of byId(list).children) button.setAttribute("aria-pressed", String(button.dataset.value === now[key]));
-    byId("widget-feet").parentNode.hidden = look.layout === "count";
+    for (const button of byId("widget-besides").children) button.hidden = same(button.dataset.value, layout);
+    for (const [at, [, set]] of widgetSets.entries()) byId("widget-sets").children[at].setAttribute("aria-pressed", String(Object.keys(set).every((key) => set[key] === look[key])));
+    byId("widget-feet").parentNode.hidden = Boolean(beside) || layout === "count" || layout === "since";
     if (document.activeElement !== title) title.value = look.title;
   }
   async function save() {
@@ -108,13 +122,14 @@ function createWidget(client, { people, data, settings, go }) {
     if (person !== owner) return;
     // Something newer was picked meanwhile, so its own save will answer.
     if (Object.keys(wanted).some((key) => wanted[key] !== look[key])) return;
-    message.textContent = error?.code === "23514" ? "This look needs glass.sql. Run it once in your database, then pick it again." : error ? "Didn’t save. Check your connection and pick it again." : "Saved. Your home screen follows soon.";
+    message.textContent = error?.code === "23514" ? "This look needs widget-4.sql. Run it once in your database, then pick it again." : error ? "Didn’t save. Check your connection and pick it again." : "Saved. Your home screen follows soon.";
     if (!error) await sketch().catch(() => {});
   }
   // Quick taps end up as one save, and saves never overtake each other.
-  function change(key, value) {
-    if (look[key] === value) return;
-    look = { ...look, [key]: value };
+  const change = (key, value) => wear({ [key]: value });
+  function wear(picked) {
+    if (Object.keys(picked).every((key) => look[key] === picked[key])) return;
+    look = { ...look, ...picked };
     mark();
     paint();
     if (!ready) return;
@@ -122,7 +137,7 @@ function createWidget(client, { people, data, settings, go }) {
     timer = setTimeout(() => { saving = saving.then(save); }, 500);
   }
   for (const [key, list] of lists) {
-    byId(list).replaceChildren(...widgetChoices[key].map(([value, words, more]) => {
+    byId(list).replaceChildren(...(key === "beside" ? [["", "Nothing"], ...widgetChoices.layout] : widgetChoices[key]).map(([value, words, more]) => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.value = value;
@@ -131,13 +146,21 @@ function createWidget(client, { people, data, settings, go }) {
       button.append(Object.assign(document.createElement("span"), { textContent: words }));
       if (more) button.lastChild.append(Object.assign(document.createElement("small"), { textContent: more }));
       button.onclick = () => {
-        const [ground, veil] = parts();
+        const [ground, veil] = parts(), [layout, beside] = shows();
         feel.play("pick");
-        if (key === "ground") change("ground", value + (veil && "-" + veil)); else if (key === "veil") change("ground", ground + (value && "-" + value)); else change(key, value);
+        if (key === "layout") change("layout", beside && !same(value, beside) ? value + "-" + beside : value); else if (key === "beside") change("layout", layout + (value && "-" + value)); else if (key === "ground") change("ground", value + (veil && "-" + veil)); else if (key === "veil") change("ground", ground + (value && "-" + value)); else change(key, value);
       };
       return button;
     }));
   }
+  byId("widget-sets").replaceChildren(...widgetSets.map(([name, set]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.toggleAttribute("data-clear", set.ground.includes("-"));
+    button.append(Object.assign(document.createElement("canvas"), { ariaHidden: "true" }), Object.assign(document.createElement("span"), { textContent: name }));
+    button.onclick = () => { feel.play("pick"); wear(set); };
+    return button;
+  }));
   // Tapping one here does what it does on the home screen, so it can be tried before it is added.
   byId("widget-buttons").replaceChildren(...Object.entries(widgetButtons).map(([kind, [name, place]]) => {
     const button = document.createElement("button");
@@ -245,7 +268,7 @@ function createWidget(client, { people, data, settings, go }) {
       ready = true;
       mark();
       paint();
-      if (look.layout === "drawn") void sketch().catch(() => {});
+      if (shows().includes("drawn")) void sketch().catch(() => {});
     },
     // New clothes or colors: redraw, and send the new picture only if the widget shows it.
     dressed() { if (owner && (group.open || look.layout === "drawn")) void sketch().catch(() => {}); },

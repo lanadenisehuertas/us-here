@@ -820,7 +820,7 @@ def widget(browser):
     p.click("#open-widgets")
     # One style for everyone, one for a Nothing phone, and a script or an app for each phone.
     expect(p.locator("#widget-styles button")).to_have_count(2)
-    expect(p.locator("#widget-layouts button")).to_have_count(8)
+    expect(p.locator("#widget-layouts button")).to_have_count(9)
     expect(p.locator("#phone-iphone")).to_be_visible()
     p.click('#widget-phone [data-phone="android"]')
     expect(p.locator("#phone-iphone")).to_be_hidden()
@@ -852,9 +852,24 @@ def widget(browser):
     it.until("client.rpc('widget_look').then(({ data }) => data[0].ground.endsWith('-clear'))")
     assert p.evaluate(opaque) < 255
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    # Two things in one widget, and whole looks for one tap.
+    p.locator("#widget-layouts button", has_text="Their note").click()
+    expect(p.locator("#widget-besides button", has_text="Their note")).to_be_hidden()
+    p.locator("#widget-besides button", has_text="Last song").click()
+    it.until("client.rpc('widget_look').then(({ data }) => data[0].layout === 'note-song')")
+    expect(p.locator("#widget-feet")).to_be_hidden()
+    p.locator("#widget-layouts button", has_text="Last song").click()
+    it.until("client.rpc('widget_look').then(({ data }) => data[0].layout === 'song')")
+    expect(p.locator("#widget-feet")).to_be_visible()
+    p.locator("#widget-sets button", has_text="Love letter").click()
+    it.until("client.rpc('widget_look').then(({ data }) => data[0].layout === 'them-note' && data[0].ground === 'paper')")
+    expect(p.locator("#widget-sets [aria-pressed=true]")).to_have_text("Love letter")
+    expect(p.locator("#widget-besides [aria-pressed=true]")).to_have_text("Their note")
+    assert p.evaluate("[...document.querySelectorAll('#widget-sets canvas')].every((one) => one.width > 100)")
+    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     # Each one-tap widget does its thing right here.
     p.locator("#widget-buttons button").nth(1).click()
-    expect(p.locator("#widget-group")).to_be_hidden()
+    expect(p.locator("#widget-sheet")).to_be_hidden()
     expect(p.locator("dialog[open]")).to_have_count(1)
     it.end()
 

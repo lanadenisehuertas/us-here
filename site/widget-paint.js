@@ -63,6 +63,9 @@ function widgetTones(data) {
     awake: { mine: awake(my), theirs: awake(their) }, asleep: { mine: hexToward(my, slot, .62), theirs: hexToward(their, slot, .62) }
   };
 }
+// What a widget shows: one thing, or two of them like "them-note". A word this copy doesn't know turns into the two photos.
+const widgetKinds = ["pair", "them", "drawn", "count", "since", "days", "note", "song", "promise"];
+const widgetShows = (data) => { const asked = String(data.look.layout).split("-"); return asked.length < 3 && asked.every((kind) => widgetKinds.includes(kind)) ? asked : ["pair"]; };
 function widgetWords(data) {
   const away = data.next ? Math.round((Date.parse(data.next.day) - Date.parse(data.today)) / 864e5) : -1, next = away >= 0 ? data.next : null;
   const when = !next ? "" : away === 0 ? "Today" : away === 1 ? "Tomorrow" : "In " + away + " days";
@@ -70,15 +73,15 @@ function widgetWords(data) {
   // A promise is never said twice on one widget.
   const long = data.since ? Math.max(0, Math.round((Date.parse(data.today) - Date.parse(data.since)) / 864e5)) : -1;
   const together = long < 0 ? ["", "Add your start date in Us"] : [String(long), long === 1 ? "day together" : "days together"];
-  const line = data.look.foot === "promise" && data.look.layout === "promise" ? "date" : data.look.foot;
+  const line = data.look.foot === "promise" && widgetShows(data).includes("promise") ? "date" : data.look.foot;
   const foot = line === "none" ? ["", ""] : line === "since" ? together : line === "promise" ? ["", promise] : line === "kept" ? [String(kept), days] : [when, next ? next.title : "No date planned yet"];
   // The big number counts the days together if that is the bottom line. Otherwise it counts down to the next date, and with none planned what's already kept.
   const count = line === "since" && long >= 0 ? together : next ? [away === 0 ? "Today" : String(away), away === 0 ? next.title : (away === 1 ? "day to " : "days to ") + next.title] : [String(kept), days];
   const note = data.note || "No note from " + (data.their_name || "them") + " yet.", song = data.song?.title || "No songs yet";
-  return { foot: data.hint ? ["", data.hint] : foot, count: data.hint ? [count[0], data.hint] : count, note, promise, song, from: data.song ? "From " + (data.song.mine ? "you" : data.their_name || "them") : "" };
+  return { foot: data.hint ? ["", data.hint] : foot, count: data.hint ? [count[0], data.hint] : count, together: long < 0 ? ["?", "Set it in Us"] : together, note, promise, song, from: data.song ? "From " + (data.song.mine ? "you" : data.their_name || "them") : "" };
 }
 function paintWidget(pen, width, height, data) {
-  const tone = widgetTones(data), say = widgetWords(data), layout = data.look.layout, dots = data.look.style === "dots", close = height < 190, edge = close ? 14 : 16, right = width - edge;
+  const tone = widgetTones(data), say = widgetWords(data), [first, second] = widgetShows(data), layout = second ? "" : first, dots = data.look.style === "dots", close = height < 190, edge = close ? 14 : 16, right = width - edge;
   const dotted = (text) => [...text.toUpperCase()].every((letter) => widgetDots[letter]);
   const matrixWidth = (text, step) => text.length * step * 6 - step;
   const matrix = (text, x, middle, step, color) => [...text.toUpperCase()].forEach((letter, at) => {
@@ -144,12 +147,14 @@ function paintWidget(pen, width, height, data) {
   // Without a ground, a line of words sits on a small one of its own.
   const inset = tone.pill ? 10 : 0, back = (x, middle, w, size) => { if (tone.pill) pen.box(x, middle - size * .82, w + inset * 2, size * 1.64, size * .82, tone.pill); };
 
+  // Two things need the room, so they leave out the bottom line, and a small widget its name as well.
+  const slim = second && width < 220;
   let top = edge, said = say.foot;
   const foot = close ? 38 : 48, narrowSong = layout === "song" && width < 220;
   if (narrowSong) said = ["", say.song];
   // Small widgets give a note or a promise the whole tile.
-  const bare = (data.look.foot === "none" && !data.hint || width < 220 && ["note", "promise"].includes(layout)) && layout !== "count" && !narrowSong, bottom = height - (bare ? edge : foot);
-  const title = data.look.title, tall = height >= 140, pair = layout === "pair";
+  const bare = second ? !data.hint : (data.look.foot === "none" && !data.hint || width < 220 && ["note", "promise"].includes(layout)) && !["count", "since"].includes(layout) && !narrowSong, bottom = height - (bare ? edge : foot);
+  const title = slim ? "" : data.look.title, tall = height >= 140, pair = first === "pair" || second === "pair";
   // Two small lights say who has sent today's photo when the big picture doesn't.
   const lights = (x, middle) => { for (const [who, at] of [["theirs", 0], ["mine", 1]]) { pen.dot(x + at * 15, middle, 6, tone.tile); pen.dot(x + at * 15, middle, data[who] ? 4.2 : 2.2, tone[who]); } };
   if (tall && title) {
@@ -167,21 +172,13 @@ function paintWidget(pen, width, height, data) {
   if (low) lights(right - 21, height - foot / 2);
 
   // Words stand on a sheet in someone's color: a note on theirs, because it is from them, and a promise on yours.
-  const sheet = (text, color) => {
-    const pad = Math.min(16, room / 6), [fill, words] = tone.under(color);
-    pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : fill);
-    passage(text, edge + pad, top + pad * .7, across - pad * 2, room - pad * 1.4, dots ? tone.on : words, 32);
+  const sheet = (text, color, x, y, w, h) => {
+    const pad = Math.min(16, h / 6), [fill, words] = tone.under(color);
+    pen.box(x, y, w, h, corner(w, h), dots ? tone.tile : fill);
+    passage(text, x + pad, y + pad * .7, w - pad * 2, h - pad * 1.4, dots ? tone.on : words, 32);
   };
-  if (layout === "them") slot(edge, top, across, room, "theirs");
-  else if (layout === "drawn") {
-    const card = hexToward(tone.awake.theirs, "#ffffff", .62);
-    pen.box(edge, top, across, room, corner(across, room), dots ? tone.tile : tone.thin(card));
-    if (data.drawing) pen.picture(data.drawing, edge, top + 6, across, room - 6, 0, true);
-    else { face(edge, top, across / 2, room, "theirs", card); face(edge + across / 2, top, across / 2, room, "mine", card); }
-  } else if (layout === "note") sheet(say.note, tone.awake.theirs);
-  else if (layout === "promise") sheet(say.promise, tone.awake.mine);
-  else if (layout === "days") {
-    // The month so far. Theirs sits high on the left, yours low on the right, and a ring means the day was kept.
+  // The month so far. Theirs sits high on the left, yours low on the right, and a ring means the day was kept.
+  const calendar = (edge, top, across, room) => {
     const month = data.month ?? "", [year, now] = data.today.split("-").map(Number), all = new Date(Date.UTC(year, now, 0)).getUTCDate(), pad = 10;
     pen.box(edge, top, across, room, corner(across, room), tone.tile);
     let columns = 7;
@@ -195,7 +192,44 @@ function paintWidget(pen, width, height, data) {
       if (had !== "m") pen.dot(x - r * .27, y - r * .27, r * .6, tone.theirs);
       if (had !== "t") pen.dot(x + r * .27, y + r * .27, r * .6, tone.mine);
     }
-  } else if (layout === "song") {
+  };
+  // One thing in one box. Two of these make a widget of two things.
+  const panel = (kind, x, y, w, h) => {
+    if (kind === "them") slot(x, y, w, h, "theirs");
+    else if (kind === "pair") {
+      const beside = w >= h * .9, pw = beside ? (w - 8) / 2 : w, ph = beside ? h : (h - 8) / 2;
+      slot(x, y, pw, ph, "mine");
+      slot(x + w - pw, y + h - ph, pw, ph, "theirs");
+    } else if (kind === "drawn") {
+      const card = hexToward(tone.awake.theirs, "#ffffff", .62);
+      pen.box(x, y, w, h, corner(w, h), dots ? tone.tile : tone.thin(card));
+      if (data.drawing) pen.picture(data.drawing, x, y + 6, w, h - 6, 0, true);
+      else { face(x, y, w / 2, h, "theirs", card); face(x + w / 2, y, w / 2, h, "mine", card); }
+    } else if (kind === "note") sheet(say.note, tone.awake.theirs, x, y, w, h);
+    else if (kind === "promise") sheet(say.promise, tone.awake.mine, x, y, w, h);
+    else if (kind === "days") calendar(x, y, w, h);
+    else {
+      // A number or a song is about both of you, so it stands on a plain tile.
+      const pad = Math.min(12, h / 7);
+      pen.box(x, y, w, h, corner(w, h), tone.tile);
+      if (kind === "song") {
+        const low = w > h * 1.7, r = low ? h / 2 - pad * .8 : Math.min(w / 2 - pad, (h - pad * 1.7 - 20) / 2), from = x + pad + r * 2 + 8;
+        record(low ? x + pad * .8 + r : x + w / 2, low ? y + h / 2 : y + pad * .8 + r, r);
+        if (low) return passage(say.song, from, y + pad * .6, x + w - pad - from, h - pad * 1.2, tone.on, 22);
+        const line = fit(say.song, 14, w - pad * 2, true);
+        return pen.words(line, x + (w - pen.width(line, 14, true)) / 2, y + h - pad * .7 - 10, 14, tone.on, true);
+      }
+      const [number, words] = kind === "since" ? say.together : say.count, free = w - pad * 2, high = h - pad * 1.6 - 18, size = Math.min(high / .8, free / (pen.width(number, 100, true) / 100)), step = Math.min(high / 8, free / (number.length * 6 - 1));
+      if (dots) matrix(number, x + pad, y + pad * .8 + high / 2, step, tone.on); else pen.words(number, x + pad, y + pad * .8 + high / 2, size, tone.on, true);
+      pen.words(fit(words, 14, free, true), x + pad, y + h - pad * .8 - 8, 14, tone.on, true);
+    }
+  };
+  if (second) {
+    const beside = across > room * 1.3, w = beside ? (across - 8) / 2 : across, h = beside ? room : (room - 8) / 2;
+    panel(first, edge, top, w, h);
+    panel(second, right - w, bottom - h, w, h);
+  } else if (!["song", "count", "since"].includes(layout)) panel(first, edge, top, across, room);
+  else if (layout === "song") {
     const r = room / 2;
     if (narrowSong) record(edge + across / 2, top + r, Math.min(r, across / 2));
     else {
@@ -205,8 +239,8 @@ function paintWidget(pen, width, height, data) {
       passage(say.song, from, top + pad, right - from - inset, room - pad * 2 - (say.from ? 24 : 0), tone.ink, 26);
       if (say.from) pen.words(fit(say.from, 15, right - from - inset), from, bottom - pad - 12, 15, tone.soft);
     }
-  } else if (layout === "count") {
-    const [number, words] = say.count, free = across - inset * 2, size = Math.min(room / .84, free / (pen.width(number, 100, true) / 100)), step = Math.min(room / 8, free / (number.length * 6 - 1)), used = (dots ? matrixWidth(number, step) : pen.width(number, size, true)) + inset * 2;
+  } else {
+    const [number, words] = layout === "since" ? say.together : say.count, free = across - inset * 2, size = Math.min(room / .84, free / (pen.width(number, 100, true) / 100)), step = Math.min(room / 8, free / (number.length * 6 - 1)), used = (dots ? matrixWidth(number, step) : pen.width(number, size, true)) + inset * 2;
     if (tone.pill) pen.box(edge, top, used, room, corner(used, room), tone.pill);
     if (dots) matrix(number, edge + inset, top + room / 2, step, tone.ink); else pen.words(number, edge + inset, top + room / 2, size, tone.ink, true);
     // With room beside the number, the two of you wait there together.
@@ -219,15 +253,13 @@ function paintWidget(pen, width, height, data) {
     back(edge, height - foot / 2, pen.width(line, 17, true), 17);
     pen.words(line, edge + inset, height - foot / 2, 17, tone.ink, true);
     return;
-  } else {
-    const wide = (across - 8) / 2;
-    slot(edge, top, wide, room, "mine");
-    slot(right - wide, top, wide, room, "theirs");
   }
   if (bare) return;
   const middle = height - foot / 2, [lead, rest] = said, ahead = lead ? dots ? matrixWidth(lead, 1.9) : pen.width(lead, 15, true) : 0, after = edge + inset + (lead ? ahead + (dots ? 10 : 7) : 0);
   // On a narrow widget the countdown stands alone rather than beside two letters of the title.
-  const line = end - inset - after >= 60 ? fit(rest, 15, end - inset - after) : "", long = line ? after - edge - inset + pen.width(line, 15) : ahead;
+  let line = end - inset - after >= 60 ? fit(rest, 15, end - inset - after) : "";
+  if (line && line !== rest && lead && rest === say.together[1]) line = rest.split(" ")[0];
+  const long = line ? after - edge - inset + pen.width(line, 15) : ahead;
   if (long) back(edge, middle, long, 15);
   if (lead && dots) matrix(lead, edge + inset, middle, 1.9, tone.ink); else if (lead) pen.words(lead, edge + inset, middle, 15, tone.ink, true);
   if (line) pen.words(line, after, middle, 15, lead || data.look.foot === "promise" ? tone.ink : tone.soft);
@@ -268,7 +300,7 @@ function paintButton(pen, width, height, data, kind) {
   else for (const [by, color] of [[.5, "#17101f"], [.42, "#3a2f47"], [.405, "#17101f"], [.33, "#3a2f47"], [.315, "#17101f"], [.2, their], [.11, my], [.03, "#fffaf4"]]) pen.dot(x, y, by * s, color);
 }
 function widgetLabel(data) {
-  const say = widgetWords(data), state = (who) => data[who] ? "photo is in" : "no photo yet", main = { note: say.note, promise: say.promise, song: say.song }[data.look.layout];
-  return "You: " + state("mine") + ". " + (data.their_name || "Them") + ": " + state("theirs") + ". " + (main ? main + " " : "") + (data.look.layout === "count" ? say.count : say.foot).filter(Boolean).join(" ");
+  const say = widgetWords(data), state = (who) => data[who] ? "photo is in" : "no photo yet", shown = widgetShows(data), told = { note: say.note, promise: say.promise, song: say.song, count: say.count.join(" "), since: say.together.join(" ") }, main = shown.map((kind) => told[kind]).filter(Boolean).join(" ");
+  return "You: " + state("mine") + ". " + (data.their_name || "Them") + ": " + state("theirs") + ". " + main + (shown[1] || ["count", "since"].includes(shown[0]) ? "" : " " + say.foot.filter(Boolean).join(" "));
 }
-if (typeof module !== "undefined") module.exports = { paintWidget, paintButton, widgetButtons, widgetWords, widgetTones, widgetLabel };
+if (typeof module !== "undefined") module.exports = { paintWidget, paintButton, widgetButtons, widgetWords, widgetTones, widgetLabel, widgetShows };

@@ -244,7 +244,8 @@ public class WidgetTest {
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         photo(0xFFF78B64, 0xFF8636CE).compress(Bitmap.CompressFormat.PNG, 100, png);
         JSONObject given = snapshot(Store.today().toString(), true).put("kept", 13).put("promise", "The last dumpling is yours.").put("drawn", java.util.Base64.getEncoder().encodeToString(png.toByteArray()));
-        String[][] looks = {{"them", "theirs", "promise", "sam"}, {"drawn", "mine", "kept", "us, here"}, {"count", "dark", "date", ""}, {"pair", "paper", "none", "Señor Ñ & me"}, {"note", "paper", "kept", "us, here"}, {"days", "dark", "promise", "us, here"}, {"song", "mine", "date", "us, here"}, {"promise", "theirs", "kept", "us, here"}};
+        String[][] looks = {{"them", "theirs", "promise", "sam"}, {"drawn", "mine", "kept", "us, here"}, {"count", "dark", "date", ""}, {"pair", "paper", "none", "Señor Ñ & me"}, {"note", "paper", "kept", "us, here"}, {"days", "dark", "promise", "us, here"}, {"song", "mine", "date", "us, here"}, {"promise", "theirs", "kept", "us, here"}, {"since", "mine", "date", "us, here"},
+            {"them-note", "paper", "none", "us, here"}, {"count-pair", "dark", "date", "us, here"}, {"since-song", "theirs-clear", "none", "us, here"}, {"days-drawn", "mine", "none", ""}, {"promise-count", "dark-glass", "none", "us, here"}};
         StringBuilder month = new StringBuilder();
         for (int day = 0; day < Store.today().getDayOfMonth(); day += 1) month.append("nmtbk".charAt(day % 5));
         given.put("note", "Your jacket’s still at my place. I’m keeping it.").put("month", month).put("song", new JSONObject().put("title", "Gymnopédie No. 1 by Erik Satie").put("mine", false));
@@ -254,10 +255,27 @@ public class WidgetTest {
                 save(style + "-" + look[0], painter.draw(328, 160, given, true, null, null));
                 save(style + "-" + look[0] + "-small", painter.draw(160, 180, given, true, null, null));
             }
+        given.put("look", new JSONObject().put("layout", "promise"));
         assertEquals("You: photo is in. Sam: no photo yet. The last dumpling is yours.", Painter.todayWords(given, true));
         // Nothing to show yet is still a finished widget.
         JSONObject empty = snapshot(Store.today().toString(), false);
         for (String[] look : looks) painter.draw(150, 100, empty.put("look", new JSONObject().put("layout", look[0]).put("title", "")), true, null, null);
+        // Two things: each half says what it shows and opens its own place.
+        given.put("since", Store.today().minusDays(412).toString());
+        for (String one : new String[] {"pair", "them", "drawn", "count", "since", "days", "note", "song", "promise"})
+            for (String other : new String[] {"pair", "them", "drawn", "count", "since", "days", "note", "song", "promise"}) {
+                given.put("look", new JSONObject().put("layout", one + "-" + other));
+                for (int[] size : new int[][] {{328, 160}, {150, 100}, {328, 360}}) assertNotNull(painter.draw(size[0], size[1], given, true, null, null));
+            }
+        given.put("look", new JSONObject().put("layout", "them-note"));
+        assertEquals("Sam: no photo yet", Painter.todayWords(given, true));
+        assertEquals("Your jacket’s still at my place. I’m keeping it.", Painter.aheadWords(given, true));
+        assertTrue(Painter.beside(328, 160, given));
+        assertFalse(Painter.beside(160, 180, given));
+        assertEquals(List.of("pair"), Painter.shows(given.put("look", new JSONObject().put("layout", "them-hologram"))));
+        given.put("look", new JSONObject().put("layout", "since"));
+        assertEquals("412 days together", Painter.aheadWords(given, true));
+        given.remove("since");
         given.put("look", new JSONObject().put("foot", "kept"));
         assertEquals("13 days kept", Painter.aheadWords(given, true));
         given.put("look", new JSONObject().put("layout", "count"));

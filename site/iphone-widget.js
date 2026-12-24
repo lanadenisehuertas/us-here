@@ -118,7 +118,7 @@ async function load() {
     // Kept for the times there's no connection. Never a photo or its address.
     Keychain.set(LAST, JSON.stringify({ ...rest, mine: Boolean(mine), theirs: Boolean(theirs) }));
     data.photos = {};
-    if (read(PHOTOS) === "yes" && ["pair", "them", "count"].includes(data.look?.layout ?? "pair")) for (const who of ["mine", "theirs"]) {
+    if (read(PHOTOS) === "yes" && ["pair", "them", "count", "since"].some((kind) => (data.look?.layout ?? "pair").split("-").includes(kind))) for (const who of ["mine", "theirs"]) {
       if (!data[who] || !/^[0-9a-f-]{36}\/daily\/\d{4}-\d\d-\d\d\/[0-9a-f-]{36}\.jpg$/.test(data[who])) continue;
       try {
         const request = new Request(BASE + "/storage/v1/object/authenticated/date-photos/" + data[who]);

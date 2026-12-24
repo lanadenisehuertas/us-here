@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.RemoteViews;
+import java.util.List;
 import org.json.JSONObject;
 
 /** The widget itself. It only ever shows what Store holds, and asks RefreshJob for anything newer. */
@@ -59,17 +60,19 @@ public final class PairWidget extends AppWidgetProvider {
     static RemoteViews build(Context context, Store store, Painter painter, int width, int height) {
         JSONObject snapshot = store.snapshot();
         boolean signedIn = store.signedIn();
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
+        List<String> kinds = Painter.shows(snapshot);
+        boolean two = signedIn && kinds.size() > 1;
+        RemoteViews views = new RemoteViews(context.getPackageName(), !two ? R.layout.widget : Painter.beside(width, height, snapshot) ? R.layout.widget_beside : R.layout.widget_over);
         views.setInt(android.R.id.background, "setBackgroundResource", Painter.seeThrough(snapshot) ? R.drawable.clear : R.drawable.ground);
         views.setImageViewBitmap(R.id.picture, painter.draw(width, height, store));
         views.setContentDescription(R.id.today, Painter.todayWords(snapshot, signedIn));
         views.setContentDescription(R.id.ahead, Painter.aheadWords(snapshot, signedIn));
         // A tap opens what the widget shows.
-        String layout = Painter.look(snapshot, "layout", "pair");
-        views.setOnClickPendingIntent(R.id.today, open(context, signedIn, layout.equals("note") || layout.equals("song") ? layout : layout.equals("count") ? "ahead" : "today"));
-        views.setOnClickPendingIntent(R.id.ahead, open(context, signedIn, "ahead"));
+        views.setOnClickPendingIntent(R.id.today, open(context, signedIn, place(kinds.get(0))));
+        views.setOnClickPendingIntent(R.id.ahead, open(context, signedIn, two ? place(kinds.get(1)) : "ahead"));
         return views;
     }
+    private static String place(String kind) { return kind.equals("note") || kind.equals("song") ? kind : kind.equals("count") ? "ahead" : "today"; }
     private static PendingIntent open(Context context, boolean signedIn, String place) {
         Intent intent = signedIn ? new Intent(context, OpenActivity.class).setAction(place) : new Intent(context, MainActivity.class);
         return PendingIntent.getActivity(context, 0, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
