@@ -4,7 +4,7 @@
 
 - Chrome 159 and WebKit 26.6 on Windows passed the Playwright preview smoke test. These were isolated browser contexts using sample data and intercepted requests. They do not validate a production Supabase session.
 - The suite covers the five views at 320px, the main flow at 390px, music link cleanup, adding a daily photo, saving a pair with a song, adding more photos to the same day and putting another one on top, keeping and reopening a promise, adding two gallery JPEGs, the photo map and its story, placing photos, asks and their answers, filling a plan from a link, searching for a place, a date that comes early, a date added ahead of time, the widget editor and its privacy and local preferences, the question of the day, and linking up with a code against a stand-in for the sign-in library.
-- PART runs one part of the smoke test: layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample or comfort. Letters needs Chrome. Comfort covers the app's size on a phone and on a computer, the still background, the empty color, matches, the location question and the download screen. The parts don't depend on each other, so two or three can run at the same time.
+- PART runs one part of the smoke test: layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort or landing. Letters needs Chrome. Comfort covers the app's size on a phone and on a computer, the still background, the empty color, matches, the location question and the download screen. The parts don't depend on each other, so two or three can run at the same time.
 - Run from the repository root with Node 24+ and Python Playwright. The default test uses installed Google Chrome. Set ENGINE to webkit after installing Playwright WebKit to exercise that engine.
 
 ```sh
@@ -19,7 +19,7 @@ python tests/pair.py
 
 `tests/pair.py` is the closest thing to two real phones: WebKit and Chrome, each with an account of its own, against a local copy of the project with every SQL file. It has its own parts and takes PART and PORT, so several can run at once: linking, people, today, shots, asks, promises, plans, albums, trouble, leaving and account. Account changes an email and a password and deletes accounts both ways, which the preview can't do. ENGINE=chrome gives both phones Chrome, for a computer where the two browsers crash side by side.
 
-The Node tests also check about 900 color pairs for readable words, that every called function exists, and that `tools/stage.mjs` refuses placeholders and secret keys.
+The Node tests also check about 900 color pairs for readable words, that every called function exists, and that `tools/stage.mjs` refuses placeholders and secret keys. For the page about the app they check that its staged folder is complete, that it names no outside address and that its words can be read in any two colors.
 
 The Android app has its own tests. They need the Android SDK and an `android/us-here.properties` file. Run them from the `android` folder with `gradlew.bat testDebugUnitTest`. One of them opens the app the way a phone does, with everything the browser library switches on by itself. Version 1.0 closed at once on every phone because one of those parts was missing from the manifest, and only starting it shows that.
 

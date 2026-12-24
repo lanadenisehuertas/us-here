@@ -1,0 +1,244 @@
+@font-face{font-family:Gabarito;src:url(../site/vendor/gabarito.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:Doto;src:url(../site/vendor/doto.woff2) format("woff2");font-weight:700 900;font-display:swap}
+/* The colors come from landing.js, which asks the app's own rules. These are the ones for the two starting colors, for the first moment. */
+:root{
+  --them:#8636ce;--me:#f78b64;--on-them:#fff;--on-me:#2a1140;--limb-them:#2a1140;--limb-me:#2a1140;--them-body:var(--them);--me-body:var(--me);--them-hair:var(--them);--me-hair:var(--me);
+  --them-sheet:#f2eafe;--me-sheet:#feeae3;--ink:#291241;--muted:#534367;--page:#f8e3f6;--sky:#edc1e8;--low:#fef0ef;--land:#ffcfce;
+  --out:cubic-bezier(.23,1,.32,1);--side:clamp(20px,5vw,72px);
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;scroll-behavior:auto}
+body{font:500 1.12rem/1.45 Gabarito,sans-serif;color:var(--ink);background:var(--page);-webkit-font-smoothing:antialiased;overflow-x:clip}
+main{overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+:focus-visible{outline:4px solid var(--ink);outline-offset:4px}
+h1,h2{font-weight:800;letter-spacing:-.035em;line-height:.96;text-wrap:balance}
+h1{font-size:clamp(3.1rem,5.6vw,5.8rem)}
+h2{font-size:clamp(2.6rem,5.4vw,5rem)}
+.lead{max-width:30em;font-size:clamp(1.12rem,1.5vw,1.45rem);line-height:1.4;color:var(--muted);text-wrap:balance}
+.go{display:inline-flex;align-items:center;justify-content:center;min-height:60px;padding:0 30px 2px;border-radius:99px;background:var(--ink);color:#fff;font-size:1.32rem;font-weight:700;text-decoration:none;transition:transform .14s var(--out)}
+.go:active,.chips button:active{transform:scale(.97)}
+
+/* One day, hour by hour. Every hour is a tray that slides over the one before. */
+.hour{position:sticky;top:var(--stick,0);min-height:100svh;color:var(--ink);display:grid}
+.inside{position:absolute;inset:0;overflow:clip;border-radius:inherit;background:linear-gradient(var(--sky),var(--page) 46%,var(--low) 86%);pointer-events:none}
+.tray{border-radius:clamp(28px,4vw,56px) clamp(28px,4vw,56px) 0 0;transition:border-radius .2s var(--out)}
+.tray[data-top]{border-radius:0}
+.wide{position:relative;width:min(100%,1520px);margin:0 auto;padding:clamp(56px,9vh,104px) var(--side) clamp(40px,7vh,80px)}
+.say>*+*{margin-top:clamp(16px,2.4vh,26px)}
+.holder{position:absolute;left:var(--at,50%);bottom:calc(100% - 15px);width:clamp(190px,19vw,270px);translate:-50%;line-height:0;pointer-events:none}
+.holder svg{width:100%;overflow:visible}
+.grip{z-index:1;transition:transform .2s var(--out)}
+[data-top]>.grip{transform:translateY(-24px)}
+
+/* The land, as in the app */
+.sky{position:absolute;inset:0 0 auto;width:100%;height:min(560px,64%);overflow:visible}
+.disc{fill:var(--sunlight);transform:translate(300px,190px)}
+[data-hour=dawn] .disc{transform:translate(196px,300px)}
+[data-hour=dusk] .disc{transform:translate(330px,236px)}
+.halo{opacity:.22}.halo+.halo{opacity:.34}
+.moon,.stars{display:none}.stars{fill:#fff}
+[data-hour=night] :is(.moon,.stars){display:block}
+[data-hour=night] .sun{display:none}
+.cloud{position:absolute;fill:#fff;opacity:.42;animation:drift 46s ease-in-out infinite alternate}
+.cloud+.cloud{animation:drift 34s ease-in-out infinite alternate-reverse}
+.ridge{position:absolute;left:0;bottom:0;width:200%;height:34%;animation:pass 260s linear infinite}
+.ridge.far{height:46%;animation-duration:420s}
+.crest{stop-color:var(--mid)}.far .crest{stop-color:var(--far)}
+.foot{stop-color:color-mix(in srgb,var(--mid) 45%,var(--page))}.far .foot{stop-color:var(--low)}
+.tree{fill:var(--tree)}.stem{fill:none;stroke:var(--tree);stroke-width:2.6;stroke-linecap:round}
+.stalk{fill:none;stroke:var(--tree);stroke-width:2.6;stroke-linecap:round}
+.dark{fill:var(--dark);opacity:.2}.far .dark{opacity:.09}
+.mid .tree{fill:color-mix(in srgb,var(--tree) 52%,var(--mid))}
+.under{fill:#1f104a;opacity:.2}
+.mist{position:absolute;left:-30%;bottom:-30px;width:160%;height:34%;background:radial-gradient(closest-side,color-mix(in srgb,var(--low) 88%,#fff),#0000);opacity:.75;animation:drift 38s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translateX(-3%)}to{transform:translateX(4%)}}
+@keyframes pass{to{transform:translateX(-50%)}}
+
+/* Morning: the two of them hold the day */
+.hero{overflow:clip}
+.hero .wide{display:grid;grid-template:"say stage" 1.45fr "colors stage" 1fr/minmax(0,1fr) minmax(0,600px);column-gap:clamp(24px,5vw,90px);padding-block:0}
+.hero .say{grid-area:say;align-self:end;padding-top:90px}
+.hero .say>:not(.brand),#colors>*{position:relative;z-index:2}
+#colors{grid-area:colors;padding:34px 0 40px}
+.hero .brand{position:absolute;z-index:2;top:26px;font-size:1.6rem;font-weight:800;letter-spacing:-.045em}
+.hero .brand+*{margin-top:0}
+.stage{grid-area:stage;position:relative;display:grid;grid-template-rows:minmax(150px,1fr) auto minmax(150px,1fr);min-height:100svh}
+#scene,#arms{position:absolute;inset:0;pointer-events:none}
+#arms{z-index:3;width:100%;height:100%;overflow:visible}
+.body{position:absolute;left:0;top:0;width:800px;height:800px;border-radius:50%;overflow:clip}
+.body-them,.limbs-them{--limb:var(--limb-them)}.body-me,.limbs-me{--limb:var(--limb-me)}
+.body-them{background:linear-gradient(var(--them-deep) 34%,var(--them) 82%,var(--them-lit))}
+.body-me{background:linear-gradient(var(--me-lit),var(--me) 14%,var(--me-deep) 62%)}
+.body:before,.body:after{content:"";position:absolute;inset:54px -20px;border-radius:50%;background:color-mix(in srgb,var(--low-lit) 34%,#0000)}
+.body-them{--low-lit:var(--them-deep)}.body-me{--low-lit:var(--me-deep)}
+.body:before{animation:fold 19s ease-in-out infinite alternate}
+.body:after{inset:118px -60px;transform:translate(14px,-4px) rotate(1.4deg)}
+@keyframes fold{from{transform:translate(-34px,8px) rotate(-3deg)}to{transform:translate(38px,-10px) rotate(4deg)}}
+.face,.hair{position:absolute;left:0;top:0;width:0;height:0}
+.face svg{position:absolute;left:-60px;top:-40px;width:120px;height:110px;overflow:visible}
+.hair svg{position:absolute;left:-40px;top:-44px;width:80px;height:56px;overflow:visible}
+.body-them+.face{--limb:var(--limb-them);--lid:var(--them)}.body-me+.face{--limb:var(--limb-me);--lid:var(--me)}
+.mouth{fill:none;stroke:var(--limb)}.mouth.wide{fill:#2a1140}.lash{stroke:var(--limb)}
+.lid{fill:var(--lid);stroke:var(--limb);stroke-width:5}
+.arm{fill:none;stroke:var(--limb);stroke-width:9;stroke-linecap:round}.hand{stroke:var(--limb)}
+.day{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-inline:clamp(0px,3vw,34px)}
+.print{position:relative}
+.print>:first-child{position:relative;display:grid;place-content:center;justify-items:center;gap:8px;width:100%;aspect-ratio:4/5;overflow:hidden;border:7px solid #fffdfa;border-radius:36px;background:#fffdfa;color:var(--ink);font-size:1.32rem;font-weight:700}
+.print.me>:first-child{background:var(--me-sheet)}
+.print img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:28px}
+.print svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.print.them{rotate:-1.6deg}.print.me{rotate:1.6deg}
+/* The names keep clear of the hands. */
+.print.me figcaption{left:58%}.print.them figcaption{left:42%}
+.print figcaption{position:absolute;z-index:1;left:50%;bottom:-16px;translate:-50%;padding:5px 18px 7px;border-radius:99px;background:var(--them);color:var(--on-them);font-weight:700}
+.print.me figcaption{background:var(--me);color:var(--on-me)}
+.cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;border-radius:28px;color:var(--on-them);background:color-mix(in srgb,var(--them-deep) 90%,#0000);transform-origin:12% 0;transition:transform .7s cubic-bezier(.5,0,.75,.4),opacity .3s .4s}
+#daily-theirs:not([data-covered]) .cover{transform:rotate(26deg) translateY(130%);opacity:0}
+#colors p{max-width:24em;color:var(--muted)}
+#colors fieldset{display:grid;grid-template-columns:3.2em repeat(8,minmax(0,46px));align-items:center;margin:8px 0 0;padding:0;border:0;min-width:0}
+#colors legend{float:left;padding:0;font-weight:700}
+#colors label{position:relative;height:46px;display:grid;place-items:center;cursor:pointer}
+#colors label:before,#colors label:after{content:"";grid-area:1/1;border-radius:50%;transition:transform .16s var(--out)}
+#colors label:before{width:36px;height:36px;border:3px solid #fffdfa;background:var(--c)}
+#colors label:after{width:12px;height:12px;background:var(--on);transform:scale(0)}
+#colors input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+#colors label:has(:checked):before{transform:scale(1.14)}
+#colors label:has(:checked):after{transform:scale(1)}
+#colors label:has(:focus-visible){outline:4px solid var(--ink);outline-offset:0;border-radius:50%}
+
+/* Noon: clothes */
+.hill{position:absolute;left:-10%;right:-10%;bottom:0;height:36%;background:linear-gradient(var(--low),var(--land));border-radius:50% 50% 0 0/46% 46% 0 0}
+.meadow .wide{display:grid;grid-template-columns:1fr minmax(0,1.5fr) 1fr;align-items:end;padding-bottom:15vh}
+.meadow .say{grid-area:1/2;align-self:center;text-align:center}
+.meadow .lead{margin-inline:auto;max-width:22em}
+.model{justify-self:center;height:min(68svh,700px);aspect-ratio:248/424}
+#model-them{grid-area:1/1}#model-me{grid-area:1/3}
+.model svg{display:block;width:100%;height:100%;overflow:visible}
+
+/* Afternoon: the map */
+.atlas .inside svg{position:absolute;inset:0;width:100%;height:100%}
+.sea{fill:color-mix(in srgb,var(--sky) 62%,#fff)}
+.ground{fill:color-mix(in srgb,var(--land) 46%,#fff)}
+.park{fill:color-mix(in srgb,var(--land) 92%,var(--deep))}
+.river{fill:none;stroke:color-mix(in srgb,var(--sky) 62%,#fff);stroke-width:30;stroke-linecap:round}
+.street{fill:none;stroke:#fff;stroke-width:13;stroke-linecap:round}
+.trace{fill:none;stroke:var(--ink);stroke-width:4;stroke-dasharray:1 14;stroke-linecap:round;opacity:.55}
+.trip{fill:none;stroke:var(--ink);stroke-width:9;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0}
+.spot circle{fill:#fffdfa}.spot .of-them{fill:var(--them)}.spot .of-me{fill:var(--me)}
+.atlas .holder.them{left:15%}.atlas .holder.me{left:85%}
+.line{position:absolute;z-index:1;left:15%;right:15%;top:4px;height:clamp(64px,11vh,120px)}
+.line svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--ink);stroke-width:3}
+.hung{position:absolute;width:clamp(74px,10.4vw,158px);translate:-50% -8px;transform:rotate(var(--lean));transform-origin:50% 0}
+.hung img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border:6px solid #fffdfa;border-radius:clamp(16px,1.7vw,24px);background:#fffdfa}
+.hung i{position:absolute;z-index:1;left:50%;top:-10px;width:12px;height:30px;margin-left:-6px;border-radius:6px;background:var(--peg);box-shadow:inset 0 0 0 1px #2a114026}
+.atlas .wide{display:grid;align-items:end}
+.paper{width:min(100%,560px);padding:clamp(26px,3vw,44px);border-radius:44px;background:#fffdfa}
+.paper h2{font-size:clamp(2.3rem,3.7vw,3.6rem)}
+
+/* Evening: both home screens, on the paper of whoever holds the tray */
+.homes .inside{background:var(--me-sheet)}
+.homes .wide{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,5vw,80px);padding-bottom:0;overflow:clip}
+.homes .say{align-self:center;padding-bottom:7vh}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:48px;padding:0 20px 2px;border-radius:99px;background:#fff;font-weight:700;transition:transform .14s var(--out)}
+.chips [aria-pressed=true]{background:var(--ink);color:#fff}
+.phones{align-self:end;display:flex;justify-content:center;gap:clamp(12px,2vw,28px);height:min(74svh,680px)}
+.phone{overflow:clip;flex:1 1 0;max-width:330px;min-width:0;padding:clamp(18px,2vw,26px) clamp(12px,1.2vw,18px);border:9px solid var(--ink);border-bottom:0;border-radius:54px 54px 0 0;background:linear-gradient(165deg,color-mix(in srgb,var(--them) 46%,#fff),color-mix(in srgb,var(--me) 52%,#fff))}
+.phone.dots{margin-top:11vh;border-color:#0c0b0d;border-radius:42px 42px 0 0;background:#232027 radial-gradient(circle,#ffffff17 1.5px,#0000 2px) 0 0/13px 13px;color:#f8f4f6}
+.clock{display:block;margin:4px 0 clamp(14px,3vh,28px);text-align:center;font-size:clamp(2.3rem,4.4vw,3.9rem);font-weight:800;letter-spacing:-.04em;line-height:1}
+.dots .clock{font-family:Doto,Gabarito,sans-serif;font-weight:900;letter-spacing:-.06em}
+.phone canvas{display:block;width:100%;aspect-ratio:338/158;border-radius:clamp(18px,2vw,28px)}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(10px,1.2vw,16px);margin-top:clamp(16px,2.4vh,24px)}
+.apps i{aspect-ratio:1;border-radius:30%;background:#ffffff80}
+.dots .apps i{border-radius:50%;background:#ffffff1f}
+
+/* Later: things to send */
+.asks .inside{background:var(--them-sheet)}
+.asks .wide{display:grid;align-content:center;gap:clamp(30px,8vh,84px)}
+.things{display:grid;grid-template-columns:.9fr 1.15fr 1.25fr 1.2fr;gap:clamp(16px,2.4vw,40px);align-items:end}
+.thing{display:grid;justify-items:center;gap:14px;text-align:center;font-weight:700;font-size:1.32rem;line-height:1.15}
+.thing small{font-size:1.12rem;font-weight:700;color:var(--muted)}
+.art{display:block;width:100%;transition:transform .16s var(--out)}
+.thing:active .art{transform:scale(.97)}
+.hug .art{max-width:290px}.hug svg{display:block;width:100%;overflow:visible}
+.hug b{position:absolute;clip-path:inset(50%)}
+.note .art{padding:36px 30px 60px;border-radius:12px 36px 36px 36px;background:#fffdfa;text-align:left;text-wrap:balance;font-size:clamp(1.32rem,1.9vw,1.8rem);rotate:-2deg}
+.song .art{max-width:370px;aspect-ratio:1}
+.platter{display:block;animation:spin 5s linear infinite paused}.platter svg{display:block;width:100%}
+.song[data-on] .platter{animation-play-state:running}
+@keyframes spin{to{transform:rotate(1turn)}}
+.date .art{padding:42px 28px 50px 48px;border-radius:28px;background:var(--me);color:var(--on-me);text-align:left;font-size:clamp(1.32rem,1.9vw,1.8rem);rotate:2deg;-webkit-mask:radial-gradient(14px at 0 50%,#0000 98%,#000);mask:radial-gradient(14px at 0 50%,#0000 98%,#000)}
+.date i{display:block;margin-bottom:6px;font-style:normal;font-size:1.12rem}
+
+/* Dusk: the garden */
+.grown .wide{text-align:center}
+.grown .lead{margin-inline:auto}
+.bed{overflow-x:clip;position:absolute;inset:auto 0 0;height:min(58%,40vw);background:linear-gradient(#0000 62%,var(--land) 62%)}
+.bed svg{position:absolute;inset:auto 0 0;width:100%;height:100%;overflow:visible;transform-origin:50% 100%;animation:sway 6.5s ease-in-out infinite alternate}
+.grass{fill:color-mix(in srgb,var(--land) 74%,var(--tree));pointer-events:none}.front{fill:color-mix(in srgb,var(--land) 52%,var(--tree))}
+.bed .grass{animation-duration:5.2s;animation-direction:alternate-reverse}
+.plant[role=button]{cursor:pointer;outline-offset:2px}
+.grown .grown{transform-origin:50% 100%}
+@keyframes sway{from{transform:skewX(-.7deg)}to{transform:skewX(.9deg)}}
+
+/* Night: the door is shut */
+.night .wide{text-align:center;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;gap:clamp(16px,2.6vh,26px);padding-bottom:calc(max(19.5vw,24svh) + 16px)}
+.code{display:flex;justify-content:center;width:min(100%,680px);gap:clamp(4px,.7vw,10px)}
+.code b{display:grid;place-items:center;flex:0 1 clamp(38px,5vw,64px);min-width:0;height:clamp(46px,6.6vw,84px);border-radius:clamp(14px,1.5vw,22px);background:#fffdfa;font-size:clamp(1.32rem,2.6vw,2.3rem);font-weight:800}
+.code b:nth-child(4){margin-right:clamp(8px,1.6vw,22px)}
+.small{color:var(--muted)}
+.sleepers{position:absolute;inset:auto 0 0;height:min(36%,30vw);pointer-events:none}
+.sleepers svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.dozing{transform-origin:50% 100%;transform-box:view-box;animation:doze 4.6s ease-in-out infinite alternate}
+.later{animation-delay:-1.9s}
+@keyframes doze{to{transform:translateY(-7px)}}
+.plain{padding:40px;text-align:center}
+
+/* Whatever is covered or far away stands still. */
+[data-under] :is(.inside,.line,#scene,#arms){visibility:hidden}
+[data-rest] :is(.cloud,.ridge,.mist,.body,.platter,.dozing),[data-rest] .bed svg,[data-rest] .body:before{animation-play-state:paused}
+
+@media (max-width:900px){
+  /* The app's own first screen: they are the top of it, you are the bottom, and the words stand on them. */
+  .hero .wide{grid-template:"say" "stage" "colors"/minmax(0,1fr);padding-inline:0}
+  .hero .say{padding:84px var(--side) 0;background:var(--them-deep);color:var(--on-them)}
+  .hero .brand{top:24px}
+  .hero .lead,#colors p{color:inherit}
+  .hero .go{background:var(--on-them);color:var(--them-deep)}
+  #colors{padding:0 var(--side) 74px;background:var(--me-deep);color:var(--on-me)}
+  #colors :is(p,fieldset){max-width:440px;margin-inline:auto}
+  #colors fieldset{grid-template-columns:3em repeat(8,minmax(0,1fr))}
+  .stage{min-height:0;grid-template-rows:150px auto 160px}
+  .stage .day{width:min(100%,460px);margin-inline:auto;padding-inline:24px;gap:12px}
+  .print>:first-child{border-width:6px;font-size:1.12rem}
+  .meadow .wide{grid-template-columns:repeat(2,minmax(0,1fr));align-content:space-evenly;row-gap:18px;padding-bottom:104px}
+  .meadow .say{grid-area:1/1/2/3;padding-bottom:0}
+  #model-them{grid-area:2/1}#model-me{grid-area:2/2}
+  .model{width:100%;height:min(48svh,460px,78vw);aspect-ratio:auto}
+  .line{left:12%;right:12%}
+  .atlas .holder.them{left:17%}.atlas .holder.me{left:83%}
+  .hung:nth-of-type(2n){display:none}
+  .hung{width:22vw;max-width:130px}
+  .atlas .inside{background:color-mix(in srgb,var(--land) 46%,#fff)}
+  .atlas .inside svg{height:72%}
+  .atlas .wide{padding-inline:0;padding-bottom:0}
+  .paper{width:100%;padding:30px var(--side) 104px;border-radius:36px 36px 0 0}
+  .homes .wide{grid-template-columns:minmax(0,1fr)}
+  .homes .say{padding-bottom:0}
+  /* One home screen over the other, so a widget is as large as on a phone. */
+  .phones{display:block;height:auto;width:min(100%,400px);margin-inline:auto}
+  .phone{max-width:none;padding:14px 14px 48px;border-width:7px;border-radius:40px 40px 0 0}
+  .phone.dots{position:relative;margin-top:-26px;padding-bottom:84px;border-radius:40px 40px 0 0}
+  .clock{margin:0 0 12px}
+  .round .apps{display:none}
+  .apps i:nth-child(n+5){display:none}
+  .things{grid-template-columns:1fr 1fr;gap:34px 18px}
+  .thing small{font-size:.95rem}
+  .note .art{padding:20px 18px 26px}.date .art{padding:22px 16px 24px 28px}
+  .grown .wide{padding-top:12vh}
+  .bed{height:52%}
+  .bed svg{width:220%;left:-60%}
+  .sleepers{height:30%}
+}
+@media (prefers-reduced-motion:reduce){*,:before,:after{animation:none!important;transition:none!important}}
