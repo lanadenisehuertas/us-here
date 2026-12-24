@@ -61,11 +61,20 @@ class Preview:
         self.page.click('nav button[data-view="' + view + '"]')
 
     def post(self, file="icon-192.png"):
+        self.page.evaluate("""() => {
+          const print = document.querySelector("#print"), box = (part) => { const at = document.querySelector(part).getBoundingClientRect(); return [at.left, at.top, at.width, at.height]; };
+          window.landed = null;
+          const eye = new MutationObserver(() => { if (print.dataset.state !== "landing" || print.hidden) return; eye.disconnect(); window.landed = [box(".print-photo"), box("#daily-mine")]; });
+          eye.observe(print, { attributes: true });
+        }""")
         self.page.set_input_files("#daily-file", root / file)
         expect(self.page.locator("#take-daily")).to_be_enabled()
         expect(self.page.locator("#pair-count")).to_have_text("2 of 2")
-        # The printed photo lands in its tile, then the overlay is gone.
+        # Two hands hold the print, and it lands in its tile. Then the overlay is gone.
         expect(self.page.locator("#print")).to_be_hidden()
+        landed = self.page.evaluate("calmMotion.matches ? null : window.landed")
+        if landed:
+            assert all(abs(a - b) < 1.5 for a, b in zip(*landed)), "The print has to meet its tile: " + str(landed)
 
     def group(self, inside):
         # Us keeps its settings in groups that open on a tap.
@@ -826,6 +835,8 @@ def asks(browser):
     expect(p.locator("#letter-text")).to_have_value("Keep it")
     p.click("#send-letter")
     it.until("client.state.db.asks.some((row) => row.kind === 'note' && row.body === 'Keep it')")
+    # It folds up, flies off and leaves nothing behind.
+    expect(p.locator(".folding")).to_have_count(0)
     # The tray is ready for the next one.
     expect(p.locator("#letter-text")).to_have_value("")
     it.close("#letter-sheet")

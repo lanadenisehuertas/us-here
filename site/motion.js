@@ -1,5 +1,5 @@
 "use strict";
-// Trays, the undo message, and the photo printer. Everything can be interrupted.
+// Trays, the undo message and the note that folds itself up. Everything can be interrupted.
 const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const easeTray = "cubic-bezier(.32,.72,0,1)";
 const easeOut = "cubic-bezier(.23,1,.32,1)";
@@ -185,86 +185,29 @@ const toast = {
   }
 };
 
-/* A photo just taken is held up in front of everything, then glides into its tile and becomes it. The card is the tile, only larger:
-   same shape, same white edge, same corners. So nothing changes when one takes the other's place. */
-const printer = {
-  box: document.getElementById("print"), run: 0, kept: null,
-  // The picture on this phone, for the tile that shows it.
-  has(path) { return this.kept?.path === path ? this.kept.url : ""; },
-  size(tile) {
-    const to = tile?.getBoundingClientRect(), shape = to?.width ? to.width / to.height : .8;
-    const wide = Math.min(innerWidth * .74, innerHeight * .56 * shape, 330);
-    this.scale = to?.width ? to.width / wide : .55;
-    this.box.style.setProperty("--wide", wide + "px");
-    this.box.style.setProperty("--shape", shape);
-    this.box.style.setProperty("--k", 1 / this.scale);
-  },
-  keep(url, path) {
-    if (this.kept) URL.revokeObjectURL(this.kept.url);
-    this.kept = { url, path };
-  },
-  async show(url, path, tile, land) {
-    const mine = ++this.run, { box } = this, sheet = box.querySelector(".print-sheet"), image = document.getElementById("upload-preview");
-    this.clear();
-    this.run = mine;
-    const before = this.kept;
-    this.kept = { url, path };
-    this.tile = tile;
-    image.src = url;
-    await image.decode().catch(() => {});
-    if (before) URL.revokeObjectURL(before.url);
-    if (this.run !== mine) return;
-    this.size(tile);
-    box.dataset.state = "sending";
-    box.hidden = false;
-    settleLand(1500);
-    play(box.querySelector(".print-shade"), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
-    play(sheet, [{ opacity: 0, transform: "translateY(26px) scale(.9)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: easeOut });
-    if (!tile) return;
-    await new Promise((resolve) => setTimeout(resolve, calmMotion.matches ? 350 : 760));
-    if (this.run === mine) await this.fly(mine, land);
-  },
-  async fly(mine, land) {
-    const { box, tile } = this, sheet = box.querySelector(".print-sheet"), card = box.querySelector(".print-photo");
-    box.dataset.state = "landing";
-    const from = card.getBoundingClientRect(), to = tile.getBoundingClientRect();
-    if (to.width && from.width && !calmMotion.matches) {
-      const dx = to.left + to.width / 2 - from.left - from.width / 2, dy = to.top + to.height / 2 - from.top - from.height / 2, time = { duration: 560 };
-      play(box.querySelector(".print-shade"), [{ opacity: 1 }, { opacity: 0 }], { duration: 420, delay: 90, easing: "ease-in-out" });
-      // Sideways and down on two clocks, so it curves the way a hand would set it down.
-      play(sheet, [{ transform: "none" }, { transform: "translateX(" + dx + "px)" }], { ...time, easing: "cubic-bezier(.45,.05,.3,1)" });
-      const down = play(card, [{ transform: "none" }, { transform: "translateY(" + dy + "px) scale(" + this.scale + ")" }], { ...time, easing: "cubic-bezier(.55,0,.2,1)" });
-      await down.finished.catch(() => {});
-    }
-    if (this.run !== mine) return;
-    land?.();
-    // The tile's own picture has to be painted before the card lets go.
-    await tile.querySelector("img")?.decode?.().catch(() => {});
-    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); setTimeout(resolve, 120); });
-    if (this.run === mine && box.dataset.state === "landing") this.clear();
-  },
-  // It comes back up with the reason and a way to try again.
-  fail() {
-    const { box } = this, away = box.hidden || box.dataset.state === "landing";
-    this.run += 1;
-    for (const running of box.getAnimations({ subtree: true })) running.cancel();
-    if (this.kept && !document.getElementById("upload-preview").src) document.getElementById("upload-preview").src = this.kept.url;
-    box.dataset.state = "failed";
-    box.hidden = false;
-    if (!away) return;
-    play(box.querySelector(".print-shade"), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
-    play(box.querySelector(".print-sheet"), [{ opacity: 0, transform: "translateY(26px) scale(.9)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: easeOut });
-  },
-  // The picture stays for its tile until the next one comes, or until someone signs out.
-  clear(all = false) {
-    const { box } = this;
-    this.run += 1;
-    for (const running of box.getAnimations({ subtree: true })) running.cancel();
-    box.hidden = true;
-    document.getElementById("upload-preview").removeAttribute("src");
-    if (all && this.kept) { URL.revokeObjectURL(this.kept.url); this.kept = null; }
-  }
-};
+/* A note that was sent leaves as a paper plane: the words lift off the field, fold up and fly out over the tray.
+   It hangs above the tray in the browser's top layer. A browser that has none sends the note without it. */
+function foldAway(field) {
+  const from = field.getBoundingClientRect(), box = document.createElement("div");
+  if (calmMotion.matches || !from.width || !box.showPopover) return;
+  box.className = "folding";
+  box.popover = "manual";
+  box.setAttribute("aria-hidden", "true");
+  box.innerHTML = '<p></p><svg viewBox="0 0 100 80"><path class="far" d="M4 38 96 4 52 46Z"/><path class="keel" d="M36 44 96 4 44 72Z"/><path class="near" d="M36 44 96 4 66 68Z"/></svg>';
+  const [paper, plane] = box.children, middle = from.top + from.height / 2, up = Math.max(innerHeight * .2, middle - innerHeight * .24);
+  const type = getComputedStyle(field);
+  paper.textContent = field.value;
+  for (const rule of ["font", "padding", "borderRadius"]) paper.style[rule] = type[rule];
+  paper.style.width = from.width + "px";
+  paper.style.height = from.height + "px";
+  box.style.left = from.left + from.width / 2 + "px";
+  box.style.top = middle + "px";
+  document.body.append(box);
+  box.showPopover();
+  const lift = "translateY(" + (up - middle) + "px)";
+  play(paper, [{ transform: "none", opacity: 1, easing: easeOut }, { transform: lift + " scale(.74) rotate(-3deg)", opacity: 1, offset: .5, easing: "ease-in" }, { transform: lift + " scale(.3,.12) rotate(-16deg)", opacity: 1, offset: .92 }, { transform: lift + " scale(.24,.1) rotate(-16deg)", opacity: 0 }], { duration: 620 });
+  play(plane, [{ transform: lift + " scale(.6,.3) rotate(6deg)", opacity: 0 }, { transform: lift + " scale(.6,.3) rotate(6deg)", opacity: 1, offset: .08, easing: easeOut }, { transform: lift + " scale(1) rotate(8deg)", opacity: 1, offset: .42, easing: "cubic-bezier(.5,0,.8,.5)" }, { transform: "translate(" + -innerWidth * .1 + "px," + (up - middle + 16) + "px) rotate(10deg)", opacity: 1, offset: .56, easing: "cubic-bezier(.4,0,.9,.6)" }, { transform: "translate(" + innerWidth * .75 + "px," + (-middle - 90) + "px) scale(.8) rotate(-14deg)", opacity: 1 }], { duration: 980, delay: 450 }).onfinish = () => box.remove();
+}
 
 /* Standing people blink, breathe and shift their weight now and then. One short movement at a time, so nothing runs while they're still. */
 let idleTurn = 0;

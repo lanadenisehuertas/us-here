@@ -1144,6 +1144,7 @@ function veil() {
   const tile = $("daily-theirs"), was = tile.hasAttribute("data-waiting"), now = waiting();
   tile.toggleAttribute("data-waiting", now);
   if (day.theirs) tile.setAttribute("aria-label", now ? "Send yours to see their photo" : "View their photo");
+  if (was && !now && view === "today") printer.peel(tile.querySelector(".veil"));
   // Both in: theirs comes into focus.
   if (was && !now && day.mine && day.theirs && view === "today") {
     const later = calmMotion.matches ? 0 : 1500;
@@ -1314,6 +1315,7 @@ async function refreshToday() {
   updateWidget();
   if (arrived > 0) {
     scene.boop("them");
+    if (view === "today") void printer.feed($("daily-theirs"));
     if (day.mine) feel.play("arrive");
     toast.show(pile(day.theirs).length > arrived ? (people.them.name || "They") + " sent another photo." : (people.them.name || "Their") + (people.them.name ? "’s" : "") + " photo just came in.");
   }
@@ -1516,7 +1518,7 @@ async function postDailyPhoto(file, draft, fresh = false, spot = null, still = f
       showMine();
       if (!still) scene.boop("me");
     };
-    const landed = still ? void (printer.keep(URL.createObjectURL(photo), path), land()) : printer.show(URL.createObjectURL(photo), path, today ? $("daily-mine") : null, land);
+    const landed = still ? void (printer.keep(URL.createObjectURL(photo), path), land()) : printer.show(URL.createObjectURL(photo), path, today ? $("daily-mine") : null, land, dayWords(date, { month: "short", day: "numeric" }));
     const upload = await bucket.upload(path, photo, { contentType: "image/jpeg" });
     if (upload.error && !(draft.again && (String(upload.error.statusCode) === "409" || upload.error.error === "Duplicate")))
       throw new Error("Didn’t send.");
@@ -1541,7 +1543,7 @@ async function postDailyPhoto(file, draft, fresh = false, spot = null, still = f
     if (still) return true;
     if (!today) {
       $("daily-message").textContent = "Sent for " + dayWords(date, { weekday: "long" });
-      setTimeout(() => printer.clear(), 1400);
+      setTimeout(() => void printer.leave(), 1400);
     }
     if (queue.length || document.querySelector("dialog[open]")) return;
     // The first photo from the camera is the moment to ask about the map.

@@ -206,7 +206,7 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .arm{fill:none;stroke:var(--limb);stroke-width:9;stroke-linecap:round}
 .hand{stroke:var(--limb)}
 [data-theme=nothing] .limbs-them,[data-theme=nothing] .body-them+.face{--limb:color-mix(in srgb,var(--them) 64%,#fff)}
-[data-theme=nothing] .limbs-me,[data-theme=nothing] .body-me+.face{--limb:color-mix(in srgb,var(--me) 86%,#fff)}
+[data-theme=nothing] :is(.limbs-me,.print-arms),[data-theme=nothing] .body-me+.face{--limb:color-mix(in srgb,var(--me) 86%,#fff)}
 /* On the dark look each body is drawn as a dot matrix, like the glyphs on a Nothing home screen. */
 [data-theme=nothing] .body:after{inset:0;animation:none;background:radial-gradient(circle,var(--c) 34%,#0000 37%) 0 0/var(--dot,9px) var(--dot,9px);opacity:.55}
 
@@ -277,7 +277,7 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .daily-image b .icon{width:30px;height:30px}
 #daily-theirs:not([data-path]){background:color-mix(in srgb,var(--them) 16%,var(--card));color:var(--ink);padding:0 14px;text-align:center}
 .daily-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:filter .5s .25s,transform .6s .25s var(--out)}
-.veil{position:absolute;inset:0;z-index:1;display:grid;place-content:center;justify-items:center;gap:6px;padding:0 18px 22px;color:var(--on-them);background:color-mix(in srgb,var(--them-deep) 74%,#0000);text-align:center;text-wrap:balance;line-height:1.15;opacity:0;visibility:hidden;transition:opacity .4s .2s,visibility 0s .6s}
+.veil{position:absolute;inset:0;z-index:1;transform-origin:12% 0;display:grid;place-content:center;justify-items:center;gap:6px;padding:0 18px 22px;color:var(--on-them);background:color-mix(in srgb,var(--them-deep) 74%,#0000);text-align:center;text-wrap:balance;line-height:1.15;opacity:0;visibility:hidden;transition:opacity .4s .2s,visibility 0s .6s}
 .veil .icon{width:30px;height:30px}
 /* Not open yet: only its light and dark, in their color. The real colors arrive with the photo. */
 [data-waiting] img{filter:blur(18px) grayscale(1) contrast(1.15);transform:scale(1.25);transition:none}
@@ -1044,14 +1044,35 @@ dialog{border:0;padding:0;color:inherit;background:none}
 }
 .actions .primary{min-height:52px;font-size:1rem;flex:1.5}
 
-/* A photo just taken: held up, then set down in its tile. It is the tile itself, magnified, so the two match when they meet. */
-#print{position:fixed;z-index:50;inset:0;display:grid;place-items:center;pointer-events:none}
+/* A photo on its way: an instant print out of the top edge, held by two hands, then tossed into its tile.
+   printer.js moves it. The paper and the tile's own look lie on top of each other, so one can turn into the other in the air. */
+#print{position:fixed;z-index:50;inset:0;display:grid;place-items:center;pointer-events:none;overflow:hidden}
 #print[data-state=failed]{pointer-events:auto}
-.print-shade{position:absolute;inset:0;background:radial-gradient(closest-corner at 50% 46%,#1b0b29a8,#1b0b29d9)}
-.print-sheet{position:relative;width:var(--wide,260px);text-align:center;color:#fffaf4}
-.print-photo{position:relative;aspect-ratio:var(--shape,.8);border-radius:calc(36px*var(--k,1.7));overflow:hidden;background:#e9e2dc}
+/* Only words need a dark ground. Without any, the print hangs in front of the two. */
+.print-shade{position:absolute;inset:0;background:radial-gradient(closest-corner at 50% 46%,#1b0b29a8,#1b0b29d9);visibility:hidden}
+[data-words] .print-shade{visibility:visible}
+.print-sheet{position:relative;width:calc(var(--wide,240px) + 24px);text-align:center;color:#fffaf4}
+.print-card{position:relative;padding:12px 12px 58px;transform-origin:50% 100%;will-change:transform}
+.print-paper{position:absolute;inset:0;border-radius:22px;background:var(--card);box-shadow:0 18px 40px #1b0b2959}
+.print-window{position:absolute;inset:12px 12px 58px;border-radius:16px;overflow:hidden}
+.print-window>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* First nothing, then gray shapes, then the picture. */
+.print-ghost{filter:grayscale(1) contrast(.5) brightness(1.4) sepia(.35)}
+.print-milk{background:linear-gradient(112deg,#e9e2dc 38%,#f6f1ec 50%,#e9e2dc 62%)}
+.print-line{position:absolute;inset:auto 0 0;height:58px;display:grid;place-items:center;font-size:1.12rem;font-weight:800;color:var(--ink)}
+.print-photo{position:relative;aspect-ratio:var(--shape,.8);border-radius:calc(36px*var(--k,1.7));overflow:hidden;opacity:0}
 .print-photo:after{content:"";position:absolute;inset:0;border-radius:inherit;border:calc(6px*var(--k,1.7)) solid var(--card)}
 .print-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.print-arms{--limb:var(--limb-me);position:absolute;inset:0;width:100%;height:100%;stroke:var(--limb);fill:none;stroke-linecap:round;visibility:hidden}
+.print-arms .arm{stroke-width:15}
+/* A note on its way out: the paper it was written on, then the plane it folds into. */
+.folding{position:fixed;inset:auto;width:0;height:0;margin:0;padding:0;border:0;overflow:visible;background:none;pointer-events:none}
+.folding>*{position:absolute;left:0;top:0;translate:-50% -50%}
+.folding p{background:#fffdfa;color:#2a1140;overflow:hidden;overflow-wrap:anywhere;box-shadow:0 14px 30px #1b0b2940}
+.folding svg{width:104px;overflow:visible;stroke-linejoin:round;opacity:0}
+.folding .far{fill:#fffdfa}
+.folding .near{fill:color-mix(in srgb,var(--me) 22%,#fffdfa)}
+.folding .keel{fill:var(--me)}
 #daily-message{font-weight:700;margin-top:14px;font-size:1.12rem;text-wrap:balance}
 #daily-message:empty{display:none}
 [data-state=landing] #daily-message{visibility:hidden}
