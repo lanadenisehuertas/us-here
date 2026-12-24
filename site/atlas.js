@@ -199,6 +199,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     const inside = map.getBounds(), here = shown().filter((item) => inside.contains(item.at));
     const key = here.map((item) => item.id).join();
     byId("shelf-title").textContent = here.length ? many(here.length, "photo") + " here" : "None right here";
+    shelf.toggleAttribute("data-none", !here.length);
     byId("map-play").hidden = stops().length < 2;
     if (strip.dataset.key === key) return;
     strip.dataset.key = key;
@@ -209,10 +210,15 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
       button.dataset.id = item.id;
       button.setAttribute("aria-label", item.title + ", " + say(item.day) + ", photo by " + (item.who === "me" ? "you" : people().them.name || "them"));
       button.append(picture(item), element("span", say(item.day, { month: "short", day: "numeric" })));
-      if (index < 8) play(button, [{ translate: "0 60px", opacity: 0 }, { translate: "0 0", opacity: 1 }], { duration: 300, delay: index * 28, easing: easeOut, fill: "backwards" });
+      if (index < 6) swing(button, index);
       return button;
     }, { size: 30, root: strip });
     lit = null;
+  }
+  // A print on a string: it is hung up and swings itself out.
+  function swing(print, index = 0) {
+    const way = index % 2 ? 1 : -1;
+    play(print, [{ transform: "rotate(" + way * 11 + "deg)", opacity: 0 }, { transform: "rotate(" + way * -5 + "deg)", opacity: 1, offset: .4 }, { transform: "rotate(" + way * 2 + "deg)", offset: .72 }, { transform: "none", opacity: 1 }], { duration: 760, delay: index * 45, easing: "ease-in-out", fill: "backwards" });
   }
   const near = (item) => [...stacks.values()].find((marker) => marker.items.some((other) => other.id === item.id))?.items ?? [item];
   // Sliding along the shelf points out each photo on the map.

@@ -749,6 +749,19 @@ def photomap(browser):
     total = int(re.search(r"\d+", p.inner_text("#shelf-title")).group())
     badges = p.locator(".stack").evaluate_all("(nodes) => nodes.map((node) => Number(node.querySelector('b')?.textContent ?? 1))")
     assert total > 1 and sum(badges) == total, (total, badges)
+    # They hang on the string, clear of the bar, and an empty stretch of map says so.
+    hung = p.locator("#places .shelf-print").first.bounding_box()
+    bar = p.locator("nav").bounding_box()
+    assert hung["y"] + hung["height"] <= bar["y"] and "blur" in p.evaluate("getComputedStyle(document.querySelector('nav')).backdropFilter || getComputedStyle(document.querySelector('nav')).webkitBackdropFilter")
+    for _ in range(40):
+        p.locator("#map").press("ArrowRight")
+        p.wait_for_timeout(120)
+        if p.locator("#places").is_hidden():
+            break
+    expect(p.locator("#shelf-title")).to_have_text("None right here")
+    expect(p.locator("#places")).to_be_hidden()
+    p.click("#map-all")
+    expect(p.locator("#shelf-title")).to_contain_text("photos here")
     # A stack opens as a deck, turns, and leads to its day.
     stacks.first.dispatch_event("click")
     expect(p.locator("#place-sheet")).to_be_visible()

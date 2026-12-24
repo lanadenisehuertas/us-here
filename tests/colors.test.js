@@ -48,6 +48,16 @@ test("a tray and its buttons can be read in anyone's color", () => {
     assert.ok(apart(sheet, key) >= 12, "a button disappears on the tray of " + color);
   }
 });
+test("the tabs can be read on the see-through bar, whatever scrolls under it", () => {
+  const css = read("styles.css"), veils = [...css.matchAll(/--veil:(#[0-9a-f]{6})([0-9a-f]{2})/g)];
+  assert.ok(veils.length >= 4);
+  for (const [, tint, solid] of veils) {
+    const light = tint === "#ffffff", share = parseInt(solid, 16) / 255;
+    // The worst thing that can pass below: black under a white bar, white under a dark one.
+    const mixed = "#" + [1, 3, 5].map((n) => Math.round(parseInt(tint.slice(n, n + 2), 16) * share + (light ? 0 : 255) * (1 - share)).toString(16).padStart(2, "0")).join("");
+    assert.ok(contrast(mixed, light ? "#291241" : "#f8f4f6") >= 4.5, tint + solid + " leaves " + mixed);
+  }
+});
 test("another pair gets another place, and Dots keeps its own ground", () => {
   const rules = sceneryRules("#8636ce", "#f78b64");
   assert.notEqual(rules, sceneryRules("#3f7be8", "#ff6f91"));
