@@ -957,6 +957,41 @@ def garden(browser):
     said = p.evaluate("client.from('promises').select('*').order('created_at').then(({ data }) => data.sort((a, b) => a.created_at.localeCompare(b.created_at))[2].body)")
     p.mouse.click(*spot)
     it.until("(said) => { const card = [...document.querySelectorAll('#promise-list .promise-card')].find((one) => one.textContent.includes(said)); const box = card?.getBoundingClientRect(); return box && box.top > 0 && box.top < 400; }", said)
+    # Keeping one. The change comes back from the project while the seed is in the air, and nothing may be drawn again under it.
+    p.click("#open-promises")
+    it.until("() => document.querySelectorAll('#promise-list .promise-card').length > 3")
+    flowers = "document.querySelectorAll('#garden .heartwood').length"
+    was = p.evaluate("[document.querySelector('#kept-promises small').textContent, " + flowers + "]")
+    kept = p.evaluate("document.querySelector('#promise-list .promise-card').dataset.id")
+    p.locator("#promise-list .promise-card").first.get_by_text("Mark kept").click()
+    it.until("() => document.querySelector('.seed')")
+    p.evaluate("promiseBook.refresh()")
+    p.wait_for_timeout(150)
+    assert p.evaluate("Boolean(document.querySelector('.seed'))"), "The flight was cut short"
+    assert p.evaluate("[document.querySelector('#kept-promises small').textContent, " + flowers + "]") == was, "The flower opened before the seed landed"
+    it.until("() => !document.querySelector('.seed')")
+    expect(p.locator("#kept-promises small")).to_have_text(str(int(was[0] or 0) + 1))
+    assert p.evaluate("(id) => ![...document.querySelectorAll('#promise-list .promise-card')].some((card) => card.dataset.id === id)", kept)
+    # The flower is in view, and it is still a flower after the garden went away and came back.
+    it.until("() => document.querySelector('#garden .heartwood')")
+    flower = p.evaluate("document.querySelector('#garden .heartwood').closest('.plant').dataset.n")
+    p.evaluate("document.querySelector('#garden').scrollLeft = 0")
+    it.until("(n) => !document.querySelector('#garden .plant[data-n=\"' + n + '\"]')", flower)
+    p.evaluate("document.querySelector('#garden').scrollLeft = 1e5")
+    it.until("(n) => document.querySelector('#garden .plant[data-n=\"' + n + '\"] .heartwood')", flower)
+    assert not p.evaluate("document.querySelector('#promise-list').style.minHeight"), "The list keeps the room it held"
+    # Two in a row, and away to another screen while both are in the air.
+    p.evaluate("document.querySelector('#garden').scrollLeft = 1e5")
+    many = int(p.locator("#kept-promises small").text_content())
+    p.evaluate("[...document.querySelectorAll('#promise-list button')].filter((one) => one.textContent === 'Mark kept').slice(0, 2).forEach((one) => one.click())")
+    it.until("() => document.querySelector('.seed')")
+    it.nav("today")
+    p.wait_for_timeout(1600)
+    it.nav("promises")
+    expect(p.locator("#kept-promises small")).to_have_text(str(many + 2))
+    assert p.locator(".seed").count() == 0
+    p.evaluate("document.querySelector('#garden').scrollLeft = 1e5")
+    it.until("() => [...document.querySelectorAll('#garden .bed')].at(-1).bed.filter(({ kind }) => kind === 'kept').length >= 3 && document.querySelectorAll('#garden .heartwood').length >= 3")
     it.end()
 
 
@@ -1195,6 +1230,27 @@ def comfort(browser):
         p.wait_for_timeout(500)
         endless = p.evaluate("document.getAnimations().filter((one) => one.playState === 'running' && one.effect.getComputedTiming().iterations === Infinity).map((one) => one.animationName + ' ' + one.effect.target.className)")
         assert not endless, (view, endless)
+    it.end()
+
+    # A computer doesn't scale the page, so there the words grow.
+    it = Preview(browser, 1280, 800)
+    p = it.page
+    it.nav("style")
+    tall = "document.querySelector('label.row').getBoundingClientRect().height + parseFloat(getComputedStyle(document.querySelector('label.row')).fontSize)"
+    normal = p.evaluate(tall)
+    for name, bigger in [("small", False), ("large", True)]:
+        p.locator('#app-size label', has=p.locator('[value="' + name + '"]')).click()
+        until(p, "([was, bigger]) => { const now = " + tall + "; return bigger ? now > was : now < was; }", [normal, bigger])
+        for view in views:
+            it.nav(view)
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name, view)
+        it.nav("style")
+    p.reload()
+    it.enter()
+    it.nav("style")
+    assert p.evaluate(tall) > normal, "The size is gone after a reload"
+    p.locator('#app-size label', has=p.locator('[value=""]')).click()
+    until(p, "(was) => " + tall + " === was", normal)
     it.end()
 
     it = Preview(browser, 375, 812)

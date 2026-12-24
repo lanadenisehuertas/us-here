@@ -261,7 +261,7 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .daily-image b .icon{width:30px;height:30px}
 #daily-theirs:not([data-path]){background:color-mix(in srgb,var(--them) 16%,var(--card));color:var(--ink);padding:0 14px;text-align:center}
 .daily-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:filter .5s .25s,transform .6s .25s var(--out)}
-.veil{position:absolute;inset:0;z-index:1;display:grid;place-content:center;justify-items:center;gap:6px;padding:0 18px 22px;color:var(--on-them);background:color-mix(in srgb,var(--them-deep) 74%,#0000);text-align:center;line-height:1.15;opacity:0;visibility:hidden;transition:opacity .4s .2s,visibility 0s .6s}
+.veil{position:absolute;inset:0;z-index:1;display:grid;place-content:center;justify-items:center;gap:6px;padding:0 18px 22px;color:var(--on-them);background:color-mix(in srgb,var(--them-deep) 74%,#0000);text-align:center;text-wrap:balance;line-height:1.15;opacity:0;visibility:hidden;transition:opacity .4s .2s,visibility 0s .6s}
 .veil .icon{width:30px;height:30px}
 /* Not open yet: only its light and dark, in their color. The real colors arrive with the photo. */
 [data-waiting] img{filter:blur(18px) grayscale(1) contrast(1.15);transform:scale(1.25);transition:none}
@@ -756,7 +756,7 @@ p.photo-note.empty{display:none}
 .promise-filter button{display:block}
 .promise-filter small{font-size:.86em;opacity:.75}
 #promises-view{padding-bottom:0}
-.promise-list{padding-top:12px}
+.promise-list{padding-top:12px;overflow-anchor:none}
 .flat .promise-card{position:static}
 .promise-card{position:sticky;top:calc(var(--top) + 12px + var(--n)*9px);min-height:186px;display:flex;flex-direction:column;border-radius:34px;padding:20px;margin-bottom:12px;background:var(--fill);color:var(--on);overflow:hidden;box-shadow:var(--raise)}
 /* A shared promise is the app icon again: they are the sky, you are the hill. */
@@ -1051,8 +1051,12 @@ dialog{border:0;padding:0;color:inherit;background:none}
 #toast.up{transform:translate(-50%,0);opacity:1;visibility:visible;transition:transform .28s var(--out),opacity .15s}
 #toast button{background:var(--me);color:var(--on-me);min-height:44px}
 [data-theme=nothing] #toast{box-shadow:inset 0 0 0 1px #ffffff47}
-.seed{position:fixed;z-index:15;pointer-events:none}
-.seed .promise-card{position:static;height:100%;margin:0;box-shadow:none}
+.seed{position:absolute;z-index:15;display:grid;place-items:center;pointer-events:none;will-change:transform}
+.seed>*{grid-area:1/1}
+.seed .promise-card{position:relative;top:0;width:100%;height:100%;margin:0;box-shadow:none;will-change:transform,opacity}
+/* The rim keeps it in sight over cards of its own color. */
+.seed i{width:var(--round);height:var(--round);border-radius:50%;background:var(--fill);box-shadow:inset 0 0 0 calc(var(--round)*.08) var(--card)}
+.seed .both:not(li){background:radial-gradient(110% 50% at 54% 100%,var(--me) 99%,#0000) var(--them)}
 
 /* Moods and shared photos */
 .moods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}

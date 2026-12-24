@@ -108,7 +108,7 @@ Depth: layers you can see through, not dark shadows. Things that float use `--gl
 Background: `worlds.js` draws ridges at three distances in one hue, with mist between them, thin clouds and one light. Things further away are paler. The hour changes the whole set of tones together. In Dots the same land is drawn at night.
 Moving background: ridges and clouds drift slowly and grass sways. It never stops by itself, but it does under a tray and with reduced motion. Measured idle: 4 to 16 % of one processor core in the app, up to 31 % in the welcome.
 It also waits while something else moves: `data-moving` on the page while it scrolls, changes tabs or shows a photo, `data-tray` while a tray is open, `data-map-busy` while the map plays. With **Keep the background still** (`data-still`), which a slow phone gets by itself, the scenery stands and see-through layers are solid. Characters and trays still move.
-Sizes: **Small, Normal, Large** in Us lay the page out 12 % wider or 13 % narrower than the phone, and the phone scales it to fit (fit.js). Every part keeps its proportions, and the page is never narrower than 320 px. So a screen that works from 320 to 480 px works in every size.
+Sizes: **Small, Normal, Large** in Us lay the page out 12 % wider or 13 % narrower than the phone, and the phone scales it to fit (fit.js). Every part keeps its proportions, and the page is never narrower than 320 px. So a screen that works from 320 to 480 px works in every size. Computers and tablets don't scale a page that way. There the words get 10 % smaller or 18 % larger, and everything measured in rem goes with them.
 Characters: they blink, breathe and look at what is touched, one short movement at a time.
 
 ## Components
@@ -127,7 +127,7 @@ Characters: they blink, breathe and look at what is touched, one short movement 
 - **No color**: parts that can go without a color offer a crossed-out circle first, with the word None for screen readers.
 - **Passwords**: every password field has an open or crossed-out eye at its end.
 - **After sending**: a tray stays open and says it was sent. The person closes it.
-- **Promise cards**: cards in the maker's color that stack while scrolling. A shared promise shows both. Keeping one makes its flower in the garden open, and that is the whole celebration.
+- **Promise cards**: cards in the maker's color that stack while scrolling. A shared promise shows both. Keeping one makes its flower in the garden open, and that is the whole celebration: the card presses in at the tap, melts into a round seed in its colors with a pale rim, flies one arc into the garden, and the sprout ducks and opens as the flower. It is a single path of sampled frames, so nothing stops halfway, and it takes under two seconds.
 - **Songs**: a record that spins only while it plays.
 - **Buttons**: 48 px high or more. One primary per screen. The words change in place while something happens.
 - **Settings**: words with an icon, straight on the ground, in three short lists. No cards around them.
