@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/ground_soft" android:clipToOutline="true" android:gravity="center" android:orientation="horizontal" android:padding="10dp">
+    <ImageView android:id="@+id/photo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:padding="4dp" android:scaleType="fitCenter" android:contentDescription="@string/do_photo" android:src="@drawable/do_photo" />
+    <ImageView android:id="@+id/note" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:padding="4dp" android:scaleType="fitCenter" android:contentDescription="@string/do_note" android:src="@drawable/do_note" />
+    <ImageView android:id="@+id/song" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:padding="4dp" android:scaleType="fitCenter" android:contentDescription="@string/do_song" android:src="@drawable/do_song" />
+    <ImageView android:id="@+id/date" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:padding="4dp" android:scaleType="fitCenter" android:contentDescription="@string/do_date" android:src="@drawable/do_date" />
+    <ImageView android:id="@+id/ask" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:padding="4dp" android:scaleType="fitCenter" android:contentDescription="@string/do_ask" android:src="@drawable/do_ask" />
+</LinearLayout>

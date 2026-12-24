@@ -1,0 +1,145 @@
+# Design system
+
+The rules for how Us, Here looks. Extend this file in the same change when something new needs a color, a font or a component.
+
+## Direction
+A private app for two people, where two flat characters larger than the screen hold the day between them. Around them is one quiet landscape in one light. The characters are the playful part; everything else is calm, tonal and precise, so the app reads as made for adults.
+
+Each tab is a place, drawn flat, and the two of them are in it. The drawing always carries something true: the road is this month, the garden is every promise, the light shows the hour. If a drawing says nothing, leave it out.
+
+## Tokens
+```json
+{
+  "colors": {
+    "them": "#8636ce",
+    "me": "#f78b64",
+    "page": "#eeebfe",
+    "page-dawn": "#f8e3f6",
+    "page-dusk": "#f2cdf0",
+    "page-night": "#bcc2fe",
+    "ink": "#291241",
+    "muted": "#534367",
+    "card": "#ffffff",
+    "field": "#f5f2fa",
+    "line": "#dcd6e6",
+    "bar": "#ffffff",
+    "yellow": "#fdcb58",
+    "mint": "#a8e3cf",
+    "land": "#fecbc2",
+    "flag": "#ff6f91",
+    "danger": "#b3261e",
+    "dots-page": "#0c0b0d",
+    "dots-ink": "#f8f4f6",
+    "dots-muted": "#c6bfc8",
+    "dots-card": "#1e1b20",
+    "dots-field": "#2d2930",
+    "dots-line": "#5a535f",
+    "dots-bar": "#2d2930",
+    "dots-danger": "#ff9a8f",
+    "shadow": "#000000",
+    "scrim": "#170626",
+    "viewer": "#0a0410",
+    "widget": "#0c0b0d",
+    "widget-tile": "#2f2a33",
+    "print": "#fffdfa",
+    "print-empty": "#e9e2dc",
+    "print-developing": "#efe5da",
+    "print-button": "#f1e7ee",
+    "welcome-night": "#3a2c7d",
+    "wheel-1": "#ff6666",
+    "wheel-2": "#ffcc55",
+    "wheel-3": "#66cc88",
+    "wheel-4": "#55aaff",
+    "wheel-5": "#aa55ff",
+    "dock": "#211331",
+    "on-dock": "#d6cbe2",
+    "sky": "#d3c9fd",
+    "low": "#fff0ed",
+    "sunlight": "#ffe08a",
+    "sky-dawn": "#edc1e8",
+    "low-dawn": "#fef0ef",
+    "land-dawn": "#ffcfce",
+    "sunlight-dawn": "#ffe59a",
+    "sky-dusk": "#dc9ada",
+    "low-dusk": "#fdd9d9",
+    "land-dusk": "#ffb6b9",
+    "sunlight-dusk": "#ffd86f",
+    "sky-night": "#a2a7f1",
+    "low-night": "#fdd1d8",
+    "land-night": "#ed9bab",
+    "sunlight-night": "#fff5d6",
+    "dots-dock": "#1e1b20",
+    "dots-on-dock": "#d8d1da",
+    "dots-low": "#1d1722",
+    "dots-land": "#17151a",
+    "dots-tree": "#6b6373",
+    "dots-lane": "#3f3a45",
+    "dots-lane-edge": "#26222a"
+  },
+  "fonts": {
+    "heading": "Gabarito",
+    "body": "Gabarito",
+    "dots": "Doto"
+  }
+}
+```
+
+The colors above are the ones for the two starting colors. Everything from `page` to `sunlight`, `yellow` and `mint` follows the pair, so never write one of them into a rule by hand.
+
+Characters, avatar parts, sample pictures and the color picker have their own palettes in art.js, avatar.js and app.js. Those are drawing colors, so they stay out of the interface.
+
+### Colors that follow the pair
+- **The place**: `scenery()` in art.js mixes it from the two colors. Their color gives the sky, the far ridges and the words. Yours gives the ground. `hours` says how light and how strong each part is at dawn, by day, at dusk and at night, and pulls the hues a little toward that hour's light. `sceneryRules()` writes the result into `<style id="scenery">`.
+- **Accents**: `yellow` and `mint` sit in the widest gap between the two hues, so an accent never passes for a person.
+- **Hard colors**: black, white and gray have no hue, so they borrow the hour's. A faint color gives a faint sky. Two colors close together are pushed apart, so the sky is never the ground.
+- **People**: `fit()` makes a chosen color show against the cards and keeps the words on it readable. If both picked the same color, `pairColors()` draws one of them a shade away. The ids decide which one, so both phones agree. The widget gets the chosen colors and does its own fitting.
+- **Words**: `ink` or white on a person, whichever reads better (`onColor`). A light button on a person's color uses `--tint`.
+- **Dots** keeps its own black ground at every hour. Only the ridges, the rug and the people take the pair's colors.
+
+Text is 4.5:1 or more in every pair, at every hour and in both styles. `tests/colors.test.js` checks about 900 pairs, so run it after any change to a shade. If a pair fails, change the rule in art.js, never one pair.
+
+Type: Gabarito for everything, 500 for notes up to 900 for titles and counts. Doto 900 replaces it in the Dots theme's titles and on the widget. Sizes jump: a title is at least twice the text under it.
+Corners: buttons are pills, fields 22 px, cards and trays rounder than what they hold, so the corners stay concentric. Characters, days and round tools are circles. Nothing is a box.
+Layout: one column up to 480 px, 18 to 20 px at the sides. The two photos stay side by side at 320 px.
+Motion: transform and opacity only, 140 ms for presses, about 460 ms for trays. A sent photo takes about a second to print. Reduced motion shows the finished position.
+
+Depth: layers you can see through, not dark shadows. Things that float use `--glass` or `--veil` with `--frost`, and one faint, wide shadow. Buttons have a bright top edge (`--lift`), fields a hairline (`--sunk`). A press shrinks to 97 %. In Dots a shadow can't show on black, so the edges carry the light. With reduced transparency every layer is solid. Never put words on a see-through layer over a photo or a busy drawing without checking the contrast, and never put one see-through layer on another. A selected segment is always ink on white or white on ink, never a person's color.
+Background: `worlds.js` draws ridges at three distances in one hue, with mist between them, thin clouds and one light. Things further away are paler. The hour changes the whole set of tones together. In Dots the same land is drawn at night.
+Moving background: ridges and clouds drift slowly and grass sways. It never stops by itself, but it does under a tray and with reduced motion. Measured idle: 4 to 16 % of one processor core in the app, up to 31 % in the welcome.
+Characters: they blink, breathe and look at what is touched, one short movement at a time.
+
+## Components
+- **Bodies**: one per person, larger than the screen. Purple comes from the top, orange from the bottom.
+- **Trays**: the only popup. They rise from the bottom and close with a swipe, a tap outside or Escape.
+- **Places** (worlds.js): a horizon behind the two people (`.vista`), then ground in front of them that holds the content. They hold the edge of the ground. `data-crest` gives the height of a rounded hill, so their hands follow the curve.
+- **The road**: the days of a month as stones, five to a row, winding back from today. Sky is them, hill is you, eyes mean kept, a flag is a date. Below it lie the kept days, which can be pushed around.
+- **The garden**: a leafy stem is a promise to keep, a flower is a kept one, a tree in both colors is forever.
+- **The terrace**: both people on one rug, under string lights. Below each stand their name, color and, for the other one, the button to dress them.
+- **Navigation**: one floating, see-through bar with five tabs. The open one has your color behind it. The page fades out under it, so words never show through.
+- **Round buttons on Today**: five in a row, each with one word under it: the ask, the question, the note, the song and the next date. The word is the state, such as Asked, On it or Answered. A dot means something is waiting.
+- **Photo tiles**: white-edged prints held by hands, with a name tag at the bottom. States: empty, sending, in, couldn't load.
+- **Promise cards**: cards in the maker's color that stack while scrolling. A shared promise shows both. Keeping one makes its flower in the garden open, and that is the whole celebration.
+- **Songs**: a record that spins only while it plays.
+- **Buttons**: 48 px high or more. One primary per screen. The words change in place while something happens.
+- **Settings**: words with an icon, straight on the ground, in three short lists. No cards around them.
+- **Switches**: on and off settings, colored with the owner of the phone.
+- **Intro**: a few pages to swipe before signing in, made of the app's own parts.
+- **Welcome**: one scene that runs through every step. The people move, the card below changes.
+- **Avatar parts**: flat shapes with round ends. Lashes and liner follow the eyelid (`lidPoint` in avatar.js) and are always dark. In the closet, a face tile hides hair, hats, glasses and beard, so the part itself is what shows.
+- **Sounds**: six short recordings in site/sounds, never generated tones, and soft: melodies stay between 330 and 990 Hz, nothing sharp above 2 kHz, no hard clicks. feel.js plays them in one scale, E major pentatonic, and knows the pitch each clip has of its own, so nothing is off key. There are two voices, because there are two people: yours is a round pop, theirs a low glass. The theme is two notes, E and B. Sending asks it, their photo answers it, and it only comes home when both are in. Moving around is the quietest and closing something is silent. Something that went wrong is two dull knocks, never a tune. The first sound waits for the first touch.
+- **The map film** (journey.js): the two hop from place to place, photos jump out where they were taken and stay on the map. Every frame comes from the time alone, so the screen and the saved video are the same. Quick moves, then a rest long enough to see the photos.
+- **Notes**: words with a photo sit under it, and a small speech mark on the name tag says there is one. An empty note is a quiet "Add a note", never a box.
+- **Widget**: near-black ground with clearly lighter tiles, dot faces, one line for the next date. A face sleeps until that photo is in. On a person's color the tiles are a deep shade of it. Each of the four grounds also comes a little and very see-through. The Android app and the preview in Us must match.
+
+## Do
+- Let the characters do a job: hold, look, react.
+- Say it in under eight words.
+
+## Do not
+- Fill a screen with white cards on an empty pale page. Give it a place first.
+- Add rainbow gradients, 3D or emoji icons. Gradients are only for sky, mist and falling light.
+- Use confetti, rubber stamps, badges or sparkles to celebrate. Let the thing itself move.
+- Draw toy shapes: lollipop trees, houses, fences, heart-shaped plants, striped walls.
+- Add scenery that only decorates, or put text on a busy part of a drawing.
+- Use a person's color for something that isn't theirs, except the main button.
+- Put a photo where someone else could see it without asking first.

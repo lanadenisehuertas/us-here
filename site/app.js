@@ -7,7 +7,7 @@ const memoryDialog = $("memory-dialog");
 const editor = $("editor");
 const editorForm = $("editor-form");
 const details = $("details-fields");
-const pins = { main: null, layers: null, picker: null, marker: null };
+const pins = { picker: null, marker: null };
 const center = [14.5995, 120.9842];
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const imageTypes = {
@@ -16,7 +16,7 @@ const imageTypes = {
 };
 
 let client;
-let bucket;
+let bucket, originals;
 let user;
 let memories = [];
 let activeAlbum;
@@ -26,75 +26,445 @@ let selectedPin;
 let saving = false;
 let heicLoader;
 let imageObserver;
-let promiseBook;
+let promiseBook, planBook, notices, backup, welcome, asks, questions, widget, link;
 let authCheck = 0;
+let view = "gate";
+let previewing = false;
+let galleryRequest = 0, archiveBusy = false, retryPhoto, retrySong;
+const shell = $("shell");
+$("paper").innerHTML = worlds.paper();
+$("room").innerHTML = worlds.room;
+const scene = createScene(shell);
 
-const palettes = {
-  duo:["#8544e9","#ff862e"], rose:["#be416c","#ffad83"], olive:["#557141","#f1bf4c"],
-  blue:["#295aca","#5bd2ca"],red:["#d13736","#fcaf58"]
-};
-function preference(key, fallback){
-  try {return localStorage.getItem("us-here-"+key) ?? fallback;} catch {return fallback;}
+function preference(key, fallback) {
+  try { return localStorage.getItem("us-here-" + key) ?? fallback; } catch { return fallback; }
 }
-function remember(key,value){
-  try {localStorage.setItem("us-here-"+key,value);}
-  catch {$("app-message").textContent="This browser couldn't remember your style.";}
+function remember(key, value) {
+  try { localStorage.setItem("us-here-" + key, value); }
+  catch { toast.show("This browser can’t remember that choice."); }
 }
-function applyStyle(){
-  const root=document.documentElement;
-  const dark=$("theme").value==="nothing";
-  const [first,second]=palettes[$("accent").value] || [$("one").value,$("two").value];
-  $("one").value=first;
-  $("two").value=second;
-  root.dataset.theme=$("theme").value;
-  root.dataset.accent=$("accent").value;
-  root.style.setProperty("--one",first);
-  root.style.setProperty("--two",second);
-  const luminance=first.slice(1).match(/../g).reduce((sum,hex,i)=>{
-    const s=parseInt(hex,16)/255;
-    return sum+[.2126,.7152,.0722][i]*(s<=.04045?s/12.92:((s+.055)/1.055)**2.4);
-  },0);
-  root.style.setProperty("--accent",first);
-  root.style.setProperty("--on",luminance>.179?"#000":"#fff");
-  document.querySelector('meta[name="theme-color"]').content=dark?"#080808":"#faf6f2";
-}
-$("theme").value=preference("theme","paper");
-$("accent").value=preference("accent","duo");
-for(const id of ["one","two"]){
-  $(id).value=preference(id,$(id).value);
-  $(id).oninput=()=>{
-    $("accent").value="custom";
-    remember("accent","custom");
-    remember("one",$("one").value);
-    remember("two",$("two").value);
-    applyStyle();
-  };
-}
-for(const id of ["theme","accent"]) $(id).onchange=()=>{
-  remember(id,$(id).value);
-  applyStyle();
-};
-applyStyle();
-$("help").onclick=$("install").onclick=()=>$("about").showModal();
-for(const id of ["about","viewer"]) $(id).querySelector(".close").onclick=()=>$(id).close();
-$("viewer").onclose=()=>$("full").removeAttribute("src");
-function viewPhoto(image){
-  if(!image?.src)return;
-  $("full").src=image.src;
-  $("full").alt=image.alt;
-  $("viewer").showModal();
-}
-let galleryRequest=0, archiveBusy=false, retryPhoto, retrySong;
-const downloads=new Set();
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
   if (className) node.className = className;
   return node;
 }
+function action(text, run, className) {
+  const button = element("button", text, className);
+  button.type = "button";
+  button.onclick = run;
+  return button;
+}
 
-function localToday() { return coupleDay(); }
+/* Look and time of day */
+const darkPhone = matchMedia("(prefers-color-scheme: dark)");
+const themeChoices = [...document.querySelectorAll('#theme [name="theme"]')];
+function applyTheme() {
+  const choice = themeChoices.find((input) => input.checked).value;
+  document.documentElement.dataset.theme = choice === "auto" ? (darkPhone.matches ? "nothing" : "paper") : choice;
+}
+const savedTheme = preference("theme", "paper");
+themeChoices.forEach((input) => {
+  input.checked = input.value === (["auto", "paper", "nothing"].includes(savedTheme) ? savedTheme : "paper");
+  input.onchange = () => { remember("theme", input.value); applyTheme(); applyPeople(); repaintMaps(); };
+});
+darkPhone.addEventListener("change", () => { applyTheme(); applyPeople(); repaintMaps(); });
+applyTheme();
 
+const pairZone = settings?.pairTimeZone || "Asia/Manila";
+const pairClock = new Intl.DateTimeFormat("en", { timeZone: pairZone, hour: "numeric", hourCycle: "h23" });
+function applyHour() {
+  const hour = Number(pairClock.format(new Date()));
+  document.documentElement.dataset.hour = hour < 5 || hour >= 20 ? "night" : hour < 9 ? "dawn" : hour >= 17 ? "dusk" : "day";
+  scene.know({ late: hour >= 20 });
+}
+
+/* The two people. A color belongs to a person, so it is the same on both phones. */
+let people = {
+  me: { id: null, name: "", color: starterColors[1], hair: "tuft", look: null, lookAt: "" },
+  them: { id: null, name: "", color: starterColors[0], hair: "none", look: null, lookAt: "" }
+};
+const nameOf = (who) => people[who].name || (who === "me" ? "You" : "Them");
+function applyPeople() {
+  for (const person of [people.them, people.me]) person.chosen ??= person.color;
+  const drawn = pairColors(people.them, people.me);
+  people.them.color = drawn.them;
+  people.me.color = drawn.me;
+  const root = document.documentElement.style;
+  for (const who of ["me", "them"]) {
+    root.setProperty("--" + who, people[who].color);
+    root.setProperty("--on-" + who, onColor(people[who].color));
+    const shade = shades(people[who].color);
+    for (const name in shade) root.setProperty("--" + who + "-" + name, shade[name]);
+    if (who === "me") root.setProperty("--on-low", onColor(shade.deep));
+    root.setProperty("--limb-" + who, limbColor(people[who].color));
+    $("person-" + who).querySelector("strong").textContent = nameOf(who);
+    $("person-" + who).setAttribute("aria-label", nameOf(who) + ". Change color or name");
+  }
+  figuresDrawn = false;
+  if (view === "style") drawFigures();
+  $("scenery").textContent = sceneryRules(people.them.color, people.me.color);
+  const partner = people.them.name;
+  $("figure-them").setAttribute("aria-label", "Poke " + (partner || "them"));
+  $("figure-me").setAttribute("aria-label", "Poke yourself");
+  const alone = isAlone();
+  document.querySelector('[data-who="them"]').toggleAttribute("data-away", alone);
+  $("person-them").disabled = alone;
+  $("person-them").querySelector("span").textContent = alone ? "Not here yet" : "Change color";
+  $("dressed-by").hidden = alone;
+  $("invite").hidden = !alone;
+  $("dress-now").textContent = alone ? "Invite them" : "Dress " + (partner || "them");
+  $("dressed-by").setAttribute("aria-label", "Ask " + (partner || "them") + " to dress you in something new");
+  $("name-mine").textContent = nameOf("me");
+  $("name-theirs").textContent = nameOf("them");
+  scene.dress(people);
+  calendar?.render();
+  promiseBook?.render();
+  planBook?.render();
+  widget?.dressed();
+  asks?.render();
+  questions?.render();
+  renderToday();
+  if (welcome?.open) welcome.render();
+}
+// The two on the rug are only drawn once someone opens Us, so opening the app stays quick.
+let figuresDrawn = false;
+function drawFigures() {
+  if (figuresDrawn) return;
+  figuresDrawn = true;
+  for (const who of ["me", "them"]) $("figure-" + who).innerHTML = '<span class="breath">' + wholePerson(people[who]) + "</span>";
+}
+// One of the two hasn't come in yet.
+const isAlone = () => Boolean(user && people.me.id && !people.them.id);
+async function loadPeople() {
+  const owner = user, waited = isAlone();
+  const { data, error } = await client.rpc("pair_profiles");
+  if (user !== owner) return;
+  if (error || !data) return applyPeople();
+  const next = {};
+  data.forEach((row, index) => {
+    next[row.user_id === owner.id ? "me" : "them"] = {
+      id: row.user_id, name: row.name ?? "", look: readLook(row.look), lookAt: row.look_at ?? "", hair: row.hair ?? (index ? "tuft" : "none"),
+      chosen: safeColor(row.color, starterColors[index % 2]), color: safeColor(row.color, starterColors[index % 2])
+    };
+  });
+  people = { me: next.me ?? people.me, them: next.them ?? people.them };
+  // Until they come in, they are drawn in the color join_pair in link.sql is going to give them.
+  if (people.me.id && !people.them.id) people.them.chosen = people.them.color = starterColors[people.me.chosen === starterColors[1] ? 0 : 1];
+  applyPeople();
+  if (waited && people.them.id) {
+    link.arrived();
+    toast.show((people.them.name || "They") + (people.them.name ? "’s in." : "’re in.") + " It’s the two of you now.");
+    feel.play("reveal");
+    scene.cheer();
+    void refreshToday();
+  }
+  const { look, lookAt } = people.me;
+  if (look && lookAt !== preference("look-seen", "")) {
+    remember("look-seen", lookAt);
+    toast.show("New look, from " + (people.them.name || "them") + ".");
+    scene.boop("me");
+  }
+}
+
+/* The day it started. Us counts from it, Today looks ahead to the next month or year, and a widget can show it. */
+let since = null;
+const sinceSheet = $("since-sheet");
+function showSince() {
+  const days = daysTogether(since, coupleDay());
+  $("since-count").hidden = $("since-label").hidden = days === null;
+  $("us-line").hidden = days !== null;
+  $("since-count").textContent = days ?? "";
+  $("since-count").classList.toggle("long", days > 999);
+  $("since-label").textContent = days === 1 ? "day together" : "days together";
+  const from = since && formatDate.format(new Date(since + "T00:00:00Z"));
+  $("since-open").replaceChildren(...(from ? [element("span", "Since ", "since"), from] : ["Add our start date"]));
+  if (from) $("since-open").setAttribute("aria-label", "Together since " + from + ". Change it"); else $("since-open").removeAttribute("aria-label");
+}
+async function loadSince() {
+  const owner = user, { data, error } = await client.rpc("pair_since").then((result) => result, (failure) => ({ error: failure }));
+  if (user !== owner) return;
+  // Before since.sql has run there is nothing to set.
+  $("since-open").hidden = Boolean(error);
+  since = error ? null : data ?? null;
+  showSince();
+  renderToday();
+}
+$("since-open").onclick = () => {
+  $("since-day").max = coupleDay();
+  $("since-day").value = since ?? "";
+  $("since-message").textContent = "";
+  $("since-clear").hidden = !since;
+  trays.open(sinceSheet, people.them, "happy");
+};
+async function saveSince(day) {
+  const owner = user;
+  $("since-save").disabled = $("since-clear").disabled = true;
+  $("since-message").textContent = "Saving…";
+  const { error } = await client.rpc("save_pair_since", { p_since: day }).then((result) => result, (failure) => ({ error: failure }));
+  $("since-save").disabled = $("since-clear").disabled = false;
+  if (user !== owner) return;
+  if (error) { $("since-message").textContent = "Couldn’t save it. Check your connection and try again."; return; }
+  since = day;
+  showSince();
+  renderToday();
+  trays.close(sinceSheet);
+  feel.play("success");
+  if (day) toast.show(daysTogether(day, coupleDay()) + " days and counting.");
+}
+$("since-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const day = $("since-day").value;
+  if (!user || !day) return;
+  if (day > coupleDay()) { $("since-message").textContent = "That day hasn’t happened yet."; return; }
+  void saveSince(day);
+});
+$("since-clear").onclick = () => void saveSince(null);
+
+const personSheet = $("person-sheet");
+let draftPerson = null, savingPerson = false;
+function showDraft() {
+  trays.dress(personSheet, draftPerson.person, "happy");
+  for (const input of $("person-swatches").querySelectorAll("[type=radio]")) input.checked = input.value === draftPerson.person.color;
+}
+function openPerson(who) {
+  draftPerson = { who, person: { ...people[who], color: people[who].chosen } };
+  const { person } = draftPerson;
+  $("person-title").textContent = who === "me" ? "You" : people.them.name || "Them";
+  $("person-name").value = person.name;
+  $("person-message").textContent = "";
+  const mine = who === "me", partner = people.them.name || "them";
+  $("open-dress").hidden = mine;
+  $("open-dress").textContent = "Dress " + partner;
+  $("person-look").textContent = mine ? "Only " + (people.them.name || "your partner") + " can change how you look." : "Only you can change how " + (people.them.name ? people.them.name + " looks." : "they look.");
+  $("person-swatches").replaceChildren(...colorChoices(person.color, (color) => { person.color = color; showDraft(); }, "color"));
+  showDraft();
+  trays.open(personSheet);
+}
+function colorChoices(current, pick, name = "color") {
+  const choices = swatches.map((color) => {
+    const label = element("label"), input = element("input"), dot = element("i");
+    input.type = "radio";
+    input.name = name;
+    input.value = color;
+    input.checked = color === current;
+    input.setAttribute("aria-label", "Color " + color);
+    input.onchange = () => pick(color);
+    dot.style.background = color;
+    dot.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="' + onColor(color) + '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 5 5L19 7"/></svg>';
+    label.append(input, dot);
+    return label;
+  });
+  const other = element("label"), picker = element("input");
+  picker.type = "color";
+  picker.value = current;
+  picker.setAttribute("aria-label", "Another color");
+  picker.oninput = () => pick(picker.value);
+  other.append(picker);
+  return [...choices, other];
+}
+async function saveProfile(who, person) {
+  const owner = user;
+  const { error } = await client.rpc("save_profile", { p_user: person.id, p_name: person.name, p_color: person.color, p_hair: person.hair });
+  if (user !== owner) return false;
+  if (error) throw new Error("Couldn’t save. Check your connection and try again.");
+  people[who] = { ...people[who], ...person, chosen: person.color };
+  applyPeople();
+  return true;
+}
+// Only they can change my clothes, so this asks them to.
+$("dressed-by").onclick = () => {
+  asks.wish();
+  if ($("ask-sheet").open && !$("ask-own").value) $("ask-own").value = "Dress me in something new?";
+};
+$("person-me").onclick = () => openPerson("me");
+$("person-them").onclick = () => openPerson("them");
+$("person-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!user || !draftPerson || savingPerson) return;
+  const { who, person } = draftPerson, owner = user;
+  person.name = $("person-name").value.trim().slice(0, 16);
+  if (!person.id) {
+    $("person-message").textContent = "Your partner isn’t on the invite list yet.";
+    return;
+  }
+  savingPerson = true;
+  $("save-person").disabled = true;
+  $("person-message").textContent = "Saving…";
+  try {
+    if (!await saveProfile(who, person)) return;
+    trays.close(personSheet);
+    feel.play("success");
+    scene.boop(who);
+  } catch (error) {
+    if (user === owner) $("person-message").textContent = error.message;
+  } finally {
+    savingPerson = false;
+    $("save-person").disabled = false;
+  }
+});
+
+/* Dressing. Each person dresses only the other, and the database has no way to dress yourself. dresser.js draws the tray. */
+const dresser = createDresser({ partner: () => people.them, save: (look, said) => saveLook(look, said, true) });
+function openDress(where) {
+  trays.swap(personSheet);
+  dresser.open(where);
+}
+$("open-dress").onclick = () => openDress();
+$("dress-now").onclick = () => isAlone() ? link.invite() : openDress();
+$("invite").onclick = () => link.invite();
+for (const who of ["them", "me"]) $("figure-" + who).onclick = (event) => poke.react($("figure-" + who).querySelector("svg"), event, people[who].color);
+async function saveLook(look, said, undo) {
+  if (!user) return;
+  const owner = user, before = people.them.look && packLook(people.them.look);
+  if (!people.them.id) throw new Error("Your partner isn’t on the invite list yet.");
+  const { error } = await client.rpc("dress_partner", { p_look: look });
+  if (user !== owner) return;
+  if (error) throw new Error("Couldn’t save. Check your connection and try again.");
+  people.them = { ...people.them, look: readLook(look) };
+  applyPeople();
+  if (dresser.sheet.open) trays.close(dresser.sheet);
+  scene.boop("them");
+  feel.play("success");
+  toast.show(said, undo ? "Undo" : "", () => void saveLook(before, "Back to the old look.").catch((problem) => toast.show(problem.message)));
+}
+
+/* Deleting. Everything goes through one confirm tray, then offers an undo. Nothing is erased from storage. */
+const confirmSheet = $("confirm-sheet");
+function remove({ from, kind, id, call, title, text, said, done }) {
+  const owner = user;
+  const run = call ?? ((removed) => client.rpc("set_removed", { p_kind: kind, p_id: id, p_removed: removed }));
+  const tray = from?.classList.contains("tray") ? from : null;
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-yes").disabled = false;
+  $("confirm-no").onclick = () => {
+    if (!tray) return trays.close(confirmSheet);
+    trays.swap(confirmSheet);
+    trays.open(tray);
+  };
+  $("confirm-yes").onclick = async () => {
+    $("confirm-yes").disabled = true;
+    const { error } = await run(true).then((result) => result, (failure) => ({ error: failure }));
+    if (user !== owner) return;
+    if (error) {
+      $("confirm-yes").disabled = false;
+      $("confirm-text").textContent = "Couldn’t delete it. Check your connection and try again.";
+      return;
+    }
+    trays.close(confirmSheet);
+    feel.play("drop");
+    await done?.();
+    toast.show(said, "Undo", async () => {
+      const back = await run(false).then((result) => result, (failure) => ({ error: failure }));
+      if (user !== owner) return;
+      if (back.error) return toast.show("Couldn’t undo. It’s in Us, under Recently deleted.");
+      await done?.();
+    });
+  };
+  if (tray) trays.swap(tray);
+  else if (from?.open) from.close();
+  trays.open(confirmSheet, people.me, "worried");
+}
+
+const removedSheet = $("removed-sheet");
+async function loadRemoved() {
+  const owner = user;
+  const gone = (table, fields) => client.from(table).select(fields).not("removed_at", "is", null).order("removed_at", { ascending: false }).limit(30);
+  $("removed-message").textContent = "";
+  let found;
+  try {
+    found = await Promise.all([
+      gone("memories", "id, title, date, removed_at"), gone("promises", "id, body, removed_at"),
+      gone("photos", "id, filename, uploaded_by, removed_at").eq("uploaded_by", owner.id),
+      gone("music_shares", "id, label, link, user_id, removed_at").eq("user_id", owner.id),
+      gone("daily_photos", "day, user_id, removed_at").eq("user_id", owner.id), gone("plans", "id, title, removed_at")
+    ]);
+    if (found.some((part) => part.error)) throw new Error("Load failed");
+  } catch {
+    if (user === owner) $("removed-message").textContent = "Couldn’t load this list. Close it and try again.";
+    return;
+  }
+  if (user !== owner) return;
+  const [dates, promises, photos, songs, daily, plans] = found.map((part) => part.data);
+  const byKind = (kind) => (id) => () => client.rpc("set_removed", { p_kind: kind, p_id: id, p_removed: false });
+  const rows = [
+    ...dates.map((row) => [row, row.title, "Date", byKind("date")(row.id)]),
+    ...promises.map((row) => [row, row.body, "Promise", byKind("promise")(row.id)]),
+    ...plans.map((row) => [row, row.title, "Plan", byKind("plan")(row.id)]),
+    ...photos.map((row) => [row, row.filename, "Photo", byKind("photo")(row.id)]),
+    ...songs.map((row) => [row, row.label || readMusicLink(row.link)?.service || "Song", "Song", byKind("song")(row.id)]),
+    ...daily.map((row) => [row, formatDate.format(new Date(row.day + "T00:00:00Z")), "Daily photo", () => client.rpc("set_daily_removed", { p_day: row.day, p_removed: false })])
+  ].sort((a, b) => b[0].removed_at.localeCompare(a[0].removed_at));
+  $("removed-list").replaceChildren(...rows.map(([, title, kind, restore]) => {
+    const item = element("li"), text = element("div");
+    text.append(element("strong", title), element("span", kind));
+    const button = action("Restore", async () => {
+      button.disabled = true;
+      const { error } = await restore().then((result) => result, (failure) => ({ error: failure }));
+      if (user !== owner) return;
+      if (error) {
+        button.disabled = false;
+        $("removed-message").textContent = "Couldn’t restore it. Try again.";
+        return;
+      }
+      item.remove();
+      if (!$("removed-list").children.length) $("removed-message").textContent = "Nothing left here.";
+      await refreshAll();
+    });
+    button.setAttribute("aria-label", "Restore " + title);
+    item.append(text, button);
+    return item;
+  }));
+  if (!rows.length) $("removed-message").textContent = "Nothing deleted.";
+}
+$("open-removed").onclick = () => { trays.open(removedSheet, people.them, "calm"); void loadRemoved(); };
+/* Older originals can move to the other stores, one at a time. It can stop anywhere: a photo is always whole in one place or the other. */
+let movingOut = false;
+function offerRoom(said) {
+  const waiting = originals && user ? originals.movable(memories.flatMap((memory) => memory.photos ?? []), user.id) : [];
+  $("make-room").hidden = !waiting.length && !said;
+  $("make-room").disabled = !waiting.length;
+  $("room-words").textContent = said ?? (waiting.length === 1 ? "1 older photo can move" : waiting.length + " older photos can move") + " to the bigger store.";
+  return waiting;
+}
+$("make-room").onclick = async () => {
+  if (movingOut) { movingOut = false; return; }
+  const owner = user, waiting = offerRoom();
+  let moved = 0;
+  movingOut = true;
+  try {
+    for (const photo of waiting) {
+      $("room-words").textContent = "Moving " + (moved + 1) + " of " + waiting.length + ". Tap to stop.";
+      await originals.move(photo);
+      if (user !== owner) return;
+      moved += 1;
+      if (!movingOut) break;
+    }
+    offerRoom(moved === waiting.length ? "Done. " + moved + " moved." : undefined);
+  } catch {
+    if (user === owner) offerRoom(navigator.onLine ? moved + " moved, then it stopped. Tap to go on." : "No connection. Tap to go on when you’re online.");
+    $("make-room").disabled = false;
+  } finally {
+    movingOut = false;
+    if (user === owner) void backup.measure();
+  }
+};
+$("install").hidden = installedApp();
+$("get-android").hidden = !androidDownload;
+$("install").onclick = async () => { if (androidDownload) return trays.open($("about"), people.me, "happy"); if (await askInstall() === null) trays.open($("about"), people.me, "happy"); };
+
+/* Dates and albums */
+// One address per photo while it works, so coming back to the app doesn't load every picture again. In memory only, and gone at sign-out.
+const signed = new Map();
+async function signedUrl(path) {
+  const held = signed.get(path);
+  if (held?.until > Date.now()) return held.url;
+  const { data, error } = await bucket.createSignedUrl(path, 900);
+  if (error || !data) throw new Error("No address");
+  signed.set(path, { url: data.signedUrl, until: Date.now() + 8e5 });
+  return data.signedUrl;
+}
 function dateLine(memory) {
   const date = formatDate.format(new Date(memory.date + "T00:00:00Z"));
   return [date, memory.place].filter(Boolean).join(" · ");
@@ -109,240 +479,1283 @@ function makeCover(photo) {
   if (!photo?.preview_path) return cover;
   const image = element("img");
   image.alt = "";
-  image.onerror = () => image.remove();
+  image.onerror = () => { signed.delete(photo.preview_path); image.remove(); };
   image.dataset.path = photo.preview_path;
   cover.append(image);
   imageObserver.observe(image);
   return cover;
 }
 
+
 function orderedPhotos(memory) {
-  return [...(memory.photos ?? [])].sort((first, second) => first.created_at.localeCompare(second.created_at));
+  return (memory.photos ?? []).filter((photo) => !photo.removed_at).sort((first, second) => first.created_at.localeCompare(second.created_at));
+}
+const savedDay = (day) => memories.find((memory) => memory.pair_day === day);
+const whoSent = (id) => id === user?.id ? "me" : "them";
+
+// Supabase answers with 1,000 rows at most, so a long history arrives in pages.
+async function fetchMemories(ids) {
+  const found = [];
+  for (;;) {
+    let query = client.from("memories").select("*, photos(*)").is("removed_at", null);
+    if (ids) query = query.in("id", ids);
+    const { data, error } = await query.order("date", { ascending: false }).order("created_at", { ascending: false }).range(found.length, found.length + 499);
+    if (error) throw new Error("Couldn’t load your days. Reopen the app to try again.");
+    found.push(...data);
+    if (data.length < 500) return found;
+  }
+}
+let loadingAll = 0;
+async function loadMemories() {
+  const request = ++galleryRequest;
+  loadingAll = request;
+  const found = await fetchMemories().finally(() => { if (loadingAll === request) loadingAll = 0; });
+  if (!user || request !== galleryRequest) return;
+  memories = found;
+  showMemories();
+}
+function showMemories() {
+  renderToday();
+  renderGallery();
+  atlas.changed();
+  followAlbum();
+}
+// The other phone may change or delete the date that is open here.
+const albumState = (memory) => memory && JSON.stringify([memory.title, memory.date, memory.place, memory.note, orderedPhotos(memory).map((photo) => [photo.id, photo.note])]);
+let shownAlbum = "";
+function followAlbum() {
+  if (!memoryDialog.open || memoryDialog.leaving) return;
+  const memory = memories.find((item) => item.id === activeAlbum);
+  if (!memory) {
+    trays.close(memoryDialog);
+    toast.show("This date was deleted. It’s in Us, under Recently deleted.");
+  } else if (albumState(memory) !== shownAlbum) openAlbum(memory.id);
 }
 
-async function loadMemories() {
-  const request=++galleryRequest;
-  const { data, error } = await client.from("memories").select("*, photos(*)")
-    .order("date", { ascending: false }).order("created_at", { ascending: false });
-  if (error) throw new Error("Couldn’t load our dates. Refresh to try again.");
-  if (!user || request!==galleryRequest) return;
-  memories = data;
-  updateArchive();
-  renderGallery();
-  if (!$("map-view").hidden) renderMap();
+let countedDays = null;
+// One more day kept: the new number lands, and both of them see it. It waits until Days is on screen.
+function countUp(kept) {
+  const more = countedDays !== null && kept > countedDays, number = $("kept-count");
+  countedDays = kept;
+  if (!more) return;
+  play(number, [{ transform: "translateY(70%) scale(.5)", opacity: 0 }, { transform: "translateY(-10%) scale(1.18)", opacity: 1, offset: .6 }, { transform: "none", opacity: 1 }], { duration: 460, easing: easeOut, fill: "none" });
+  const at = number.getBoundingClientRect();
+  scene.watch(at.left + at.width / 2, at.top + at.height / 2);
+  feel.play("coin");
 }
+function showCount() {
+  if (!user || $("gallery-view").hidden) return;
+  countUp(memories.filter((memory) => memory.pair_day).length);
+}
+
+// One memory comes back at the top of Days: the same day in another year or month if there is one, otherwise any older one.
+let lookAt = 0;
+function lookBack() {
+  const now = coupleDay(), away = (memory) => Math.round((Date.parse(now) - Date.parse(memory.date)) / 864e5);
+  const rank = (memory) => memory.date.slice(5) === now.slice(5) ? 0 : memory.date.slice(8) === now.slice(8) ? 1 : away(memory) % 7 ? 3 : 2;
+  const mix = (memory) => [...now + memory.id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7);
+  const old = memories.filter((memory) => away(memory) > 5 && orderedPhotos(memory).some((photo) => photo.preview_path)).sort((a, b) => rank(a) - rank(b) || mix(a) - mix(b));
+  $("look-back").hidden = !old.length;
+  if (!old.length) return $("look-photo").replaceChildren();
+  const memory = old[lookAt % old.length], days = away(memory), months = (Number(now.slice(0, 4)) - Number(memory.date.slice(0, 4))) * 12 + Number(now.slice(5, 7)) - Number(memory.date.slice(5, 7));
+  const some = (count, word) => (count === 1 ? "A " + word : count + " " + word + "s") + " ago";
+  $("look-when").textContent = rank(memory) === 0 ? some(months / 12, "year") + " today" : rank(memory) === 1 ? some(months, "month") + " today" : days < 60 ? days < 14 ? days + " days ago" : some(Math.floor(days / 7), "week") : some(Math.floor(days / 30.4), "month");
+  $("look-title").textContent = memory.pair_day ? memory.note?.split("\n")[0] || "Both of you, that day" : memory.title;
+  $("look-date").textContent = formatDate.format(new Date(memory.date + "T00:00:00Z"));
+  const photos = orderedPhotos(memory).filter((photo) => photo.preview_path);
+  $("look-photo").replaceChildren(makeCover(photos[lookAt % photos.length]));
+  $("look-open").onclick = () => openAlbum(memory.id);
+  $("look-next").hidden = old.length < 2;
+}
+$("look-next").onclick = () => {
+  lookAt += 1;
+  lookBack();
+  feel.play("flip");
+  play($("look-open"), [{ transform: "translateX(18px)", opacity: .2 }, { transform: "none", opacity: 1 }], { duration: 240, easing: easeOut, fill: "none" });
+};
 
 function renderGallery() {
-  imageObserver.disconnect();
+  const kept = memories.filter((memory) => memory.pair_day).length, dates = memories.filter((memory) => !memory.pair_day);
+  $("kept-count").textContent = kept;
+  $("kept-label").textContent = kept === 1 ? "day kept" : "days kept";
+  showCount();
+  lookBack();
+  calendar?.render();
+  // Only these covers. An open album is still waiting for its own.
+  for (const image of gallery.querySelectorAll("img")) imageObserver.unobserve(image);
   gallery.replaceChildren();
-  if (!memories.length) {
-    gallery.append(element("p", "Add your first date to get started.", "quiet"));
-    return;
-  }
-  for (const memory of memories) {
+  if (!dates.length) gallery.append(element("p", "Trips, dinners, first times. Add one with photos and a map pin.", "quiet"));
+  for (const memory of dates) {
     const photos = orderedPhotos(memory);
     const album = element("button", "", "album");
     album.type = "button";
     album.addEventListener("click", () => openAlbum(memory.id));
     const info = element("div", "", "album-info");
     info.append(element("strong", memory.title), element("span", dateLine(memory)));
-    const covers=photos.filter(photo=>photo.preview_path);
-    const pocket=element("div","","pocket");
-    if(covers[1])pocket.append(makeCover(covers[1]));
-    pocket.append(makeCover(covers[0]??photos[0]));
-    const count=element("small",photos.length+(photos.length===1?" photo":" photos"));
-    info.append(count);
-    album.append(pocket,info);
+    album.append(makeCover(photos.find((photo) => photo.preview_path) ?? photos[0]), info);
     gallery.append(album);
   }
+  scene.aim();
 }
 
 function openAlbum(id) {
   const memory = memories.find((item) => item.id === id);
-  if (!memory) return;
-  if(activeAlbum!==id) $("failed-files").replaceChildren();
+  if (!memory) return void (trays.swapping = false);
+  shownAlbum = albumState(memory);
+  if (activeAlbum !== id) $("failed-files").replaceChildren();
   activeAlbum = id;
-  const track=readMusicLink(memory.song_link || "");
-  $("memory-song").hidden=!track;
-  if(track){
-    $("memory-song").href=track.url;
-    $("memory-song").textContent="♫  "+(memory.song_label || track.service);
+  const track = readMusicLink(memory.song_link || "");
+  $("memory-song").hidden = !track;
+  if (track) {
+    $("memory-song").href = track.url;
+    $("memory-song").textContent = memory.song_label || "Open in " + track.service;
   }
   $("memory-title").textContent = memory.title;
-  $("memory-meta").textContent = dateLine(memory);
+  $("memory-meta").textContent = memory.pair_day ? (memory.place || "") : dateLine(memory);
   $("memory-note").textContent = memory.note;
   $("memory-message").textContent = "";
   const grid = $("memory-photos");
   for (const image of grid.querySelectorAll("img")) imageObserver.unobserve(image);
   grid.replaceChildren();
-  for (const photo of orderedPhotos(memory)) {
+  const photos = orderedPhotos(memory), many = photos.length > 2;
+  grid.classList.toggle("many", many);
+  // Without a small copy there is nothing to look at, so those are skipped here.
+  const seen = photos.filter((photo) => photo.preview_path), covers = new Map();
+  const shown = (at) => {
+    const photo = seen[at];
+    if (!photo) return null;
+    const keep = action("Save", () => void picker.save([photo], keep, (text) => { $("viewer-said").textContent = text; }));
+    return {
+      image: covers.get(photo.id)?.querySelector("img"), url: () => signedUrl(photo.preview_path), name: nameOf(whoSent(photo.uploaded_by)), note: photo.note, place: seen.length > 1 ? at + 1 + " of " + seen.length : "",
+      actions: photo.uploaded_by === user?.id ? [keep, noteAction(photo.note, () => notePhoto(photo)), action("Delete", () => { $("viewer").close(); dropPhotos([photo]); })] : [keep]
+    };
+  };
+  for (const photo of photos) {
     const item = element("div", "", "photo");
-    const label = {clean:"Save JPEG",daily:"Save daily copy"}[photo.rendition] || "Save original";
-    const download = element("button", label);
-    download.type = "button";
-    download.setAttribute("aria-label", label + " " + photo.filename);
-    download.addEventListener("click", async () => {
-      const owner=user;
-      download.disabled = true;
-      try {
-        const { data, error } = await bucket.download(photo.original_path);
-        if(user!==owner) return;
-        if (error) throw error;
-        const url = URL.createObjectURL(data);
-        const link = element("a");
-        link.href = url;
-        link.download = photo.filename;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        downloads.add(url);
-        setTimeout(() => { URL.revokeObjectURL(url); downloads.delete(url); }, 60000);
-        $("memory-message").textContent = "";
-      } catch {
-        $("memory-message").textContent = "Couldn’t download this photo. Try again.";
-      } finally {
-        download.disabled = false;
-      }
-    });
-    const cover=makeCover(photo);
-    if(photo.preview_path){
-      cover.tabIndex=0;
-      cover.setAttribute("role","button");
-      cover.setAttribute("aria-label","View "+photo.filename);
-      cover.onclick=()=>viewPhoto(cover.querySelector("img"));
-      cover.onkeydown=e=>{if(e.key==="Enter" || e.key===" ") cover.click();};
+    const cover = makeCover(photo);
+    covers.set(photo.id, cover);
+    const own = photo.uploaded_by === user.id;
+    {
+      cover.tabIndex = 0;
+      cover.setAttribute("role", "button");
+      cover.setAttribute("aria-label", photo.filename + ", from " + (own ? "you" : nameOf("them")) + (photo.note ? ". " + photo.note : ""));
+      cover.onclick = () => {
+        // A photo without a small copy can only be chosen.
+        if (!picker.tap(photo, !photo.preview_path)) lightbox.open(seen.indexOf(photo), shown);
+      };
+      cover.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); cover.click(); } };
     }
-    item.append(cover, download);
+    item.append(cover);
+    // Two photos have room for words. In a bigger album a small mark says there is a note, and the photo itself shows it.
+    if (many) { if (photo.note) cover.append(element("i", "", "noted")); }
+    else if (own) {
+      const words = action(photo.note || "Add a note", () => notePhoto(photo), photo.note ? "photo-note" : "photo-note empty");
+      if (photo.note) words.setAttribute("aria-label", "Edit your note: " + photo.note);
+      item.append(words);
+    } else if (photo.note) item.append(element("p", photo.note, "photo-note"));
     grid.append(item);
   }
-  if (!memoryDialog.open) memoryDialog.showModal();
+  picker.render(photos);
+  if (!memoryDialog.open || memoryDialog.leaving) trays.open(memoryDialog, people[whoSent(memory.created_by)], "happy");
+}
+const dropPhotos = (list) => remove({
+  from: memoryDialog, title: list.length === 1 ? "Delete your photo?" : "Delete " + list.length + " of your photos?", said: list.length === 1 ? "Photo deleted." : list.length + " photos deleted.",
+  text: (list.length === 1 ? "It leaves" : "They leave") + " this album on both phones. You can bring " + (list.length === 1 ? "it" : "them") + " back from Us.", done: loadMemories,
+  async call(removed) {
+    for (const photo of list) {
+      const { error } = await client.rpc("set_removed", { p_kind: "photo", p_id: photo.id, p_removed: removed });
+      if (error) return { error };
+    }
+    return {};
+  }
+});
+const picker = createPicker({ store: () => originals, mine: (photo) => photo.uploaded_by === user?.id, remove: dropPhotos, changed: () => feel.play("tap") });
+$("delete-memory").onclick = () => {
+  const memory = memories.find((item) => item.id === activeAlbum);
+  if (memory) remove({
+    from: memoryDialog, kind: "date", id: memory.id, title: "Delete “" + memory.title + "”?", said: "Date deleted.",
+    text: "The album goes away on both phones. You can bring it back from Us.", done: loadMemories
+  });
+};
+
+/* A few words with a picture. Only the person who sent it writes on it. */
+const noteSheet = $("note-sheet"), noteField = $("note-text"), noteDraft = trays.draft(noteSheet, $("note-form"), () => Boolean(user));
+let noting = null, savingNote = false;
+const noteAction = (note, run) => action(note ? "Edit note" : "Add a note", () => { $("viewer").close(); run(); });
+function openNote(text, save) {
+  noting = save;
+  noteField.value = text ?? "";
+  $("note-message").textContent = "";
+  $("note-title").textContent = text ? "Your note" : "Add a note";
+  noteDraft.start();
+  trays.open(noteSheet, people.me, "happy");
+  if (matchMedia("(hover: hover)").matches) noteField.focus();
+}
+const notePhoto = (photo) => openNote(photo.note, async (text) => {
+  const { error } = await client.rpc("note_photo", { p_id: photo.id, p_note: text });
+  if (error) throw error;
+  await Promise.all([loadMemories(), refreshToday()]);
+});
+const noteDay = (date, text, after) => openNote(text, async (words) => {
+  const { error } = await client.rpc("note_day", { p_day: date, p_note: words });
+  if (error) throw error;
+  after?.(words);
+  await Promise.all([refreshToday(), savedDay(date) ? loadMemories() : null, view === "gallery" ? calendar.refresh() : null]);
+});
+$("note-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!user || !noting || savingNote) return;
+  const owner = user, text = noteField.value.trim();
+  savingNote = $("save-note").disabled = true;
+  $("note-message").textContent = "Saving…";
+  try {
+    await noting(text);
+    if (user !== owner) return;
+    noteDraft.done();
+    trays.close(noteSheet);
+    feel.play("note");
+    toast.show(text ? "Note saved." : "Note removed.");
+  } catch (error) {
+    if (user !== owner) return;
+    feel.play("error");
+    $("note-message").textContent = /Not yours/.test(error?.message) ? "That photo is gone, so the note has nowhere to go." : "Couldn’t save the note. Check your connection and try again.";
+  } finally {
+    savingNote = $("save-note").disabled = false;
+  }
+});
+
+/* Past days */
+const calendar = createCalendar({
+  today: () => coupleDay(),
+  people: () => people,
+  saved: savedDay,
+  // A flag on the road: a date they went on.
+  marked(day) {
+    const date = memories.find((memory) => !memory.pair_day && memory.date === day);
+    return date ? { title: date.title, open: () => openAlbum(date.id) } : null;
+  },
+  async load(from, to) {
+    try {
+      const { data, error } = await client.from("daily_photos").select("day, user_id, photo_path, note").gte("day", from).lte("day", to).is("removed_at", null);
+      return error ? null : data;
+    } catch { return null; }
+  },
+  open(day, mine, theirs, kept) {
+    if (kept) return openAlbum(kept.id);
+    if (day === renderedDay && waiting()) return switchView("today");
+    openDay(day, mine, theirs);
+  }
+});
+const daySheet = $("day-sheet");
+function openDay(day, mine, theirs) {
+  $("day-title").textContent = new Date(day + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+  $("day-message").textContent = "";
+  $("day-answers").replaceChildren();
+  $("day-answers").dataset.day = day;
+  void questions.on(day).then((answers) => { if (answers && $("day-answers").dataset.day === day) $("day-answers").replaceChildren(answers); });
+  const seen = [];
+  $("day-photos").replaceChildren(...[["me", mine], ["them", theirs]].map(([who, photo]) => {
+    const item = element("div", "", photo ? "photo" : "photo empty");
+    if (!photo) {
+      item.append(element("div", who === "me" ? "You skipped this one" : nameOf("them") === "Them" ? "They skipped this one" : nameOf("them") + " skipped this one", "photo-cover"));
+      return item;
+    }
+    const cover = makeCover({ preview_path: photo.photo_path });
+    cover.tabIndex = 0;
+    cover.setAttribute("role", "button");
+    cover.setAttribute("aria-label", "View " + (who === "me" ? "your" : "their") + " photo");
+    const words = who === "me" ? action("", () => write()) : element("p");
+    const say = () => {
+      words.textContent = photo.note || (who === "me" ? "Add a note" : "");
+      words.className = photo.note ? "photo-note" : "photo-note empty";
+    };
+    const write = () => noteDay(day, photo.note, (text) => { photo.note = text; say(); });
+    say();
+    const place = seen.push(() => ({
+      image: cover.querySelector("img"), url: () => signedUrl(photo.photo_path), name: nameOf(who), note: photo.note,
+      actions: who === "me" ? [noteAction(photo.note, write), action("Delete my photo", () => removeDaily(day, daySheet))] : []
+    })) - 1;
+    cover.onclick = () => lightbox.open(place, (at) => seen[at]?.());
+    cover.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); cover.click(); } };
+    item.append(cover);
+    if (words.textContent) item.append(words);
+    return item;
+  }));
+  $("day-keep").hidden = !(mine && theirs);
+  $("day-keep").disabled = false;
+  $("day-keep").onclick = () => openKeep(day, daySheet);
+  trays.open(daySheet, people[mine ? "me" : "them"], mine && theirs ? "happy" : "calm");
+}
+function removeDaily(day, from) {
+  $("viewer").close();
+  remove({
+    from, title: "Delete your photo?", said: "Photo deleted.",
+    text: "It goes away on both phones." + (savedDay(day) ? " The copy in the kept day stays." : ""),
+    call: (removed) => client.rpc("set_daily_removed", { p_day: day, p_removed: removed }),
+    done: async () => { await Promise.all([refreshToday(), view === "gallery" ? calendar.refresh() : null]); }
+  });
+}
+// Photos and song are copied into Days once. Saving again only opens what is already there.
+async function saveDay(day, song, note, sheet, message, button) {
+  if (!user || archiveBusy) return;
+  const owner = user;
+  archiveBusy = true;
+  button.disabled = true;
+  message.textContent = "Keeping both photos…";
+  try {
+    const { data, error } = await client.rpc("save_pair", { p_day: day, p_song: song, p_note: note });
+    if (owner !== user) return;
+    if (error) throw error;
+    await loadMemories();
+    if (owner !== user) return;
+    message.textContent = "";
+    if (sheet.open) trays.close(sheet);
+    if (view === "today") switchView("gallery");
+    feel.play("success");
+    toast.show("Day kept.", "Open it", () => openAlbum(data));
+  } catch (error) {
+    if (owner !== user) return;
+    feel.play("error");
+    if (/Both photos/.test(error?.message)) {
+      message.textContent = "One of the two photos was deleted, so this day can’t be kept.";
+      void refreshToday();
+    } else message.textContent = "Couldn’t confirm it was kept. Tap again to retry.";
+  } finally {
+    archiveBusy = false;
+    button.disabled = false;
+  }
 }
 
+/* Map */
+const tileAddress = settings?.tileUrl || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const tileCredit = settings?.tileAttribution || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+let tileKind;
+const painted = new Set();
+function repaintMaps() { painted.forEach((tiles) => tiles.redraw()); }
 function baseMap(id) {
-  const map = L.map(id, { maxZoom: 19 }).setView(center, 10);
-  L.tileLayer(settings.tileUrl || "https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: settings.tileAttribution || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  const main = id === "map", map = L.map(id, { maxZoom: 19, zoomControl: false }).setView(center, 10);
+  // The main map has its own buttons, and its credit line stays clear of the shelf.
+  if (main) map.attributionControl.setPosition("topleft").setPrefix("");
+  else L.control.zoom({ position: "topright" }).addTo(map);
+  const tiles = new (tileKind ??= L.TileLayer.extend({ createTile: journey.tile }))(tileAddress, { maxZoom: 19, attribution: tileCredit, dark: () => document.documentElement.dataset.theme === "nothing" }).addTo(map);
+  painted.add(tiles);
+  map.on("unload", () => painted.delete(tiles));
   return map;
 }
 
-function mapPin(coords, title, photo) {
-  const face = element("span", "●");
-  if (photo) {
-    const cover = makeCover(photo);
-    cover.style.width = "100%";
-    cover.style.height = "100%";
-    cover.style.borderRadius = "50%";
-    cover.style.overflow = "hidden";
-    face.replaceChildren(cover);
-    face.style.width = "100%";
-    face.style.height = "100%";
-  }
+function mapPin(coords, title) {
   return L.marker(coords, {
     title, alt: title,
-    icon: L.divIcon({ className: "pin-icon", html: face, iconSize: [33, 33], iconAnchor: [16, 16] }),
+    icon: L.divIcon({ className: "pin-icon", html: element("span", "●"), iconSize: [33, 33], iconAnchor: [16, 16] }),
   });
 }
 
-function renderMap() {
-  const pinned = memories.filter((memory) => pinFor(memory));
-  $("map-summary").textContent = pinned.length
-    ? pinned.length + (pinned.length === 1 ? " date on the map" : " dates on the map")
-    : "Add a pin when you save a date to see it here.";
-  $("places").replaceChildren();
-  for(const item of pinned){
-    const button=element("button",item.title+" · "+dateLine(item));
-    button.onclick=()=>openAlbum(item.id);
-    $("places").append(button);
+const atlas = createAtlas({
+  client: () => client, bucket: () => bucket, memories: () => memories, people: () => people, whoSent, today: () => coupleDay(),
+  base: baseMap, shrink: (blob, edge) => jpegPreview(blob, false, edge), cover: makeCover, link: (path) => signedUrl(path), openDate: (id) => openAlbum(id),
+  tiles: tileAddress, credit: tileCredit.replace(/<[^>]*>/g, "").replace("&copy;", "©"),
+  async openDaily(day) {
+    const owner = user, { data } = await client.from("daily_photos").select("day, user_id, photo_path, note").eq("day", day).is("removed_at", null).then((result) => result, () => ({}));
+    if (user !== owner || !data?.length) return void (trays.swapping = false);
+    openDay(day, data.find((photo) => photo.user_id === user.id), data.find((photo) => photo.user_id !== user.id));
   }
-  if(!window.L){
-    $("map").textContent="Map tiles unavailable. Browse pinned dates below.";
-    return;
-  }
-  if (!pins.main) {
-    pins.main = baseMap("map");
-    pins.layers = L.layerGroup().addTo(pins.main);
-  }
-  for (const image of $("map").querySelectorAll("img[data-path]")) imageObserver.unobserve(image);
-  pins.layers.clearLayers();
-  const locations = new Map();
-  for (const memory of pinned) {
-    const coords = pinFor(memory);
-    const key = coords.map((coordinate) => coordinate.toFixed(5)).join(",");
-    if (!locations.has(key)) locations.set(key, []);
-    locations.get(key).push(memory);
-  }
-  for (const dates of locations.values()) {
-    const coords = pinFor(dates[0]);
-    const photo = orderedPhotos(dates[0]).find((item) => item.preview_path);
-    const label = dates.length === 1 ? dates[0].title : dates.length + " dates here";
-    const marker = mapPin(coords, label, photo).addTo(pins.layers);
-    if (dates.length === 1) {
-      marker.on("click", () => openAlbum(dates[0].id));
-      continue;
-    }
-    const choices = element("div");
-    for (const date of dates) {
-      const button = element("button", date.title);
-      button.type = "button";
-      button.addEventListener("click", () => openAlbum(date.id));
-      choices.append(button);
-    }
-    marker.bindPopup(choices);
-  }
-  pins.main.invalidateSize();
-  if (locations.size === 1) pins.main.setView(pinFor(pinned[0]), 13);
-  if (locations.size > 1) pins.main.fitBounds(pinned.map(pinFor), { maxZoom: 14, padding: [28, 28] });
+});
+
+// Days has two sides: plans ahead, and what was kept.
+function showDays(side) {
+  const ahead = side === "ahead";
+  $("ahead").hidden = !ahead;
+  $("kept").hidden = ahead;
+  $("show-ahead").setAttribute("aria-pressed", String(ahead));
+  $("show-kept").setAttribute("aria-pressed", String(!ahead));
+  $("new-memory").hidden = ahead;
+  $("new-plan").hidden = !ahead;
+  scene.aim();
+  if (ahead) void planBook?.refresh();
+  else showCount();
+}
+$("show-ahead").onclick = () => showDays("ahead");
+$("show-kept").onclick = () => showDays("kept");
+
+const viewOrder = ["today", "gallery", "map", "promises", "style"];
+function switchView(next) {
+  const changed = view !== next, was = view;
+  view = next;
+  if (was === "map" && changed) atlas.leave();
+  if (changed) records.stop();
+  if (next === "style") drawFigures();
+  shell.dataset.view = next;
+  window.scrollTo(0, 0);
+  toast.hide();
+  for (const name of viewOrder) $(name + "-view").hidden = name !== next;
+  for (const button of document.querySelectorAll("nav [data-view]")) button.setAttribute("aria-pressed", String(button.dataset.view === next));
+  document.querySelector(".nav-spot").style.transform = "translateX(" + viewOrder.indexOf(next) * 100 + "%)";
+  scene.go(next);
+  // The content comes from the side its tab is on.
+  const from = viewOrder.indexOf(was), side = Math.sign(viewOrder.indexOf(next) - from);
+  if (changed) play($(next + "-view"), [{ opacity: 0, transform: from < 0 ? "none" : "translateX(" + side * 10 + "px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: easeOut, fill: "none" });
+  if (next === "map") atlas.show();
+  if (next === "style") { void backup?.measure(); offerRoom(); }
+  if (next === "gallery") { showCount(); void calendar.refresh(); }
+  if (next === "gallery" || next === "map") syncGallery();
+  if (next === "today" || next === "style") void refreshToday();
+  if (next === "promises") void promiseBook?.refresh();
 }
 
-function switchView(view) {
-  const previous=document.querySelector("nav [aria-pressed=true]")?.dataset.view;
-  document.body.dataset.view=view;
-  if(view==="today")void peekPromise();
-  if(previous!==view)enterView($(view+"-view"),previous,view);
-  window.scrollTo(0,0);
-  for (const button of document.querySelectorAll("nav [data-view]")) {
-    const isCurrent = button.dataset.view === view;
-    button.setAttribute("aria-pressed", String(isCurrent));
-    $(button.dataset.view + "-view").hidden = !isCurrent;
+// One map picker serves both forms, so it moves to whichever is open.
+const pinTool = {
+  lend(spot, coords) {
+    spot.append($("pin-tools"));
+    showPicker(false);
+    choosePin(coords);
+  },
+  value: () => selectedPin,
+  // Found by name: the map opens on it, so a wrong one is seen right away.
+  place(coords) {
+    choosePin(coords);
+    showPicker(true);
+  },
+  drop: () => choosePin(null),
+  // Where a search looks first: the pin, or the last place you two kept.
+  near: () => selectedPin ?? pinFor(memories.find((memory) => pinFor(memory))) ?? center,
+  // A short map link hides its place. The link reader opens it, because this page may not.
+  async openLink(link) {
+    const { data } = await client.functions.invoke("read-link", { body: { link } });
+    return data?.map ? readMapSpot(data.map) : null;
   }
-  if (view === "map") renderMap();
-  if (view === "gallery" || view==="map") syncGallery();
-  if (view === "today" || view === "style") void refreshToday();
-  if (view === "promises") void promiseBook?.refresh();
-}
-
+};
 function choosePin(coords) {
   selectedPin = coords;
   if (pins.marker) pins.marker.remove();
   pins.marker = null;
   if (coords && pins.picker) pins.marker = mapPin(coords, "Selected pin").addTo(pins.picker);
-  $("pin-status").textContent = coords ? "Pin set. Tap the map to move it." : "";
+  $("pin-status").textContent = coords ? $("picker-panel").hidden ? "Pinned on our map." : "Pinned. Tap the map to move it." : $("picker-panel").hidden ? "" : "Zoom in and tap the spot.";
   $("clear-pin").hidden = !coords;
 }
 
+/* Today */
+const pairCalendar = new Intl.DateTimeFormat("en", {
+  timeZone: pairZone,
+  year: "numeric", month: "2-digit", day: "2-digit",
+});
+let todayChannel;
+let todayRequest = 0;
+let renderedDay;
+let day = { mine: null, theirs: null, songs: [], promises: 0, loaded: false };
+let postingPhoto = false;
+let postingMusic = false;
+let pendingShare = new URLSearchParams(window.location.hash.slice(1));
+// A reset email comes back here with a session in the address. Take it out before anything else can keep it.
+let recovery = pendingShare.get("type") === "recovery" && pendingShare.has("access_token") ? pendingShare : null;
+const expiredLink = pendingShare.has("error_code");
+// A code from a link they were sent. It only fills the field in.
+const sentCode = pairCode.fromHash(decodeURIComponent(window.location.hash));
+if (sentCode) {
+  pendingShare = new URLSearchParams();
+  history.replaceState(history.state, "", window.location.pathname + window.location.search);
+}
+if (recovery || expiredLink) {
+  pendingShare = new URLSearchParams();
+  history.replaceState(history.state, "", window.location.pathname + window.location.search);
+}
+const sharing = (hash) => ["song", "plan", "share", "open"].some((key) => hash.has(key));
+if (sharing(pendingShare)) {
+  history.replaceState(history.state, "", window.location.pathname + window.location.search);
+}
+const recentMusic = $("music-list");
+const songSheet = $("song-sheet");
+const keepSheet = $("keep-sheet");
+
+function coupleDay(when = new Date()) {
+  const parts = Object.fromEntries(pairCalendar.formatToParts(when).map(({ type, value }) => [type, value]));
+  return parts.year + "-" + parts.month + "-" + parts.day;
+}
+
+// The day belongs to one city. Say whose midnight it is when this phone is somewhere else.
+function dayEnds(now = new Date()) {
+  const clock = (timeZone) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(now).split(":").map(Number);
+  const [hour, minute] = clock(pairZone), [localHour, localMinute] = clock();
+  if (hour === localHour && minute === localMinute) return "";
+  const end = new Date(Math.floor(now / 6e4) * 6e4 + (1440 - hour * 60 - minute) * 6e4);
+  return "This day ends at midnight in " + pairZone.split("/").pop().replaceAll("_", " ") + ". That’s " + end.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + " here.";
+}
+
+function renderDailyTile(tile, photo) {
+  const mine = tile.id === "daily-mine";
+  // With your photo in and theirs missing, the empty tile is where you nudge them.
+  const nudging = !photo && !mine && Boolean(day.mine) && notices?.ready, nudged = preference("nudged", "") === renderedDay;
+  const inviting = !photo && !mine && isAlone();
+  tile.disabled = !photo && !mine && !inviting && (!nudging || nudged);
+  tile.setAttribute("aria-label", inviting ? "Invite them" : photo ? "View " + (mine ? "your" : "their") + " photo" : mine ? "Take your photo" : nudging && !nudged ? "Nudge them for a photo" : "Their photo isn’t in yet");
+  tile.onclick = () => inviting ? link.invite() : photo ? openDailyPhoto(tile, mine) : nudging ? void nudge() : !postingPhoto && $("daily-camera").click();
+  if (!photo) {
+    delete tile.dataset.path;
+    tile.replaceChildren();
+    if (mine || inviting || nudging && !nudged) {
+      const badge = element("b");
+      badge.innerHTML = icon(mine ? "camera" : inviting ? "plus" : "bell");
+      tile.append(badge);
+    }
+    // The big button below already says it.
+    if (!mine) tile.append(element("span", inviting ? "Invite them" : !nudging ? "Nothing yet" : nudged ? "Nudged. Give them a minute." : "Nudge them"));
+    return;
+  }
+  if (tile.dataset.path === photo.photo_path) return;
+  tile.dataset.path = photo.photo_path;
+  const image = element("img");
+  image.alt = mine ? "Your photo today" : "Their photo today";
+  const fallback = element("span", "Loading photo…");
+  tile.replaceChildren(fallback, image);
+  if (!mine) {
+    const veil = element("span", "", "veil");
+    veil.innerHTML = icon("lock") + "<span>Send yours to see it</span>";
+    tile.append(veil);
+  }
+  function unavailable() {
+    if (tile.dataset.path !== photo.photo_path) return;
+    signed.delete(photo.photo_path);
+    tile.replaceChildren(element("span", "Couldn’t load. Tap to retry."));
+    tile.disabled = false;
+    tile.onclick = () => { delete tile.dataset.path; renderDailyTile(tile, photo); };
+  }
+  image.onerror = unavailable;
+  image.onload = () => { fallback.remove(); updateWidget(); };
+  signedUrl(photo.photo_path).then((url) => {
+    if (tile.dataset.path === photo.photo_path && user) image.src = url;
+  }).catch(unavailable);
+}
+// Until yours is in, theirs stays blurred on this phone. It's a reason to send one, not a lock.
+const waiting = () => Boolean(day.theirs && !day.mine) && preference("wait", "yes") !== "no";
+function veil() {
+  const tile = $("daily-theirs"), was = tile.hasAttribute("data-waiting"), now = waiting();
+  tile.toggleAttribute("data-waiting", now);
+  if (day.theirs) tile.setAttribute("aria-label", now ? "Send yours to see their photo" : "View their photo");
+  // Both in: theirs comes into focus.
+  if (was && !now && day.mine && day.theirs && view === "today") {
+    const later = calmMotion.matches ? 0 : 1500;
+    setTimeout(() => {
+      if (view !== "today" || !user) return;
+      feel.play("reveal");
+      scene.cheer();
+      // The two photos knock together, like glasses.
+      for (const [id, side] of [["daily-mine", 1], ["daily-theirs", -1]]) {
+        play($(id), [{ transform: "none" }, { transform: "translateX(" + -side * 4 + "px) rotate(" + -side * .8 + "deg)", offset: .3 }, { transform: "translateX(" + side * 6 + "px) rotate(" + side * 1.4 + "deg)", offset: .55 }, { transform: "none" }], { duration: 520, easing: "ease-in-out", fill: "none" });
+      }
+    }, later);
+  }
+}
+async function nudge() {
+  const owner = user, date = renderedDay, tile = $("daily-theirs");
+  tile.disabled = true;
+  const said = await notices.nudge();
+  if (user !== owner) return;
+  if (said === "sent" || said === "done") remember("nudged", date);
+  feel.play(said === "sent" ? "send" : "error");
+  if (said === "sent") scene.boop("them");
+  const partner = people.them.name;
+  toast.show({
+    sent: "Nudged. Now we wait.", done: "One nudge a day. They got it.", in: "Theirs just came in.", nobody: "Your partner isn’t on the invite list yet.",
+    off: (partner ? partner + " has" : "They have") + " nudges off."
+  }[said] ?? "Couldn’t nudge them. Try again.");
+  if (!day.theirs) renderDailyTile(tile, null);
+  if (said === "in") void refreshToday();
+}
+// Opened from a reminder: your own character hops above the button, and one tap opens the camera.
+function callForPhoto() {
+  setTimeout(() => {
+    if (!user || view !== "today" || day.mine) return;
+    scene.boop("me");
+  }, 700);
+}
+
+function openDailyPhoto(tile, mine) {
+  if (!mine && waiting()) return postingPhoto ? undefined : void $("daily-camera").click();
+  const image = tile.querySelector("img");
+  if (!image?.naturalWidth) return;
+  const date = renderedDay, both = [["me", day.mine], ["them", waiting() ? null : day.theirs]].filter(([, photo]) => photo);
+  lightbox.open(both.findIndex(([who]) => who === (mine ? "me" : "them")), (at) => {
+    const [who, photo] = both[at] ?? [];
+    return photo ? {
+      image: $(who === "me" ? "daily-mine" : "daily-theirs").querySelector("img"), url: () => signedUrl(photo.photo_path), name: nameOf(who), note: photo.note,
+      actions: who === "me" ? [
+        noteAction(photo.note, () => noteDay(date, photo.note)),
+        action("Retake", () => { $("viewer").close(); $("daily-camera").click(); }),
+        action("Delete", () => removeDaily(date))
+      ] : []
+    } : null;
+  });
+}
+
+function renderMusic() {
+  recentMusic.replaceChildren();
+  for (const share of day.songs) {
+    const link = readMusicLink(share.link);
+    if (!link) continue;
+    const mine = share.user_id === user.id;
+    const disc = makeRecord(action("", () => { onDeck = share; drawPlayer(); records.toggle(share); }, "record"));
+    disc.dataset.song = share.id;
+    disc.setAttribute("aria-label", "Play a bit of " + songTitle(share));
+    const anchor = element("a", "", "music-link");
+    anchor.href = link.url;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    anchor.append(element("strong", songTitle(share)), element("span", "From " + (mine ? "you" : people.them.name || "them") + ", opens " + link.service));
+    const item = element("li", "", "song");
+    item.append(disc, anchor);
+    if (mine) {
+      const drop = action("Delete", () => { records.stop(); remove({
+        from: songSheet, kind: "song", id: share.id, title: "Delete this song?", said: "Song deleted.",
+        text: "“" + songTitle(share) + "” goes away on both phones.", done: refreshToday
+      }); });
+      drop.setAttribute("aria-label", "Delete song " + songTitle(share));
+      item.append(drop);
+    }
+    recentMusic.append(item);
+  }
+  if (!recentMusic.children.length) recentMusic.append(element("li", "No songs yet. The first one sets the bar.", "quiet"));
+  drawPlayer();
+}
+
+const planDate = () => { switchView("gallery"); showDays("ahead"); $("new-plan").click(); };
+// Everything on Today that follows from the two photos, the saved day and the calendar.
+function renderToday() {
+  if (!user || !renderedDay) return;
+  const { mine, theirs, songs } = day, both = Boolean(mine && theirs), saved = savedDay(renderedDay), partner = people.them.name;
+  $("today-line").textContent = isAlone() ? "Just you so far.\nInvite them." :
+    saved && both ? "Both in.\nDay kept." : both ? "Both in.\nThat’s today."
+      : mine ? "You’re in.\nWaiting on " + (partner || "them") + "."
+        : theirs ? (partner ? partner + "’s in." : "They’re in.") + "\nYour turn." : "No photos yet.\nGo first.";
+  $("pair-count").textContent = Number(Boolean(mine)) + Number(Boolean(theirs)) + " of 2";
+  $("today-view").dataset.pair = both ? "both" : mine ? "mine" : theirs ? "theirs" : "none";
+  $("take-label").textContent = mine ? "Retake" : "Take yours";
+  $("keep-day").hidden = !both;
+  $("keep-day").textContent = saved ? "Open today" : "Keep this day";
+  const latest = songs.find((song) => readMusicLink(song.link)), fresh = latest && latest.user_id !== user.id && preference("song-heard", "") !== latest.id;
+  $("open-song").dataset.state = fresh ? "new" : latest ? "some" : "none";
+  // Short words that always fit. The whole title is on the record inside, and read out here.
+  $("song-chip").textContent = "Song";
+  $("open-song").setAttribute("aria-label", latest ? (fresh ? "New song. " : "") + "Play " + (latest.title.split(" by ")[0] || latest.label || "their song") : "Send a song");
+  const [year, month, date] = renderedDay.split("-").map(Number), left = 32 - date;
+  const next = planBook?.next(), plan = next && next.days < 100 ? next : null, mark = nextMark(since, renderedDay);
+  const chip = plan ? [plan.days || "", (plan.days ? (plan.days === 1 ? "day to " : "days to ") : "Today" + (plan.time ? ", " + plan.time : "") + ": ") + plan.title]
+    : mark && mark.left <= (mark.yearly ? 30 : 7) ? [mark.left || "", mark.left ? (mark.left === 1 ? "day to " : "days to ") + mark.words : mark.words + " today"]
+    : month === 12 && date > 28 ? [left, left === 1 ? "day to New Year" : "days to New Year"]
+    : month === 1 && date === 1 ? [year, "is ours"] : ["+", "Plan a date"];
+  // "5d" over "Date": five days to the next one. One word each, because five of these stand in a row.
+  $("chip-number").textContent = chip[0] === "" ? "now" : chip[0] === "+" || chip[0] === year ? chip[0] : chip[0] + "d";
+  $("chip-number").toggleAttribute("data-long", $("chip-number").textContent.length > 2);
+  $("chip-label").textContent = plan ? "Date" : chip[0] === "+" ? "Plan" : chip[0] === year ? "Ours" : chip[1].endsWith("New Year") ? "New year" : "Our day";
+  $("today-chip").setAttribute("aria-label", (chip[0] === "+" ? "" : chip[0] + " ") + chip[1]);
+  $("today-chip").onclick = plan ? () => planBook.open(plan.id) : chip[0] === "+" ? planDate : () => {
+    scene.boop("them");
+    scene.boop("me");
+  };
+  $("mood-daily").hidden = Boolean(mine);
+  if (!theirs) renderDailyTile($("daily-theirs"), null);
+  veil();
+  for (const [name, photo] of [["mine", mine], ["theirs", theirs && !waiting() ? theirs : null]]) $("name-" + name).toggleAttribute("data-note", Boolean(photo?.note));
+  scene.know({ mine: Boolean(mine), theirs: Boolean(theirs) });
+}
+
+async function refreshToday() {
+  if (!user || ($("today-view").hidden && $("style-view").hidden)) return;
+  const viewer = user.id;
+  const date = coupleDay();
+  const request = ++todayRequest;
+  if (renderedDay !== date) {
+    renderedDay = date;
+    day = { mine: null, theirs: null, songs: [], promises: day.promises, loaded: false };
+    $("daily-date").textContent = new Date(date + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+    renderDailyTile($("daily-mine"), null);
+    renderDailyTile($("daily-theirs"), null);
+    renderToday();
+  }
+  $("day-ends").textContent = dayEnds();
+  const [daily, music, open] = await Promise.allSettled([
+    client.from("daily_photos").select("user_id, photo_path, note").eq("day", date).is("removed_at", null),
+    client.from("music_shares").select("*").is("removed_at", null).order("created_at", { ascending: false }).limit(8),
+    client.from("promises").select("id").eq("kind", "keep").is("kept_at", null).is("removed_at", null).limit(99),
+  ]);
+  if (request !== todayRequest || user?.id !== viewer) return;
+  const good = (part) => part.status === "fulfilled" && !part.value.error;
+  let arrived = false;
+  if (good(daily)) {
+    const mine = daily.value.data.find((photo) => photo.user_id === viewer) ?? null;
+    const theirs = daily.value.data.find((photo) => photo.user_id !== viewer) ?? null;
+    arrived = day.loaded && !day.theirs && Boolean(theirs);
+    Object.assign(day, { mine, theirs, loaded: true });
+    renderDailyTile($("daily-mine"), mine);
+    renderDailyTile($("daily-theirs"), theirs);
+    $("app-message").textContent = "";
+  } else if (navigator.onLine) $("app-message").textContent = "Couldn’t load today’s photos. Reopen Today to retry.";
+  if (good(open)) day.promises = open.value.data.length;
+  if (good(music)) {
+    day.songs = music.value.data.map((song) => ({ ...song, title: song.title ?? "" }));
+    renderMusic();
+  } else if (!$("music-message").textContent) $("music-message").textContent = "Couldn’t load songs. Reopen Today to retry.";
+  renderToday();
+  updateWidget();
+  if (arrived) {
+    scene.boop("them");
+    if (day.mine) feel.play("arrive");
+    toast.show((people.them.name || "Their") + (people.them.name ? "’s" : "") + " photo just came in.");
+  }
+}
+
+$("keep-day").onclick = () => {
+  const saved = savedDay(renderedDay);
+  if (saved) return openAlbum(saved.id);
+  openKeep(renderedDay);
+};
+// The day is fixed when the tray opens, so midnight can't change which one is kept.
+function openKeep(date, from) {
+  const choice = $("archive-song");
+  choice.replaceChildren(new Option("No song", ""));
+  for (const song of day.songs) {
+    const link = readMusicLink(song.link);
+    if (link && coupleDay(new Date(song.created_at)) === date) choice.add(new Option((song.label || link.service) + ", from " + (song.user_id === user.id ? "you" : people.them.name || "them"), song.id));
+  }
+  $("song-choice").hidden = choice.length < 2;
+  choice.selectedIndex = Math.min(1, choice.length - 1);
+  if (keepSheet.dataset.day !== date) $("archive-note").value = "";
+  keepSheet.dataset.day = date;
+  $("archive-message").textContent = "";
+  if (from) trays.swap(from);
+  trays.open(keepSheet, people.them, "happy");
+}
+$("save-day").onclick = () => void saveDay(keepSheet.dataset.day, $("archive-song").value || null, $("archive-note").value.trim(), keepSheet, $("archive-message"), $("save-day"));
+
+for (const kind of ["touch", "sound"]) {
+  $("feel-" + kind).checked = feel.on[kind];
+  $("feel-" + kind).onchange = (event) => feel.set(kind, event.currentTarget.checked);
+}
+$("wait-mine").checked = preference("wait", "yes") !== "no";
+$("wait-mine").onchange = (event) => { remember("wait", event.currentTarget.checked ? "yes" : "no"); veil(); updateWidget(); };
+$("hide-photos").checked = preference("hidden", "yes") !== "no";
+$("hide-photos").onchange = () => {
+  remember("hidden", $("hide-photos").checked ? "yes" : "no");
+  updateWidget();
+};
+// What the widget would know right now. Their photo stays covered here too while it waits for yours.
+function widgetFacts() {
+  const photo = (key) => {
+    const image = $("daily-" + key).querySelector("img");
+    return !$("hide-photos").checked && image?.naturalWidth && !(key === "theirs" && waiting()) ? image : null;
+  };
+  const next = planBook?.next();
+  return {
+    mine: Boolean(day.mine), theirs: Boolean(day.theirs), photos: { mine: photo("mine"), theirs: photo("theirs") },
+    my_color: people.me.chosen ?? people.me.color, their_color: people.them.chosen ?? people.them.color, their_name: people.them.name, today: coupleDay(), date: $("daily-date").textContent,
+    next: next ? { title: next.title, day: next.day } : null, kept: memories.filter((memory) => memory.pair_day).length, since,
+    keptDays: memories.map((memory) => memory.pair_day).filter(Boolean), song: topSong() ? { title: songTitle(topSong()), mine: topSong().user_id === user.id } : null
+  };
+}
+function updateWidget() { if (user) widget?.paint(); }
+
+/* Posting a photo */
+$("retry-daily").onclick = () => { if (retryPhoto) void postDailyPhoto(retryPhoto.file, retryPhoto); };
+$("drop-daily").onclick = () => { retryPhoto = null; printer.clear(); };
+// Off until its switch is on. The photo's own notes win; the phone's position is only used for one just taken.
+async function placeDaily(file, date, fresh) {
+  if (preference("map-mine", "no") !== "yes") return;
+  const owner = user, at = await placeOf(file) ?? (fresh && await new Promise((resolve) => navigator.geolocation?.getCurrentPosition(
+    ({ coords }) => resolve([coords.latitude, coords.longitude]), () => resolve(null), { timeout: 10000, maximumAge: 120000 }) ?? resolve(null)));
+  if (!at || user !== owner) return;
+  const [latitude, longitude] = roughly(at);
+  // A query has then() but no catch(), so a failure is caught here.
+  await client.rpc("place_day", { p_day: date, p_latitude: latitude, p_longitude: longitude, p_mine: true }).then(() => {}, () => {});
+}
+$("map-mine").checked = preference("map-mine", "no") === "yes";
+$("map-mine").onchange = (event) => {
+  const on = event.currentTarget.checked;
+  remember("map-mine", on ? "yes" : "no");
+  $("map-mine-message").textContent = "";
+  if (!on) return;
+  const refused = () => { $("map-mine-message").textContent = "Location is off for this app, so only photos that already know their place will show."; };
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, refused, { timeout: 10000 }); else refused();
+};
+async function postDailyPhoto(file, draft, fresh = false) {
+  if (!file || !user || postingPhoto) return;
+  const viewer = user.id;
+  // A photo that waited past the end of the next day has no day left to go to. It is offered for today instead.
+  if (draft && draft.date < coupleDay(new Date(Date.now() - 864e5))) {
+    retryPhoto = null;
+    printer.clear();
+    return toast.show("That photo missed its day.", "Send it for today", () => void postDailyPhoto(file));
+  }
+  const date = draft?.date || coupleDay();
+  const type = readType(file);
+  if (!type || file.size < 1 || file.size > 50000000) {
+    toast.show("Choose a photo under 50 MB.");
+    return;
+  }
+  retryPhoto = null;
+  const path = draft?.path || viewer + "/daily/" + date + "/" + crypto.randomUUID() + ".jpg";
+  postingPhoto = true;
+  $("take-daily").disabled = true;
+  $("pick-daily").disabled = true;
+  try {
+    const photo = draft?.photo || await redraw(file, type).catch(() => null);
+    if (user?.id !== viewer) return;
+    if (!photo) {
+      toast.show("Couldn’t read that photo. Try the camera or a JPEG.");
+      return;
+    }
+    draft = { file, date, path, photo, again: Boolean(draft), fresh: draft ? draft.fresh : fresh };
+    $("daily-message").textContent = "Sending";
+    printer.show(URL.createObjectURL(photo));
+    feel.play("shutter");
+    const upload = await bucket.upload(path, photo, { contentType: "image/jpeg" });
+    if (upload.error && !(draft.again && (String(upload.error.statusCode) === "409" || upload.error.error === "Duplicate")))
+      throw new Error("Didn’t send.");
+    if (user?.id !== viewer) return;
+    const saved = await client.rpc("set_daily_photo", { p_day: date, p_path: path });
+    if (saved.error) {
+      const current = await client.from("daily_photos").select("photo_path")
+        .eq("day", date).eq("user_id", viewer).is("removed_at", null).maybeSingle();
+      if (current.data?.photo_path !== path) throw new Error("Couldn’t confirm it was sent.");
+    }
+    if (user?.id !== viewer) return;
+    notices.posted();
+    void placeDaily(file, date, draft.fresh);
+    feel.play("send");
+    $("daily-message").textContent = date === coupleDay() ? "Sent" : "Sent for " + date;
+    if (view !== "today") switchView("today");
+    await refreshToday();
+    if (user?.id !== viewer) return;
+    if (date === renderedDay) await printer.land($("daily-mine")); else setTimeout(() => printer.clear(), 1400);
+    if (user?.id !== viewer || document.querySelector("dialog[open]")) return;
+    const kept = savedDay(date);
+    toast.show(kept ? "Sent. The kept day still has the first one." : "Sent.", kept ? "" : "Add a note", () => noteDay(date, ""));
+  } catch (error) {
+    if (user?.id === viewer) {
+      retryPhoto = draft;
+      $("daily-message").textContent = navigator.onLine ? error.message : "No connection. Keep the app open and it sends when you’re back.";
+      printer.fail();
+      feel.play("error");
+    }
+  } finally {
+    postingPhoto = false;
+    $("take-daily").disabled = false;
+    $("pick-daily").disabled = false;
+  }
+}
+
+for (const [button, input] of [["take-daily", "daily-camera"], ["pick-daily", "daily-file"]]) {
+  $(button).onclick = () => $(input).click();
+  $(input).onchange = () => {
+    const file = $(input).files[0];
+    $(input).value = "";
+    void postDailyPhoto(file, null, input === "daily-camera");
+  };
+}
+
+/* No photo in you today: one tap sends a drawing of you instead */
+const moodSheet = $("mood-sheet");
+$("mood-daily").onclick = () => {
+  $("mood-list").replaceChildren(...moods.map((mood) => {
+    const button = action("", async () => {
+      if (postingPhoto) return;
+      trays.close(moodSheet);
+      try { await postDailyPhoto(await moodFile(people.me, mood)); }
+      catch { toast.show("Couldn’t draw that one. Try another."); }
+    });
+    button.innerHTML = moodPicture(people.me, mood);
+    button.append(element("span", mood.words));
+    return button;
+  }));
+  trays.open(moodSheet, people.me, "calm");
+};
+
+/* A photo shared from another app waits in the worker until someone says yes */
+const sharedSheet = $("shared-sheet");
+async function takeShared() {
+  const owner = user, worker = await Promise.race([navigator.serviceWorker?.ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  const file = worker?.active && await new Promise((resolve) => {
+    const line = new MessageChannel();
+    line.port1.onmessage = ({ data }) => resolve(data);
+    worker.active.postMessage({ give: "photo" }, [line.port2]);
+    setTimeout(resolve, 3000);
+  });
+  if (user !== owner) return;
+  if (!(file instanceof Blob)) return toast.show("That photo didn’t come through. Share it again.");
+  offerPhoto(file);
+}
+function offerPhoto(file) {
+  const url = URL.createObjectURL(file);
+  $("shared-photo").src = url;
+  $("shared-note").textContent = day.mine ? "It replaces the one you sent today." : "It becomes your photo for today.";
+  $("shared-send").onclick = () => { trays.close(sharedSheet); void postDailyPhoto(file); };
+  sharedSheet.addEventListener("close", () => { $("shared-photo").removeAttribute("src"); $("shared-send").onclick = null; URL.revokeObjectURL(url); }, { once: true });
+  trays.open(sharedSheet, people.me, "happy");
+}
+
+/* Songs. The record on Today opens this tray and plays what's on top of the pile. */
+const discs = { today: makeRecord(document.querySelector("#open-song .record")), tray: makeRecord(document.querySelector("#player-disc .record")) };
+const musicField = $("music-link"), musicFinds = $("music-finds");
+let onDeck = null, found = [], picked = null, findTimer = 0, findRun = 0;
+const songTitle = (share) => share.title || share.label || (readMusicLink(share.link)?.service ?? "") + " song";
+const records = createRecords({ changed: drawPlayer });
+const topSong = () => day.songs.find((song) => readMusicLink(song.link));
+function cover(node, song) {
+  const label = node.querySelector(".record-label");
+  if (!label || (label.dataset.cover ?? "") === (song?.cover ?? "")) return;
+  label.dataset.cover = song?.cover ?? "";
+  label.querySelector("img")?.remove();
+  if (!song?.cover) return;
+  const image = element("img");
+  image.alt = "";
+  image.referrerPolicy = "no-referrer";
+  image.onerror = () => image.remove();
+  image.src = song.cover;
+  label.append(image);
+}
+function drawPlayer() {
+  const { id, playing, loading, problem } = records.state, latest = topSong();
+  const on = Boolean(onDeck) && id === onDeck.id;
+  $("player").hidden = !onDeck;
+  $("song-again").hidden = !onDeck;
+  $("song-title").textContent = onDeck ? "On the record" : "Send a song";
+  $("player").classList.toggle("playing", on && playing);
+  $("player").classList.toggle("loading", on && loading);
+  if (onDeck) {
+    const link = readMusicLink(onDeck.link), known = records.song(onDeck.id), from = onDeck.user_id === user?.id ? "you" : people.them.name || "them";
+    $("player-title").textContent = known ? known.title : songTitle(onDeck);
+    $("player-by").textContent = (known ? known.artist + ", from " : "From ") + from;
+    $("player-note").textContent = known || onDeck.title ? onDeck.label : "";
+    $("player-message").textContent = on ? problem : "";
+    $("player-link").href = link.url;
+    $("player-link").textContent = "Open in " + link.service.replace(" Music", "");
+    $("player-play").innerHTML = icon(on && playing ? "pause" : "play");
+    $("player-play").append(on && loading ? "Loading" : on && playing ? "Pause" : "Play");
+    $("player-disc").setAttribute("aria-label", (on && (playing || loading) ? "Pause " : "Play a bit of ") + songTitle(onDeck));
+    cover(discs.tray, known);
+  }
+  if (latest) cover(discs.today, records.song(latest.id));
+  const going = playing && Boolean(day.songs.some((song) => song.id === id));
+  records.turn(discs.today.firstElementChild, going);
+  records.turn(discs.tray.firstElementChild, on && playing);
+  $("open-song").classList.toggle("playing", going);
+  for (const disc of document.querySelectorAll("#music-list .record, #music-finds .record")) records.turn(disc.firstElementChild, playing && disc.dataset.song === id);
+  for (const find of musicFinds.children) find.querySelector("em").textContent = playing && find.dataset.song === id ? "Pause" : "Play";
+}
+function openSong(play = true) {
+  onDeck = topSong() ?? null;
+  if (onDeck && onDeck.user_id !== user.id) remember("song-heard", onDeck.id);
+  drawPlayer();
+  renderToday();
+  trays.open(songSheet, people.me, "happy");
+  const { id, playing, loading } = records.state;
+  if (play && onDeck && !(id === onDeck.id && (playing || loading))) void records.play(onDeck);
+}
+$("open-song").onclick = () => openSong();
+$("player-play").onclick = $("player-disc").onclick = () => { if (onDeck) records.toggle(onDeck); };
+
+// Someone types a name or pastes a link. The songs it could be come back with a clip each, and the sender picks.
+function clearFinds() {
+  clearTimeout(findTimer);
+  findRun += 1;
+  found = [];
+  picked = null;
+  if (String(records.state.id).startsWith("find-")) records.stop();
+  musicFinds.replaceChildren();
+}
+function drawFinds() {
+  musicFinds.replaceChildren(...found.map((song) => {
+    const row = action("", () => {
+      const again = picked === song;
+      picked = song;
+      for (const other of musicFinds.children) other.setAttribute("aria-pressed", String(other === row));
+      $("music-message").textContent = "";
+      if (again) records.toggle({ id: row.dataset.song }, song); else void records.play({ id: row.dataset.song }, song);
+    }, "find"), disc = makeRecord(element("i", "", "record")), words = element("span");
+    row.dataset.song = disc.dataset.song = "find-" + song.clip;
+    row.setAttribute("aria-pressed", String(picked === song));
+    words.append(element("strong", song.title), element("small", song.artist));
+    row.append(disc, words, element("em", "Play"));
+    cover(disc, song);
+    return row;
+  }));
+}
+async function findSongs() {
+  const text = musicField.value.trim(), run = ++findRun, link = readMusicLink(text);
+  if (!link && (/^https?:/i.test(text) || text.length < 3)) return;
+  $("music-message").textContent = "Looking…";
+  let songs = [], failed = false;
+  try { songs = link ? await records.match(link) : await records.search(text); } catch { failed = true; }
+  if (run !== findRun || !user) return;
+  found = songs;
+  // An Apple Music link says exactly which song it is.
+  picked = link?.service === "Apple Music" ? songs[0] ?? null : null;
+  drawFinds();
+  $("music-message").textContent = songs.length ? (link && !picked ? "Pick the right one and they can hear a bit of it. Or just send the link." : "")
+    : link ? "Link ready. It opens in " + link.service + "." : failed ? "Couldn’t search. Check your connection, or paste a link." : "Nothing by that name. Try the artist too, or paste a link.";
+}
+musicField.oninput = () => { clearFinds(); $("music-message").textContent = ""; findTimer = setTimeout(findSongs, 500); };
+$("paste-music").onclick = async () => {
+  try {
+    const music = readMusicLink(await navigator.clipboard.readText());
+    if (!music) throw new Error("No supported link");
+    musicField.value = music.url;
+    clearFinds();
+    void findSongs();
+  } catch {
+    $("music-message").textContent = "No music link copied. Copy one in your music app, or type the song’s name.";
+    musicField.focus();
+  }
+};
+
+$("music-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!user || postingMusic) return;
+  const viewer = user.id, song = picked;
+  const music = readMusicLink(musicField.value) ?? readMusicLink(song?.link ?? "");
+  if (!music || music.url.length > 1024) {
+    $("music-message").textContent = found.length ? "Tap the song you mean first." : "Type a song’s name and pick it, or paste a Spotify, Apple Music or YouTube Music link.";
+    return;
+  }
+  const label = $("music-label").value.trim();
+  const signature = JSON.stringify([viewer, music.url, label]);
+  const id = retrySong?.signature === signature ? retrySong.id : crypto.randomUUID();
+  retrySong = { signature, id };
+  postingMusic = true;
+  $("send-music").disabled = true;
+  $("music-message").textContent = "Sending…";
+  try {
+    const row = { id, user_id: viewer, link: music.url, label };
+    let saved = await client.from("music_shares").insert(song ? { ...row, title: (song.title + " by " + song.artist).slice(0, 160), clip: song.clip } : row);
+    // Before widget-3.sql has run there is no room for the title, so the link goes alone.
+    if (song && saved.error?.code === "PGRST204") saved = await client.from("music_shares").insert(row);
+    if (saved.error) {
+      const check = await client.from("music_shares").select("id").eq("id", id).maybeSingle();
+      if (!check.data) throw new Error("Couldn’t confirm the song was sent. Check the list below before retrying.");
+    }
+    if (user?.id !== viewer) return;
+    retrySong = null;
+    $("music-form").reset();
+    clearFinds();
+    $("music-message").textContent = "";
+    trays.close(songSheet);
+    feel.play("send");
+    toast.show("Song sent.");
+    await refreshToday();
+  } catch (error) {
+    if (user?.id === viewer) $("music-message").textContent = error.message;
+  } finally {
+    postingMusic = false;
+    $("send-music").disabled = false;
+  }
+});
+
+function setupToday() {
+  todayChannel = client.channel("couple-today")
+    .on("postgres_changes", { event: "*", schema: "public", table: "daily_photos" }, () => {
+      void refreshToday();
+      if (view === "gallery") void calendar.refresh();
+      if (view === "map") void atlas.refresh();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "music_shares" }, refreshToday)
+    .on("postgres_changes", { event: "*", schema: "public", table: "memories" }, syncGallery)
+    .on("postgres_changes", { event: "*", schema: "public", table: "photos" }, syncGallery)
+    .on("postgres_changes", { event: "*", schema: "public", table: "asks" }, () => void asks.refresh())
+    .on("postgres_changes", { event: "*", schema: "public", table: "member_profiles" }, () => { if (!user) return; void loadPeople(); void loadSince(); })
+    .subscribe();
+  receiveShare();
+}
+// A change on either phone names the date it belongs to, so only that one is loaded again.
+const changedDates = new Set();
+let syncTimer;
+function syncGallery(change) {
+  if (!user) return;
+  const failed = (error) => { if (user && navigator.onLine) $("app-message").textContent = error.message; };
+  const id = change?.new?.memory_id ?? change?.new?.id;
+  if (!id) return void loadMemories().catch(failed);
+  changedDates.add(id);
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
+    const ids = [...changedDates], owner = user, request = galleryRequest;
+    changedDates.clear();
+    if (!owner) return;
+    try {
+      // A full load already on its way may have been read before this change.
+      if (loadingAll) return await loadMemories();
+      const fresh = await fetchMemories(ids);
+      if (user !== owner) return;
+      if (request !== galleryRequest) return await loadMemories();
+      memories = [...memories.filter((memory) => !ids.includes(memory.id)), ...fresh]
+        .sort((first, second) => second.date.localeCompare(first.date) || second.created_at.localeCompare(first.created_at));
+      showMemories();
+    } catch (error) { failed(error); }
+  }, 250);
+}
+async function refreshAll() {
+  syncGallery();
+  await Promise.all([refreshToday(), promiseBook?.refresh(), planBook?.refresh(), asks?.refresh(), questions?.refresh(), view === "gallery" ? calendar.refresh() : null]);
+}
+window.addEventListener("hashchange", () => {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (!sharing(hash)) return;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  pendingShare = hash;
+  if (user) { switchView("today"); receiveShare(); }
+});
+// Opened from a notification. Anything half written stays where it is.
+function openNotice(place) {
+  if (document.querySelector("dialog[open]")) return;
+  switchView(["ahead", "plan"].includes(place) ? "gallery" : "today");
+  if (place === "shoot") callForPhoto();
+  if (place === "ahead" || place === "plan") showDays("ahead");
+  if (place === "ask") asks.show();
+  // The one-tap widgets and the icon's own menu land right on the thing they name.
+  if (place === "asks") asks.wish();
+  if (place === "note") asks.note();
+  if (place === "song") openSong(false);
+  if (place === "plan") $("new-plan").click();
+}
+function receiveShare() {
+  if (pendingShare.has("open")) {
+    openNotice(pendingShare.get("open"));
+    pendingShare = new URLSearchParams();
+    return;
+  }
+  if (!sharing(pendingShare)) return;
+  if (pendingShare.get("share") === "photo") {
+    pendingShare = new URLSearchParams();
+    return void takeShared();
+  }
+  const link = readPlanLink(pendingShare.get("plan"));
+  if (link) {
+    const owner = user;
+    pendingShare = new URLSearchParams();
+    switchView("gallery");
+    showDays("ahead");
+    void planBook.refresh().then(() => { if (user === owner) planBook.draft(link.url); });
+    return;
+  }
+  const music = readMusicLink(pendingShare.get("song") ?? "");
+  if (music && music.url.length <= 1024) {
+    clearFinds();
+    musicField.value = music.url;
+    void findSongs();
+  } else $("music-message").textContent = "That share didn’t include a supported music link. Copy the link and paste it here.";
+  pendingShare = new URLSearchParams();
+  onDeck = null;
+  drawPlayer();
+  trays.open(songSheet, people.me, "happy");
+}
+
+function clearToday() {
+  printer.clear();
+  todayRequest += 1;
+  renderedDay = null;
+  day = { mine: null, theirs: null, songs: [], promises: 0, loaded: false };
+  if (todayChannel) {
+    void client.removeChannel(todayChannel);
+    todayChannel = null;
+  }
+  renderDailyTile($("daily-mine"), null);
+  renderDailyTile($("daily-theirs"), null);
+  for (const id of ["daily-message", "music-message", "today-line", "song-chip", "chip-number", "chip-label", "daily-date", "day-ends"]) $(id).textContent = "";
+  recentMusic.replaceChildren();
+  $("music-form").reset();
+}
+
+if ("serviceWorker" in navigator) {
+  const worker = navigator.serviceWorker, updating = Boolean(worker.controller);
+  let shell = null, looked = Date.now(), newer = false;
+  worker.register("./share-worker.js").then((registration) => { shell = registration; }).catch(() => {});
+  // A new version is saved in the background. The page changes over while nobody is looking and nothing would be lost.
+  worker.addEventListener("controllerchange", () => { newer = updating; });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      if (newer && !previewing && !retryPhoto && !postingPhoto && !postingMusic && !saving && !document.querySelector("dialog[open]") && !trays.unsaved()) location.reload();
+    } else if (Date.now() - looked > 36e5) {
+      looked = Date.now();
+      void shell?.update().catch(() => {});
+    }
+  });
+}
+
+/* Adding and editing a date */
+const editorDraft = trays.draft(editor, editorForm, () => Boolean(user));
+let draftPin = null;
+editor.addEventListener("close", () => { draftPin = selectedPin; });
+// One line for each chosen photo, if there is something to say about it.
+function listFiles() {
+  for (const image of $("file-notes").querySelectorAll("img")) URL.revokeObjectURL(image.src);
+  $("file-notes").replaceChildren(...[...$("files").files].map((file) => {
+    const row = element("li"), image = element("img"), note = element("input");
+    image.alt = "";
+    // Not every phone can show every kind of photo before it is converted.
+    image.onerror = () => image.removeAttribute("src");
+    image.src = URL.createObjectURL(file);
+    note.maxLength = 300;
+    note.placeholder = "Add a note";
+    note.setAttribute("aria-label", "Note for " + file.name);
+    row.append(image, note);
+    return row;
+  }));
+}
+$("files").onchange = async () => {
+  listFiles();
+  // A new date can take its day and its spot from the photos, unless they were filled in by hand.
+  const id = editorId, files = [...$("files").files], date = editorForm.elements.date;
+  if (editorMode !== "new" || !files.length) return;
+  const [days, spots] = [await Promise.all(files.map(dayOf)), $("photo-places").checked ? await Promise.all(files.map(placeOf)) : []];
+  if (id !== editorId || !editor.open) return;
+  const taken = days.filter((found) => found && found <= coupleDay()).sort()[0], spot = roughly(spots.find(Boolean)), filled = [];
+  if (taken && !date.dataset.typed) { date.value = taken; filled.push("day"); }
+  if (spot && !selectedPin) { pinTool.place(spot); filled.push("place on the map"); }
+  if (filled.length) $("files-hint").textContent = "The " + filled.join(" and the ") + " came from your photos.";
+};
+const editorSearch = createPlaceSearch(editorForm.elements.place, { near: pinTool.near, pick: pinTool.place, openLink: pinTool.openLink, empty: pinTool.drop });
+// A day that is still ahead belongs with the plans. What was typed comes along.
+const ahead = () => editorMode === "new" && editorForm.elements.date.value > coupleDay();
+editorForm.elements.date.addEventListener("input", (event) => {
+  event.target.dataset.typed = "yes";
+  $("date-ahead").hidden = !ahead();
+});
+$("make-plan").onclick = () => {
+  const { title, date, place, note } = editorForm.elements, spot = selectedPin;
+  const start = { title: title.value, day: date.value, place: place.value, note: note.value.slice(0, 1200), latitude: spot?.[0], longitude: spot?.[1] };
+  editorDraft.done();
+  trays.swap(editor);
+  switchView("gallery");
+  showDays("ahead");
+  planBook.plan(start);
+};
 function beginEditor(mode) {
+  if (mode === "new" && editorMode === "new" && editorDraft.unsaved()) {
+    pinTool.lend($("editor-pin"), draftPin);
+    return trays.open(editor, people.me, "happy");
+  }
   editorMode = mode;
-  editorId = mode === "new" ? null : activeAlbum;
+  // The phone picks the id, so saving twice on a bad connection makes one date.
+  editorId = mode === "new" ? crypto.randomUUID() : activeAlbum;
   editorForm.reset();
+  $("quality").value = preference("quality", "") || "fit";
+  listFiles();
   details.disabled = mode === "photos";
   details.hidden = mode === "photos";
   $("files").closest("label").hidden = mode === "edit";
-  $("quality-label").hidden = mode==="edit";
+  $("files-hint").hidden = mode !== "new";
+  $("files-hint").textContent = "The day and the place fill in from them.";
+  $("quality-label").hidden = $("photo-places").parentNode.hidden = mode==="edit";
   $("files").required = mode === "photos";
   $("editor-title").textContent = { new: "Add a date", edit: "Edit date", photos: "Add photos" }[mode];
   $("save-memory").textContent = mode === "photos" ? "Upload photos" : "Save date";
   $("editor-message").textContent = "";
-  $("picker-panel").hidden = true;
-  $("show-picker").setAttribute("aria-expanded", "false");
   const memory = mode === "edit" ? memories.find((item) => item.id === activeAlbum) : null;
   for (const key of ["title", "place", "note", "date"]) {
-    editorForm.elements[key].value = memory?.[key] ?? (key === "date" ? localToday() : "");
+    editorForm.elements[key].value = memory?.[key] ?? (key === "date" ? coupleDay() : "");
   }
-  choosePin(pinFor(memory));
-  if (memoryDialog.open) memoryDialog.close();
-  if (!editor.open) editor.showModal();
+  delete editorForm.elements.date.dataset.typed;
+  $("date-ahead").hidden = true;
+  editorSearch.settle();
+  pinTool.lend($("editor-pin"), pinFor(memory));
+  editorDraft.start();
+  trays.swap(memoryDialog);
+  if (!editor.open) trays.open(editor, people.me, "happy");
 }
 
 function readType(file) {
@@ -351,23 +1764,35 @@ function readType(file) {
   return Object.values(imageTypes).includes(declaredType) ? declaredType : type;
 }
 
-function loadHeicDecoder() {
-  if (!heicLoader) {
-    heicLoader = new Promise((resolve, reject) => {
-      const script = element("script");
-      script.src = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
-      script.onload = () => resolve(window.heic2any);
-      script.onerror = () => reject(new Error("HEIC preview decoder unavailable"));
-      document.head.append(script);
-    }).catch((error) => {
-      heicLoader = null;
-      throw error;
+// Some phones can't read an iPhone photo. The converter is someone else's code, so it works in a closed frame that gets the one photo and nothing else.
+function heicToJpeg(file) {
+  heicLoader ??= new Promise((resolve, reject) => {
+    const frame = element("iframe"), give = (work) => { removeEventListener("message", hear); clearTimeout(late); work(); };
+    const fail = () => give(() => { heicLoader = null; frame.remove(); reject(new Error("HEIC preview decoder unavailable")); });
+    const hear = (event) => { if (event.source === frame.contentWindow && "ready" in (event.data ?? {})) event.data.ready ? give(() => resolve(frame)) : fail(); };
+    const late = setTimeout(fail, 20000);
+    addEventListener("message", hear);
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.hidden = true;
+    frame.src = "./heic.html";
+    document.body.append(frame);
+  });
+  return heicLoader.then(async (frame) => {
+    const id = crypto.randomUUID(), photo = await file.arrayBuffer();
+    return new Promise((resolve, reject) => {
+      const give = (work) => { removeEventListener("message", hear); clearTimeout(late); work(); };
+      const hear = (event) => {
+        if (event.source !== frame.contentWindow || event.data?.id !== id) return;
+        give(() => event.data.jpeg ? resolve(new Blob([event.data.jpeg], { type: "image/jpeg" })) : reject(new Error("Unreadable photo")));
+      };
+      const late = setTimeout(() => give(() => reject(new Error("Unreadable photo"))), 60000);
+      addEventListener("message", hear);
+      frame.contentWindow.postMessage({ id, photo, type: file.type || "image/heic" }, "*", [photo]);
     });
-  }
-  return heicLoader;
+  });
 }
 
-async function jpegPreview(blob,full=false) {
+async function jpegPreview(blob, full = false, edge = 900, quality = full ? .96 : .83) {
   const source = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -388,7 +1813,7 @@ async function jpegPreview(blob,full=false) {
         image.src=data;
       });
     }
-    const scale = full ? 1 : Math.min(1, 900 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = full ? 1 : Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = element("canvas");
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -396,401 +1821,51 @@ async function jpegPreview(blob,full=false) {
     context.fillStyle = "#fffdf9";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", full ? .96 : .83));
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
   } finally {
     URL.revokeObjectURL(source);
   }
 }
 
-async function makePreview(file, type) {
+// A JPEG of any photo this phone can open. iPhone files that the browser itself can't read go through the decoder first.
+async function redraw(file, type, ...size) {
   try {
-    return await jpegPreview(file);
-  } catch {
-    if (type !== "image/heic" && type !== "image/heif") return null;
-    try {
-      const convert = await loadHeicDecoder();
-      const converted = await convert({ blob: file, toType: "image/jpeg", quality: 0.85 });
-      return await jpegPreview(Array.isArray(converted) ? converted[0] : converted);
-    } catch {
-      return null;
-    }
+    return await jpegPreview(file, ...size);
+  } catch (unread) {
+    if (type !== "image/heic" && type !== "image/heif") throw unread;
+    return jpegPreview(await heicToJpeg(file), ...size);
   }
 }
 
-const pairCalendar = new Intl.DateTimeFormat("en", {
-  timeZone: settings?.pairTimeZone || "Asia/Manila",
-  year: "numeric", month: "2-digit", day: "2-digit",
-});
-let todayChannel;
-let todayRequest = 0;
-let renderedDay;
-let postingPhoto = false;
-let postingMusic = false;
-let pendingShare = new URLSearchParams(window.location.hash.slice(1));
-if (pendingShare.has("song") || pendingShare.has("share")) {
-  history.replaceState(history.state, "", window.location.pathname + window.location.search);
-}
-const recentMusic = $("music-list");
-
-function coupleDay(when=new Date()) {
-  const parts = Object.fromEntries(pairCalendar.formatToParts(when).map(({ type, value }) => [type, value]));
-  return parts.year + "-" + parts.month + "-" + parts.day;
-}
-
-function renderDailyTile(tile, photo, placeholder, description) {
-  const mine=tile.id==="daily-mine";
-  tile.disabled=!photo&&!mine;
-  tile.setAttribute("aria-label",photo?"View "+description:placeholder);
-  tile.onclick=()=>photo ? viewPhoto(tile.querySelector("img")) : !postingPhoto && $("daily-camera").click();
-  tile.classList.toggle("empty",!photo);
-  if (!photo) {
-    tile.replaceChildren(element("span",mine?"Add a photo":"Waiting for them"));
-    tile.prepend(element("span","","toy "+(mine?"camera":"bear")));
-    delete tile.dataset.path;
-    return;
-  }
-  if (tile.dataset.path === photo.photo_path) return;
-  tile.dataset.path = photo.photo_path;
-  const image = element("img");
-  image.alt = description;
-  const fallback = element("span", "Loading photo…");
-  tile.replaceChildren(fallback, image);
-  function unavailable() {
-    if (tile.dataset.path !== photo.photo_path) return;
-    delete tile.dataset.path;
-    tile.replaceChildren(element("span", "Photo unavailable"));
-  }
-  image.onerror = unavailable;
-  image.onload = () => {fallback.remove();updateWidget();};
-  bucket.createSignedUrl(photo.photo_path, 300).then(({ data, error }) => {
-    if (tile.dataset.path !== photo.photo_path || !user) return;
-    if (error || !data) unavailable();
-    else image.src = data.signedUrl;
-  }).catch(unavailable);
-}
-
-function renderMusic(shares, viewer) {
-  recentMusic.replaceChildren();
-  for (const share of shares) {
-    const link = readMusicLink(share.link);
-    if (!link) continue;
-    const sender = share.user_id === viewer ? "You" : "Partner";
-    const anchor = element("a", "", "music-link");
-    anchor.href = link.url;
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.innerHTML='<div class="sleeve" aria-hidden="true"><div class="disc"></div><div class="cover-art"><i class="toy radio"></i></div></div>';
-    anchor.append(
-      element("strong", share.label || link.service + " " + link.kind),
-      element("span", sender + " · Open in " + link.service),
-    );
-    anchor.insertAdjacentHTML("beforeend",icon("external"));
-    const item = element("li");
-    item.append(anchor);
-    recentMusic.append(item);
-  }
-  $("history").hidden=recentMusic.children.length<2;
-  if (!recentMusic.children.length){
-    const empty=element("li","Send a song to start your soundtrack.","empty-song");
-    empty.prepend(element("i","","toy radio"));
-    recentMusic.append(empty);
-  }
-}
-
-async function refreshToday() {
-  if (!user || ($("today-view").hidden && $("style-view").hidden)) return;
-  const viewer = user.id;
-  const date = coupleDay();
-  const request = ++todayRequest;
-  if (renderedDay !== date) {
-    renderedDay = date;
-    $("archive-message").textContent="";
-    $("archive").hidden=true;
-    $("archive-song").replaceChildren();
-    $("pair-count").textContent="0 of 2";
-    $("pair-count").dataset.count=0;
-    $("daily-date").textContent = new Date(date+"T00:00:00Z").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",timeZone:"UTC"});
-    renderDailyTile($("daily-mine"), null, "Take your photo");
-    renderDailyTile($("daily-theirs"), null, "Waiting for their photo");
-    $("take-label").textContent = "Take my photo";
-    $("daily-message").textContent = "";
-  }
-  const [daily, music] = await Promise.allSettled([
-    client.from("daily_photos").select("user_id, photo_path").eq("day", date),
-    client.from("music_shares").select("id, user_id, link, label, created_at").order("created_at", { ascending: false }).limit(8),
-  ]);
-  if (request !== todayRequest || user?.id !== viewer) return;
-  if (daily.status === "fulfilled" && !daily.value.error) {
-    const mine = daily.value.data.find((photo) => photo.user_id === viewer);
-    const theirs = daily.value.data.find((photo) => photo.user_id !== viewer);
-    renderDailyTile($("daily-mine"), mine, "Take your photo", "Your photo today");
-    renderDailyTile($("daily-theirs"), theirs, "Waiting for their photo", "Your partner’s photo today");
-    if(mine && theirs && $("pair-count").textContent==="1 of 2")celebrate(document.querySelector(".charm"));
-    $("pair-count").textContent=Number(!!mine)+Number(!!theirs)+" of 2";
-    $("pair-count").dataset.first=mine?"mine":"theirs";
-    $("pair-count").dataset.count=Number(!!mine)+Number(!!theirs);
-    $("archive").hidden=!(mine&&theirs);
-    updateArchive();
-    $("synced").textContent="Photos synced "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
-    $("take-label").textContent = mine ? "Retake my photo" : "Take my photo";
-  } else if (!$("daily-message").textContent) {
-    $("daily-message").textContent = "Couldn’t load today’s photos. Reopen Today to retry.";
-  }
-  if (music.status === "fulfilled" && !music.value.error) {
-    renderMusic(music.value.data, viewer);
-    const choice=$("archive-song"), current=choice.value;
-    choice.replaceChildren(new Option("No song",""));
-    for(const song of music.value.data){
-      const link=readMusicLink(song.link);
-      if(link && coupleDay(new Date(song.created_at))===date)
-        choice.add(new Option((song.label || link.service)+" · "+(song.user_id===viewer?"You":"Partner"),song.id));
-    }
-    if([...choice.options].some(o=>o.value===current)) choice.value=current;
-    updateArchive();
-  } else if (!$("music-message").textContent) {
-    $("music-message").textContent = "Couldn’t load shared songs. Reopen Today to retry.";
-  }
-  updateWidget();
-}
-
-function updateArchive(){
-  const saved=renderedDay && memories.find(m=>m.pair_day===renderedDay);
-  $("save-day").textContent=saved?"Open saved day":"Save this day";
-  $("song-choice").hidden=!!saved || $("archive-song").length<2;
-}
-$("save-day").onclick=async()=>{
-  if(!user || archiveBusy)return;
-  const owner=user,day=renderedDay;
-  const saved=memories.find(m=>m.pair_day===day);
-  if(saved) return openAlbum(saved.id);
-  archiveBusy=true;
-  $("save-day").disabled=true;
-  $("archive-message").textContent="Saving both photos…";
-  try{
-    const {data,error}=await client.rpc("save_pair",{p_day:day,p_song:$("archive-song").value||null});
-    if(owner!==user)return;
-    if(error)throw error;
-    await loadMemories();
-    if(owner!==user)return;
-    $("archive-message").textContent="Saved in Gallery.";
-    openAlbum(data);
-    celebrate($("memory-title"));
-  }catch{
-    if(owner===user)$("archive-message").textContent="Couldn’t confirm the save. Tap again to retry.";
-  }finally{archiveBusy=false;$("save-day").disabled=false;}
-};
-$("hide-photos").checked=preference("hidden","yes")!=="no";
-$("hide-photos").onchange=()=>{
-  remember("hidden",$("hide-photos").checked?"yes":"no"); updateWidget();
-};
-function updateWidget(){
-  if(!user)return;
-  $("widget-date").textContent=$("daily-date").textContent;
-  for(const key of ["mine","theirs"]){
-    const slot=$("w-"+key),tile=$("daily-"+key);
-    const image=tile.querySelector("img");
-    slot.textContent=key==="mine"?"You":"Partner";
-    if(!$("hide-photos").checked && image?.naturalWidth)slot.replaceChildren(image.cloneNode());
-    slot.onclick=()=>{switchView("today");tile.click();};
-  }
-  const track=recentMusic.querySelector("a");
-  $("w-title").textContent=track?.querySelector("strong").textContent || "No song yet";
-  if(track)$("w-song").href=track.href;else $("w-song").removeAttribute("href");
-}
-$("retry-daily").onclick=()=>{if(retryPhoto)void postDailyPhoto(retryPhoto.file,retryPhoto);};
-async function postDailyPhoto(file,draft) {
-  if (!file || !user || postingPhoto) return;
-  const viewer = user.id;
-  const date = draft?.date || coupleDay();
-  retryPhoto=null;
-  $("retry-daily").hidden=true;
-  const type = readType(file);
-  if (!type || file.size < 1 || file.size > 50000000) {
-    $("daily-message").textContent = "Choose a supported photo under 50 MB.";
-    return;
-  }
-  const path=draft?.path || viewer + "/daily/" + date + "/" + crypto.randomUUID() + ".jpg";
-  postingPhoto = true;
-  $("take-daily").disabled = true;
-  $("pick-daily").disabled = true;
-  $("daily-message").textContent = "Preparing your photo…";
-  try {
-    const photo = await makePreview(file, type);
-    if (!photo) throw new Error("Couldn’t read that photo. Try the camera or a JPEG.");
-    if (user?.id !== viewer) return;
-    const preview = URL.createObjectURL(photo);
-    $("upload-preview").src=preview;
-    $("upload-preview").hidden=false;
-    $("daily-message").textContent="Sending your photo…";
-    const upload = await bucket.upload(path, photo, { contentType: "image/jpeg" });
-    if (upload.error && !(draft && (String(upload.error.statusCode)==="409" || upload.error.error==="Duplicate")))
-      throw new Error("Couldn’t upload the photo. Try again.");
-    if (user?.id !== viewer) return;
-    const saved = await client.rpc("set_daily_photo", { p_day: date, p_path: path });
-    if (saved.error) {
-      const current = await client.from("daily_photos").select("photo_path")
-        .eq("day", date).eq("user_id", viewer).maybeSingle();
-      if (current.data?.photo_path !== path) throw new Error("Couldn’t confirm that the photo was posted. Reopen Today to check.");
-    }
-    if (user?.id !== viewer) return;
-    await refreshToday();
-    if(user?.id===viewer)$("daily-message").textContent = "Photo sent for "+date+".";
-  } catch (error) {
-    if (user?.id === viewer) {
-      retryPhoto={file,date,path};
-      $("retry-daily").hidden=false;
-      $("daily-message").textContent=error.message;
-    }
-  } finally {
-    clearUploadPreview();
-    postingPhoto = false;
-    $("take-daily").disabled = false;
-    $("pick-daily").disabled = false;
-  }
-}
-
-for (const [button, input] of [["take-daily", "daily-camera"], ["pick-daily", "daily-file"]]) {
-  $(button).onclick = () => $(input).click();
-  $(input).onchange = () => {
-    const file = $(input).files[0];
-    $(input).value = "";
-    void postDailyPhoto(file);
-  };
-}
-
-$("paste-music").onclick = async () => {
-  try {
-    const music = readMusicLink(await navigator.clipboard.readText());
-    if (!music) throw new Error("No supported link");
-    $("music-link").value = music.url;
-    $("music-message").textContent = "";
-  } catch {
-    $("music-message").textContent = "Copy the link in your music app, then paste it into the Music link field.";
-    $("music-link").focus();
-  }
-};
-
-$("music-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!user || postingMusic) return;
-  const viewer = user.id;
-  const music = readMusicLink($("music-link").value);
-  if (!music || music.url.length > 1024) {
-    $("music-message").textContent = "Use a Spotify, Apple Music or YouTube Music share link.";
-    return;
-  }
-  const label = $("music-label").value.trim();
-  const signature=JSON.stringify([viewer,music.url,label]);
-  const id=retrySong?.signature===signature?retrySong.id:crypto.randomUUID();
-  retrySong={signature,id};
-  postingMusic = true;
-  $("send-music").disabled = true;
-  $("music-message").textContent = "Sending…";
-  try {
-    const saved = await client.from("music_shares").insert({ id, user_id: viewer, link: music.url, label });
-    if (saved.error) {
-      const check = await client.from("music_shares").select("id").eq("id", id).maybeSingle();
-      if (!check.data) throw new Error("Couldn’t confirm that the song was sent. Check Recently shared before retrying.");
-    }
-    if (user?.id !== viewer) return;
-    retrySong=null;
-    $("music-form").reset();
-    await refreshToday();
-    if(user?.id===viewer){$("composer").close();$("music-message").textContent = "Song sent.";celebrate($("music-list"));}
-  } catch (error) {
-    if (user?.id === viewer) $("music-message").textContent = error.message;
-  } finally {
-    postingMusic = false;
-    $("send-music").disabled = false;
-  }
-});
-
-function setupToday() {
-  todayChannel = client.channel("couple-today")
-    .on("postgres_changes", { event: "*", schema: "public", table: "daily_photos" }, refreshToday)
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "music_shares" }, refreshToday)
-    .on("postgres_changes",{event:"*",schema:"public",table:"promises"},peekPromise)
-    .on("postgres_changes",{event:"*",schema:"public",table:"memories"},syncGallery)
-    .on("postgres_changes",{event:"INSERT",schema:"public",table:"photos"},syncGallery)
-    .subscribe();
-  receiveShare();
-}
-function syncGallery(){
-  if(user)loadMemories().catch(()=>{if(user)$("app-message").textContent="Reopen the app to refresh the gallery.";});
-}
-window.addEventListener("hashchange",()=>{
-  const hash=new URLSearchParams(location.hash.slice(1));
-  if(!hash.has("song")&&!hash.has("share"))return;
-  history.replaceState(history.state,"",location.pathname+location.search);
-  pendingShare=hash;
-  if(user){switchView("today");receiveShare();}
-});
-function receiveShare(){
-  if(pendingShare.has("song")||pendingShare.has("share")) openComposer();
-  const music = readMusicLink(pendingShare.get("song") ?? "");
-  if (music && music.url.length <= 1024) {
-    $("music-link").value = music.url;
-    $("music-message").textContent = "Link ready. Tap Send when you’re ready to share it.";
-    $("music-link").focus();
-  } else if (pendingShare.has("share")) {
-    $("music-message").textContent = "That share didn’t include a supported music link. Try Copy link and paste it here.";
-  }
-  pendingShare = new URLSearchParams();
-}
-
-function clearUploadPreview(){
-  const image=$("upload-preview");
-  if(image.src)URL.revokeObjectURL(image.src);
-  image.removeAttribute("src");
-  image.hidden=true;
-}
-function clearToday() {
-  clearUploadPreview();
-  todayRequest += 1;
-  renderedDay = null;
-  if (todayChannel) {
-    void client.removeChannel(todayChannel);
-    todayChannel = null;
-  }
-  renderDailyTile($("daily-mine"), null, "");
-  renderDailyTile($("daily-theirs"), null, "");
-  $("daily-message").textContent = "";
-  $("music-message").textContent = "";
-  recentMusic.replaceChildren();
-  $("music-form").reset();
-}
-
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./share-worker.js").catch(() => {});
-}
-
-async function addPhoto(file, memoryId, quality, owner, id) {
+async function addPhoto(file, memoryId, quality, owner, id, mapped, note = "") {
   if(user!==owner)throw new Error("Session changed");
+  // Read before anything is re-drawn, because a re-drawn photo has forgotten.
+  const place = mapped ? await placeOf(file) : null;
   let type = readType(file);
   if (!type) throw new Error("Unsupported format");
   if (file.size < 1 || file.size > 50000000) throw new Error("Choose a file under 50 MB");
-  if(quality==="clean"){
+  // Phone size is sharp on any phone, even zoomed in, at a fraction of the space. Both redrawn kinds leave the location behind.
+  if (quality !== "original") {
     let cleaned;
-    try {cleaned=await jpegPreview(file,true);}catch{}
-    if(!cleaned || cleaned.size>50000000)throw new Error("Cannot make a full-size JPEG. Try a smaller file or choose exact file.");
+    try { cleaned = await redraw(file, type, ...(quality === "fit" ? [false, 2560, .85] : [true])); } catch {}
+    if (!cleaned || cleaned.size > 50000000) throw new Error("Couldn’t redraw this one. Choose “Exact file” instead.");
     file=new File([cleaned],file.name.replace(/\.[^.]+$/,"").slice(0,240)+".jpg",{type:"image/jpeg"});
     type=file.type;
   }
-  const preview = await makePreview(file, type);
+  const preview = await redraw(file, type).catch(() => null);
   if(user!==owner)throw new Error("Session changed");
   const prefix = owner.id + "/" + memoryId + "/" + id;
-  const original = prefix + "-original";
   let thumbnail = null;
-  const upload = await bucket.upload(original, file, { contentType: type });
-  if (upload.error && String(upload.error.statusCode)!=="409") throw new Error("Upload failed");
+  const original = await originals.keep(owner.id, memoryId, id, file, type);
   if (preview) {
     const path = prefix + "-preview.jpg";
     const result = await bucket.upload(path, preview, { contentType: "image/jpeg" });
     if (!result.error || String(result.error.statusCode)==="409") thumbnail = path;
   }
   const { error } = await client.from("photos").insert({
-    id, memory_id: memoryId, uploaded_by: owner.id, rendition:quality,
-    original_path: original, preview_path: thumbnail, filename: file.name.slice(0, 255),
+    id, memory_id: memoryId, uploaded_by: owner.id, rendition: quality === "original" ? "original" : "clean",
+    original_path: original, preview_path: thumbnail, filename: file.name.slice(0, 255), note,
+    ...(place && { latitude: place[0], longitude: place[1] }),
   });
   if (error) {
     const check = await client.from("photos").select("id").eq("id", id).maybeSingle();
@@ -805,9 +1880,9 @@ editorForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (saving || !user) return;
   const owner=user;
-  const quality=$("quality").value;
+  const quality=$("quality").value, mapped=$("photo-places").checked;
   const mode = editorMode;
-  const files = Array.from($("files").files);
+  const files = Array.from($("files").files), notes = [...$("file-notes").querySelectorAll("input")].map((input) => input.value.trim());
   let id = editorId;
   let noPreview = 0;
   const failures = [];
@@ -825,12 +1900,11 @@ editorForm.addEventListener("submit", async (event) => {
         longitude: selectedPin?.[1] ?? null,
       };
       if (!data.title) throw new Error("Enter a title for this date.");
+      if (ahead()) throw new Error("That day hasn’t come yet. Tap “Plan it instead”, or change the day.");
       if (mode === "new") {
-        const { data: saved, error } = await client.from("memories")
-          .insert({ ...data, created_by: user.id }).select("id").single();
-        if (error) throw new Error("Couldn’t save the date. Try again.");
-        id = saved.id;
-        editorId = id;
+        const { error } = await client.from("memories").insert({ id, ...data, created_by: user.id });
+        // The first try may have been saved with only its answer lost.
+        if (error && !(await client.from("memories").select("id").eq("id", id).maybeSingle()).data) throw new Error("Couldn’t save the date. Try again.");
         editorMode = "photos";
       } else {
         const { error } = await client.from("memories").update(data).eq("id", id);
@@ -843,13 +1917,13 @@ editorForm.addEventListener("submit", async (event) => {
       const uploadId=crypto.randomUUID();
       $("editor-message").textContent = "Uploading photo " + (index + 1) + " of " + files.length + "…";
       try {
-        if (!await addPhoto(file,id,quality,owner,uploadId)) noPreview += 1;
+        if (!await addPhoto(file,id,quality,owner,uploadId,mapped,notes[index])) noPreview += 1;
       } catch (error) {
         const retry=element("button","Retry "+file.name+" · "+error.message);
         retry.onclick=async()=>{
           retry.disabled=true;
           try{
-            await addPhoto(file,id,quality,owner,uploadId);
+            await addPhoto(file,id,quality,owner,uploadId,mapped,notes[index]);
             if(user!==owner)return;
             await loadMemories();
             if(user===owner&&activeAlbum===id&&memoryDialog.open)openAlbum(id);
@@ -861,13 +1935,15 @@ editorForm.addEventListener("submit", async (event) => {
       }
     }
     if(user!==owner)return;
-    editor.close();
+    editorDraft.done();
+    trays.swap(editor);
     try {
       await loadMemories();
       if(user!==owner)return;
       openAlbum(id);
     } catch {
-      $("app-message").textContent = "Refresh to see your changes.";
+      trays.swapping = false;
+      $("app-message").textContent = "Saved. Reopen the app to see it.";
     }
     const message = [];
     if (noPreview) message.push(noPreview + " saved without a preview. You can still download the originals.");
@@ -883,15 +1959,24 @@ editorForm.addEventListener("submit", async (event) => {
   }
 });
 
+// Taking the location out of the file means not using it either, unless someone turns it back on.
+$("quality").value = ["fit", "original", "clean"].includes(preference("quality", "")) ? preference("quality", "") : "fit";
+$("quality").onchange = () => {
+  $("photo-places").checked = $("quality").value !== "clean";
+  remember("quality", $("quality").value);
+};
 $("new-memory").onclick = () => beginEditor("new");
 $("add-photos").onclick = () => beginEditor("photos");
 $("edit-memory").onclick = () => beginEditor("edit");
-$("show-picker").onclick = () => {
-  const panel = $("picker-panel");
-  panel.hidden = !panel.hidden;
-  $("show-picker").setAttribute("aria-expanded", String(!panel.hidden));
-  if (panel.hidden) return;
-  if(!window.L){$("pin-status").textContent="Map unavailable. Reconnect to place a pin.";return;}
+function showPicker(open) {
+  $("picker-panel").hidden = !open;
+  $("show-picker").setAttribute("aria-expanded", String(open));
+  $("show-picker").textContent = open ? "Hide the map" : "Pick on the map";
+  if (!open) return void choosePin(selectedPin);
+  if (!window.L) {
+    $("pin-status").textContent = "Opening the map…";
+    return void mapLibrary().then(() => { if (!$("picker-panel").hidden) showPicker(true); }, () => { $("pin-status").textContent = "Map unavailable. Reconnect to place a pin."; });
+  }
   if (!pins.picker) {
     pins.picker = baseMap("picker");
     pins.picker.on("click", ({ latlng }) => {
@@ -901,9 +1986,15 @@ $("show-picker").onclick = () => {
   }
   pins.picker.invalidateSize();
   pins.picker.setView(selectedPin ?? pinFor(memories.find((memory) => pinFor(memory))) ?? center,
-    selectedPin ? 15 : 11);
+    selectedPin ? 16 : 11);
   choosePin(selectedPin);
-};
+  // A name that was typed but not picked still says where to look.
+  const typed = $("pin-tools").closest("form").elements.place.value.trim();
+  if (!selectedPin && typed.length > 2 && navigator.onLine) placeFinder.find(typed, pinTool.near()).then(([first]) => {
+    if (first && !selectedPin && !$("picker-panel").hidden) pins.picker.setView(first.coords, 15);
+  }, () => {});
+}
+$("show-picker").onclick = () => showPicker($("picker-panel").hidden);
 $("clear-pin").onclick = () => choosePin(null);
 $("locate").onclick = () => {
   if (!navigator.geolocation) {
@@ -914,107 +2005,185 @@ $("locate").onclick = () => {
   locationButton.disabled = true;
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     locationButton.disabled = false;
-    if (!editor.open || $("picker-panel").hidden || saving) return;
-    choosePin([coords.latitude, coords.longitude]);
-    pins.picker?.setView(selectedPin, 16);
+    if (!(editor.open || $("plan-editor").open) || saving) return;
+    pinTool.place([coords.latitude, coords.longitude]);
   }, () => {
     locationButton.disabled = false;
     $("pin-status").textContent = "Couldn’t get your location. You can still tap the map.";
   }, { timeout: 8000, maximumAge: 0 });
 };
 
-for (const dialog of [memoryDialog, editor]) {
-  dialog.querySelector(".close").onclick = () => {
-    if (!saving) dialog.close();
-  };
-  dialog.addEventListener("cancel", (event) => {
-    if (saving) event.preventDefault();
-  });
-}
-for (const button of document.querySelectorAll("nav [data-view]")) {
-  button.addEventListener("click", () => switchView(button.dataset.view));
-}
+trays.prepare(memoryDialog, () => saving);
+trays.prepare(editor, () => saving);
+trays.prepare(personSheet, () => savingPerson);
+trays.prepare(dresser.sheet, dresser.busy);
+trays.prepare(keepSheet, () => archiveBusy);
+trays.prepare(noteSheet, () => savingNote);
+trays.prepare(songSheet, () => postingMusic);
+for (const dialog of [confirmSheet, removedSheet, sinceSheet, daySheet, moodSheet, sharedSheet, atlas.sheet, $("about")]) trays.prepare(dialog);
+
+for (const button of document.querySelectorAll("button[data-view]")) button.addEventListener("click", () => switchView(button.dataset.view));
 $("home-link").onclick = (event) => {
   event.preventDefault();
   if (user) switchView("today");
 };
 
-function showGate(message, allowLogin = true) {
+// The opening screen stays just long enough to be seen, then gets out of the way. It never takes a tap.
+function liftSplash() {
+  const splash = $("splash");
+  if (!splash || splash.dataset.done) return;
+  splash.dataset.done = "yes";
+  setTimeout(() => { splash.classList.add("open"); setTimeout(() => splash.remove(), 620); }, Math.max(0, 1250 - performance.now()));
+}
+
+/* Signing in, and what shows when that isn't possible */
+function showGate(message, { title = "us, here", login = true, offline = false } = {}) {
   user = null;
   galleryRequest++;
-  retryPhoto=retrySong=activeAlbum=null;
-  $("retry-daily").hidden=true;
-  $("archive").hidden=true;
-  $("viewer").close();
-  $("full").removeAttribute("src");
+  retryPhoto = retrySong = activeAlbum = draftPerson = null;
+  dresser.clear();
+  for (const dialog of document.querySelectorAll("dialog[open]")) {
+    dialog.leaving?.cancel();
+    dialog.close();
+  }
+  trays.swapping = false;
+  toast.hide();
+  $("toast").replaceChildren();
+  for (const id of ["full", "beside"]) $(id).removeAttribute("src");
   $("login").reset();
-  $("archive-song").disabled=false;
-  for(const id of ["places","archive-song","memory-song","w-mine","w-theirs","w-title","synced","failed-files","archive-message","editor-message","memory-message"])$(id).replaceChildren();
+  for (const id of ["map-mine-message", "archive-song", "memory-song", "failed-files", "archive-message", "editor-message", "memory-message",
+    "memory-photos", "memory-title", "memory-note", "memory-meta", "app-message", "day-title", "day-photos", "day-answers", "day-message", "viewer-name", "viewer-count", "viewer-said", "viewer-note", "viewer-actions", "note-message", "file-notes",
+    "look-photo", "look-title", "look-when", "look-date", "player-title", "player-by", "player-note", "player-message", "removed-list", "removed-message", "mood-list", "shared-note", "figure-them", "figure-me", "welcome-tools", "confirm-title", "confirm-text", "person-swatches", "person-message", "dress-title", "dress-parts", "dress-message", "person-look"]) $(id).replaceChildren();
+  $("person-form").reset();
+  $("password-form").reset();
+  $("password-message").replaceChildren();
+  $("confirm-yes").onclick = $("confirm-no").onclick = $("day-keep").onclick = null;
   $("memory-song").removeAttribute("href");
-  $("w-song").removeAttribute("href");
-  downloads.forEach(url=>URL.revokeObjectURL(url));downloads.clear();
+  picker.clear();
+  since = null;
+  signed.clear();
+  noting = null;
+  for (const draft of [editorDraft, noteDraft]) draft.done();
+  $("note-form").reset();
+  $("archive-note").value = "";
+  delete keepSheet.dataset.day;
   clearToday();
   promiseBook?.clear();
+  planBook?.clear();
+  asks?.clear();
+  questions?.clear();
+  widget?.clear();
+  notices?.clear();
+  backup?.clear();
+  calendar.clear();
+  records.clear();
+  onDeck = null;
+  clearFinds();
+  drawPlayer();
+  lookAt = 0;
+  $("look-back").hidden = true;
   memories = [];
   imageObserver?.disconnect();
   gallery.replaceChildren();
-  if (pins.main) pins.layers.clearLayers();
-  $("memory-photos").replaceChildren();
-  $("memory-title").textContent = "";
-  $("memory-note").textContent = "";
-  $("memory-meta").textContent = "";
-  $("map-summary").textContent = "";
-  $("app-message").textContent = "";
+  $("kept-count").textContent = "0";
+  countedDays = null;
+  atlas.clear();
   editorForm.reset();
   if (pins.picker) {
     choosePin(null);
     pins.picker.setView(center, 10);
   }
-  if (pins.main) pins.main.setView(center, 10);
-  if (memoryDialog.open) memoryDialog.close();
-  if (editor.open) editor.close();
-  $("navigation").hidden=true;
-  $("composer").close();
-  $("promise-copy").textContent="";
-  $("composer-message").textContent="";
+  people = {
+    me: { id: null, name: "", color: starterColors[1], hair: "tuft", look: null, lookAt: "" },
+    them: { id: null, name: "", color: starterColors[0], hair: "none", look: null, lookAt: "" }
+  };
+  applyPeople();
   $("workspace").hidden = true;
   $("gate").hidden = false;
-  $("login").hidden = !allowLogin;
+  liftSplash();
+  $("gate-title").textContent = title;
   $("gate-message").textContent = message;
+  link?.clear();
+  $("login").hidden = !login;
+  if (login) link?.show("login", null);
+  $("reconnect").hidden = !offline;
+  $("gate-intro").hidden = offline;
+  view = shell.dataset.view = "gate";
+  scene.know({ mine: false, theirs: false, asleep: offline, shy: false });
+  scene.go("gate");
+}
+function showOffline() {
+  showGate("Your days are safe. They open again when you’re back online.", { title: "No signal,\nso they’re napping.", login: false, offline: true });
 }
 
 async function useSession(session) {
   const check = ++authCheck;
-  if(user && user.id!==session?.user?.id)showGate("Checking access…",false);
+  if (user && user.id !== session?.user?.id) showGate("Checking access…", { login: false });
   if (!session) {
-    showGate("Sign in to your private gallery.");
+    showGate("Just for the two of you.");
+    if (sentCode) link.offer(sentCode);
+    introduce();
     return;
   }
-  const { data: isMember, error } = await client.rpc("is_gallery_member");
+  const { data: isMember, error } = await client.rpc("is_gallery_member").then((result) => result, (failure) => ({ error: failure }));
   if (check !== authCheck) return;
   if (error) {
-    showGate("Couldn’t verify gallery access. Refresh when you’re back online.");
+    if (user?.id === session.user.id) return;
+    showOffline();
     return;
   }
+  // An account without a place here yet can do one thing: type the code. The database shows it nothing else.
   if (!isMember) {
-    await client.auth.signOut({ scope: "local" });
-    showGate("This account hasn’t been invited to the gallery.");
+    showGate("You’re signed in. Now the code from your person.");
+    link.show("join", session);
+    if (sentCode) $("join-code").value = pairCode.show(sentCode);
     return;
   }
-  if(user?.id===session.user.id) return;
+  if (user?.id === session.user.id) return;
   user = session.user;
   $("gate").hidden = true;
-  $("navigation").hidden=false;
   $("workspace").hidden = false;
+  scene.know({ asleep: !navigator.onLine, shy: false });
   switchView("today");
-  setupToday();
+  liftSplash();
+  const named = loadPeople().catch(applyPeople);
+  void loadSince();
   promiseBook.start(user.id);
+  void planBook.start(user.id);
+  void notices.start(user.id);
+  asks.start(user.id);
+  questions.start(user.id);
+  void widget.start(user.id);
+  setupToday();
   try {
     await loadMemories();
   } catch (error) {
     $("app-message").textContent = error.message;
   }
+  await named;
+  if (user?.id === session.user.id && !choosingPassword) greet();
 }
+// Once per phone. Anything already open, like a shared link, goes first and the welcome waits for the next visit.
+// What the app does, once per phone, before anyone signs in.
+function introduce(again = false) {
+  if (!again && preference("intro", "")) return;
+  const demo = !$("demo").hidden, sent = Boolean(sentCode);
+  intro.show(demo ? ["Explore the preview"] : sent ? ["Use my code", "Sign in"] : ["I have a code", "Sign in"], (choice) => {
+    remember("intro", "yes");
+    if (demo) { if (!again) $("demo").click(); return; }
+    const joining = choice === "first";
+    if ($("join").hidden === joining) $("gate-swap").click();
+  });
+}
+$("gate-intro").onclick = () => introduce(true);
+const welcomeKey = () => previewing ? "welcomed-preview" : "welcomed";
+let choosingPassword = false;
+function greet() {
+  if (!user || !people.me.id || preference(welcomeKey(), "") || document.querySelector("dialog[open]")) return;
+  switchView("today");
+  welcome.start();
+}
+$("see-welcome").onclick = () => welcome.start();
 
 $("login").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1029,100 +2198,253 @@ $("login").addEventListener("submit", async (event) => {
     if (error) throw error;
     form.elements.password.value = "";
     await useSession(data.session);
-  } catch {
-    $("gate-message").textContent = "Couldn’t sign in. Check your email and password, then try again.";
+  } catch (error) {
+    $("gate-message").textContent = !navigator.onLine || error?.name === "AuthRetryableFetchError" ? "No connection. Try again when you’re online."
+      : error?.status === 429 ? "Too many tries. Wait a minute, then try again."
+      : error?.status >= 500 ? "The server didn’t answer. Try again in a minute."
+      : "That didn’t match. Check your email and password.";
   } finally {
     button.disabled = false;
   }
 });
+// The two of them look away while a password is typed.
+$("login").elements.password.addEventListener("focus", () => scene.know({ shy: true }));
+$("login").elements.password.addEventListener("blur", () => scene.know({ shy: false }));
+
+$("forgot").onclick = async () => {
+  const field = $("login").elements.email, email = field.value.trim();
+  if (!email || !field.checkValidity()) {
+    $("gate-message").textContent = "Type your email first, then tap Forgot your password again.";
+    field.focus();
+    return;
+  }
+  $("forgot").disabled = true;
+  $("gate-message").textContent = "Sending…";
+  const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname })
+    .then((result) => result, (failure) => ({ error: failure }));
+  $("forgot").disabled = false;
+  if (user) return;
+  // The same answer whether or not the address is known.
+  $("gate-message").textContent = !navigator.onLine ? "No connection. Try again when you’re online."
+    : error?.status === 429 ? "Too many tries. Wait a while, then ask again."
+    : error?.status >= 500 || error?.name === "AuthRetryableFetchError" ? "Couldn’t send the email. Try again."
+    : "If that’s your email here, a link is on its way. Check spam too.";
+};
+
+const passwordSheet = $("password-sheet");
+let savingPassword = false;
+function openPassword() {
+  $("password-form").reset();
+  $("password-form").elements.next.type = "password";
+  $("password-email").value = user?.email ?? "";
+  $("password-message").textContent = "";
+  trays.open(passwordSheet, people.me, "happy");
+}
+$("change-password").onclick = openPassword;
+$("show-password").onchange = (event) => { $("password-form").elements.next.type = event.currentTarget.checked ? "text" : "password"; };
+$("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (savingPassword || !user) return;
+  const owner = user, password = event.currentTarget.elements.next.value;
+  if (password.length < 10) {
+    $("password-message").textContent = "Make it at least 10 characters.";
+    return;
+  }
+  savingPassword = true;
+  $("password-message").textContent = "Saving…";
+  const { error } = await client.auth.updateUser({ password }).then((result) => result, (failure) => ({ error: failure }));
+  savingPassword = false;
+  if (user !== owner) return;
+  if (error) {
+    $("password-message").textContent = !navigator.onLine ? "No connection. Try again when you’re online." : error.message || "Couldn’t save it. Try again.";
+    return;
+  }
+  $("password-form").reset();
+  trays.close(passwordSheet);
+  toast.show("Password changed.");
+});
+trays.prepare(passwordSheet, () => savingPassword);
+
+let leaving = false;
 $("logout").onclick = async () => {
+  leaving = true;
   try {
+    await notices.leave();
     const { error } = await client.auth.signOut({ scope: "local" });
     if (error) throw error;
     await useSession(null);
   } catch {
-    $("app-message").textContent = "Sign-out failed. Try again.";
-  }
+    toast.show("Couldn’t sign out. Try again.");
+  } finally { leaving = false; }
 };
 
-function library(src){
-  return new Promise((resolve,reject)=>{
-    const script=element("script");
-    script.src=src;
-    script.onload=resolve;
-    script.onerror=reject;
+// For a lost phone. This one stays signed in.
+$("logout-others").onclick = async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  const { error } = previewing ? {} : await client.auth.signOut({ scope: "others" });
+  button.disabled = false;
+  toast.show(error ? "Couldn’t sign the other phones out. Try again." : previewing ? "In the real app, every other phone is signed out." : "Signed out everywhere else. They need the password to come back.");
+};
+
+// The map comes after everything else, or at once when somebody opens it.
+let mapLoading = null;
+function mapLibrary() {
+  if (window.L) return Promise.resolve();
+  return mapLoading ??= library("./vendor/leaflet.js").catch((error) => { mapLoading = null; throw error; });
+}
+
+function library(src) {
+  return new Promise((resolve, reject) => {
+    const script = element("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = reject;
     document.head.append(script);
   });
 }
-async function start(demo=false) {
-  if(!demo)library("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js").then(()=>{
-    if(user&&!$("map-view").hidden)renderMap();
-  }).catch(()=>{});
-  if(!demo){
-  if (!settings?.supabaseUrl || settings.supabaseUrl.includes("YOUR-PROJECT") ||
-      !settings.supabaseKey || settings.supabaseKey.includes("REPLACE_ME")) {
-    $("gate-title").textContent = "A little world for two";
-    showGate("Try daily photos, songs and promises with sample data. Nothing is shared. Reload to reset.", false);
-    $("demo").hidden=false;
-    if(location.hash!=="#welcome"){
-      return start(true);
-    }
-    history.replaceState(history.state,"",location.pathname+location.search);
-    $("demo").onclick=()=>{$("demo").disabled=true;start(true).catch(()=>showGate("Reload to retry preview.",false));};
+async function restore() {
+  if (expiredLink) {
+    await useSession(null);
+    $("gate-message").textContent = "That link has expired or was already used. Ask for a new one.";
     return;
   }
-  if(!window.supabase)await library("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
-  client = supabase.createClient(settings.supabaseUrl, settings.supabaseKey, {
-    auth: { persistSession: true, detectSessionInUrl: false },
-  });
-  }else{
-
-    $("demo-note").hidden=false;
-    $("sample-info").hidden=false;
-    $("logout").textContent="Exit preview";
-    client=createPreview(coupleDay());
+  if (recovery) {
+    const link = recovery;
+    recovery = null;
+    const { data, error } = await client.auth.setSession({ access_token: link.get("access_token"), refresh_token: link.get("refresh_token") ?? "" });
+    if (error || !data.session) {
+      await useSession(null);
+      $("gate-message").textContent = "That link didn’t work. Ask for a new one.";
+      return;
+    }
+    // On a first sign-in the new password comes before the welcome.
+    choosingPassword = true;
+    await useSession(data.session);
+    if (user) {
+      openPassword();
+      passwordSheet.addEventListener("close", greet, { once: true });
+    }
+    choosingPassword = false;
+    return;
   }
-  bucket = client.storage.from("date-photos");
-  promiseBook = createPromiseBook(client);
-  imageObserver = new IntersectionObserver((entries, observer) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      const image = entry.target;
-      observer.unobserve(image);
-      bucket.createSignedUrl(image.dataset.path, 300).then(({ data }) => {
-        if (data && image.isConnected && user) image.src = data.signedUrl;
-      }).catch(() => {});
-    }
-  }, { rootMargin: "120px" });
-  client.auth.onAuthStateChange((event,session) => {
-    if(event==="SIGNED_IN" && user && user.id!==session?.user?.id){showGate("Switching accounts…",false);setTimeout(()=>useSession(session),0);}
-    if (event === "SIGNED_OUT") {
-      authCheck += 1;
-      showGate("Sign in to your private gallery.");
-    }
-  });
   const { data, error } = await client.auth.getSession();
-  if (error) {
+  if (error || (!data.session && !navigator.onLine)) {
+    if (!navigator.onLine || error?.name === "AuthRetryableFetchError") return showOffline();
     showGate("Couldn’t restore your session. Sign in again.");
     return;
   }
   await useSession(data.session);
 }
+async function start(demo = false) {
+  setTimeout(() => mapLibrary().catch(() => {}), 2500);
+  if (!demo) {
+    if (!settings?.supabaseUrl || settings.supabaseUrl.includes("YOUR-PROJECT") ||
+        !settings.supabaseKey || settings.supabaseKey.includes("REPLACE_ME")) {
+      showGate("Daily photos, songs and promises, with sample data. Nothing is shared.", { login: false });
+      $("demo").hidden = false;
+      $("demo").onclick = () => {
+        $("demo").disabled = true;
+        start(true).catch(() => showGate("Reload to open the preview again.", { login: false }));
+      };
+      introduce();
+      return;
+    }
+    if (!window.supabase) await library("./vendor/supabase.js");
+    client = supabase.createClient(settings.supabaseUrl, settings.supabaseKey, {
+      auth: { persistSession: true, detectSessionInUrl: false },
+    });
+  } else {
+    previewing = true;
+    $("demo-note").hidden = false;
+    $("logout").querySelector("strong").textContent = "Exit preview";
+    if (!window.createPreview) await library("./preview.js");
+    client = createPreview(coupleDay());
+  }
+  bucket = client.storage.from("date-photos");
+  originals = createFarStore(client, bucket, { on: !previewing && settings?.moreStorageGb > 0 });
+  promiseBook = createPromiseBook(client, { people: () => people, remove, changed: () => void refreshToday() });
+  planBook = createPlanBook(client, { people: () => people, remove, changed: () => void refreshToday(), today: coupleDay, pin: pinTool, openAlbum, refreshDates: loadMemories, shrink: (file) => jpegPreview(file, false, 1500) });
+  backup = createBackup(client, originals, { limit: (settings?.storageGb || 1) * 1e9, more: previewing ? 0 : (settings?.moreStorageGb || 0) * 1e9, today: coupleDay, memories: fetchMemories, answers: () => questions.all(), person: (id) => (id === user?.id ? people.me.name || "You" : people.them.name || "Them") });
+  notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice });
+  widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
+  questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember });
+  asks = createAsks(client, {
+    people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember,
+    photo: { missing: () => notices.ready && !day.theirs && preference("nudged", "") !== renderedDay, nudge: () => void nudge() }
+  });
+  link = createLink(client, {
+    partner: () => people.them, home: location.origin + location.pathname, shy: (shy) => scene.know({ shy }),
+    say: (text) => { $("gate-message").textContent = text; }, enter: (session) => useSession(session)
+  });
+  welcome = createWelcome({
+    alone: isAlone, invite: () => link.invite(), introduced: () => preference("intro", "") === "yes",
+    people: () => people, notices, preview: previewing, save: (person) => saveProfile("me", person), colors: (color, pick) => colorChoices(color, pick, "welcome-color"),
+    dress: () => openDress(), shoot: () => $("daily-camera").click(), done: () => remember(welcomeKey(), "yes")
+  });
+  imageObserver = new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const image = entry.target;
+      observer.unobserve(image);
+      signedUrl(image.dataset.path).then((url) => {
+        if (image.isConnected && user) image.src = url;
+      }).catch(() => {});
+    }
+  }, { rootMargin: "120px" });
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_IN" && user && user.id !== session?.user?.id) {
+      showGate("Switching accounts…", { login: false });
+      setTimeout(() => useSession(session), 0);
+    }
+    if (event === "SIGNED_OUT") {
+      authCheck += 1;
+      showGate(user && !leaving ? "You were signed out. Sign in again and it’s all still here." : "Just for the two of you.");
+    }
+  });
+  await restore();
+}
 
-window.addEventListener("online",()=>{
-  if(user){syncGallery();void refreshToday();void promiseBook?.refresh();}
+$("reconnect").onclick = async () => {
+  $("reconnect").disabled = true;
+  $("gate-message").textContent = "Looking for a signal…";
+  try {
+    if (client) await restore();
+    else await start();
+  } catch {
+    showOffline();
+  } finally {
+    $("reconnect").disabled = false;
+  }
+};
+function showConnection() {
+  const online = navigator.onLine;
+  $("offline-note").hidden = online;
+  if (user) scene.know({ asleep: !online });
+}
+window.addEventListener("offline", showConnection);
+window.addEventListener("online", () => {
+  showConnection();
+  if (!user) {
+    if (!$("reconnect").hidden && !$("reconnect").disabled) $("reconnect").click();
+    return;
+  }
+  if (retryPhoto) void postDailyPhoto(retryPhoto.file, retryPhoto);
+  void refreshAll();
 });
-function launch(){return start().catch(() => showGate("Couldn’t connect. Check config.js and reload.", false));}
+
+applyHour();
+showConnection();
+start().catch(() => navigator.onLine ? showGate("Couldn’t connect. Check config.js and reload.", { login: false }) : showOffline());
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || !user || editor.open || memoryDialog.open) return;
-  void refreshToday();
-  void promiseBook?.refresh();
-  loadMemories().catch((error) => {
-    $("app-message").textContent = error.message;
-  });
+  if (document.visibilityState !== "visible") return;
+  applyHour();
+  if (user) void refreshAll();
 });
 
 setInterval(() => {
-  if (document.visibilityState === "visible" && renderedDay !== coupleDay()) void refreshToday();
+  if (document.visibilityState !== "visible") return;
+  applyHour();
+  if (user && renderedDay !== coupleDay()) void refreshToday();
 }, 60000);

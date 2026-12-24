@@ -6,3 +6,12 @@ __pycache__/
 test-results/
 .DS_Store
 Thumbs.db
+android/us-here.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+*.apk
+*.jks
+supabase/.temp/

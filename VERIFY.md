@@ -3,15 +3,22 @@
 ## Automated
 
 - Chrome 159 and WebKit 26.6 on Windows passed the Playwright preview smoke test. These were isolated browser contexts using sample data and intercepted requests. They do not validate a production Supabase session.
-- The suite covers the five views at 320px, the main flow at 390px, music link cleanup, adding a daily photo, saving a pair with a song, retaking and checking the old photo path, keeping and reopening a promise, adding two gallery JPEGs, the pinned-date list, widget privacy, local preferences, preview exit and re-entry, and reduced motion.
-- Run from the repository root with Node 22+ and Python Playwright. The default test uses installed Google Chrome. Set ENGINE to webkit after installing Playwright WebKit to exercise that engine.
+- The suite covers the five views at 320px, the main flow at 390px, music link cleanup, adding a daily photo, saving a pair with a song, retaking and checking the old photo path, keeping and reopening a promise, adding two gallery JPEGs, the photo map and its story, placing photos, asks and their answers, filling a plan from a link, searching for a place, a date that comes early, a date added ahead of time, the widget editor and its privacy and local preferences, the question of the day, and linking up with a code against a stand-in for the sign-in library.
+- PART runs one part of the smoke test: layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question or linking. The parts don't depend on each other, so two or three can run at the same time.
+- Run from the repository root with Node 24+ and Python Playwright. The default test uses installed Google Chrome. Set ENGINE to webkit after installing Playwright WebKit to exercise that engine.
 
 ```sh
-node --test tests/music.test.js
+node --test tests/*.test.js tests/*.test.mjs
+npm install --no-save @electric-sql/pglite
+node tests/database.mjs
 python -m pip install playwright
 python -m playwright install webkit
 python tests/smoke.py
 ```
+
+The Node tests also check about 900 color pairs for readable words, that every called function exists, and that `tools/stage.mjs` refuses placeholders and secret keys.
+
+The Android app has its own tests. They need the Android SDK and an `android/us-here.properties` file. Run them from the `android` folder with `gradlew.bat testDebugUnitTest`.
 
 ## Required before gifting
 
@@ -22,4 +29,24 @@ No live database, hosted URL, physical device or native widget was tested in thi
 3. Add an “I promised” entry, check the other phone sees “Your partner promised”, edit from the other phone, keep and reopen it. Check multiple pages of kept entries.
 4. Save concurrently on both devices and verify one album. Retake, change songs, reload both devices and compare saved bytes and music. Check retry after disconnect and a capture across Manila midnight. Check reconnect and background resume.
 5. Install on iPhone Safari and Nothing Phone Chrome. Check camera cancel, denial, picker fallback, share-to-draft, clipboard denial, map tiles and overlapping pins, manual pin placement, location denial and original HEIC downloads. Test a GPS-tagged image in both upload modes and inspect downloaded metadata. Exercise large text, reduced motion, VoiceOver and TalkBack.
-6. Native widgets, notifications, EXIF suggestions, resumable large uploads and automated backup or cleanup are outside this web build. The in-app widget preview only updates while the app is running.
+6. Turn on airplane mode on each phone, open the installed app and check the offline screen. WebKit's test tool cannot check this.
+7. Go through the welcome on each phone from the start. Check the sounds and the taps you can feel. An iPhone web app may not vibrate at all. On the Nothing Phone share a picture from the gallery and use the icon shortcut.
+8. Open a password reset link on each phone. Dress each other and check the look appears on the other phone.
+9. With the link reader deployed, try one real post from each service, one pasted caption and one screenshot. It has only been tested with stand-ins.
+10. Turn on notifications on both phones. Post a photo and check the other phone hears once, and a retake stays quiet. Tap the notification. Set a different reminder hour on each phone and wait for both. Nudge from one phone and check the second nudge that day is refused. Sign out and check that phone stops receiving. No message has been sent through Apple's or Google's real service yet.
+11. Build the Android app, stage the site and download the app from it on the Nothing Phone. Check that no address bar shows, that a link inside opens in the browser, that the camera and notifications work, and that sharing a photo or a song to it fills a draft. Then set up the widget. Check it at two sizes and see-through, the row of buttons and a single button, with the photo switch off and on, after midnight in Manila, after a restart and in airplane mode. Tap each half. Sign out there and check nothing of yours is left on the widget. It was built with placeholder settings and tested on a simulated Android, never run on a phone.
+12. In Us, tap Download everything on each phone, save the file, open it on a computer and count the photos. Compare the storage number with the one in the Supabase dashboard.
+13. Set one phone to another time zone. Today should say when the day ends there.
+14. Set up the iPhone widget from README. Check it signed out, in airplane mode, with photos on and off, and in both sizes. Its calls were checked against Scriptable's published types, but it has never run on an iPhone.
+15. Ask for something from each phone and answer it. Leave one for later and check it arrives within five minutes of its time and not before. Give both people the same color and check you can still tell who is who.
+16. With a second photo store set up, add a photo over 10 MB from each phone. Check it lands there, opens, and is in the zip. Turn the store's key off and check a new photo still saves. With two stores, set the first one's `STORE_GB` very low and check the next photo goes to the second. Try **Make room**. It has only been tested with a stand-in and Amazon's published signing example.
+17. Write a note on a photo from each phone, before and after keeping the day, and check the other phone shows it. Keep the same day from both phones with a note each: both notes stay.
+18. Take a daily photo with **Put my photos on the map** switched on and check it appears on the map. This never worked against a real project before, because the save failed silently.
+19. Link up from nothing: make the first code in SQL Editor, join with it on one phone, invite the other. Check that a third account can't join, that a wrong code says so, and that no account can be made when no code is waiting.
+20. Open `https://YOUR-SITE/.well-known/assetlinks.json` and look at the site's headers. Both should match the staged folder. Publish a small change and check both phones pick it up after being closed once.
+21. Use **Sign out everywhere else** on one phone and check the other one and the widget ask for a password within an hour.
+22. Play **Our story** on each phone with real photos, then save it as a video, with sound, and send it to the other. Check it opens on the title and that each print lands on its note. It was only recorded in desktop browsers.
+23. Search for a place near you, paste a short map link from the phone's own map app, and add photos taken with location on. Check the name, the pin and the day.
+24. On the iPhone, set a wallpaper picture for a see-through widget and check it lines up in each spot.
+25. Answer the question of the day on one phone and check the other shows only that an answer is in, until it has its own.
+26. Resumable large uploads and automatic backups are outside this build.

@@ -1,0 +1,137 @@
+// Sends notifications to the pair's phones. Turn "Verify JWT" off for this one: it checks its callers itself.
+// A signed-in member calls it after posting a photo, to nudge the other, or after asking for something and answering.
+// A scheduled job calls it every five minutes for the reminders and for asks set for later.
+// Secrets: PUSH_PUBLIC_KEY, PUSH_PRIVATE_KEY, PUSH_SITE (the app's https address) and NOTIFY_SECRET.
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import * as webpush from "npm:web-push@4.0.0";
+
+type Phone = { endpoint: string; p256dh: string; auth: string };
+type Notice = { title: string; body: string; tag: string; open: "today" | "ahead" | "shoot" | "ask" };
+
+// Only real push services are ever contacted, whatever address a phone registers.
+const services = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
+export function trusted(endpoint: string) {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:" && !url.port && !url.username && services.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function photoNotice(name: string, bothIn: boolean): Notice {
+  const who = name || "They";
+  return { title: who + (name ? " is in." : "’re in."), body: bothIn ? "Both photos are here." : "Send yours to see it.", tag: "photo", open: bothIn ? "today" : "shoot" };
+}
+// The reminder asks for as little as possible. A different line each day, so it never turns into wallpaper.
+const easy = ["Your ceiling counts.", "No need to look good.", "Ten seconds, any angle.", "Whatever is in front of you.", "Blurry is fine.", "Your lunch, your shoes, your desk.", "Just show where you are."];
+export function eveningNotice(title: string | null, starts: string | null, photoOpen: boolean, partner = "", partnerIn = false, day = Math.floor(Date.now() / 864e5)): Notice {
+  const [hour, minute] = (starts ?? "").split(":").map(Number);
+  const time = starts ? ", " + (hour % 12 || 12) + (minute ? ":" + String(minute).padStart(2, "0") : "") + (hour < 12 ? " AM" : " PM") : "";
+  if (title) return { title: "Tomorrow: " + title.slice(0, 80) + time, body: photoOpen ? "Today’s photo is still open, too." : "It’s in Days, under Ahead.", tag: "evening", open: "ahead" };
+  if (partnerIn) return { title: partner ? partner + " is waiting on you." : "They’re waiting on you.", body: "Send yours to see theirs.", tag: "evening", open: "shoot" };
+  return { title: "Photo time.", body: easy[day % easy.length], tag: "evening", open: "shoot" };
+}
+export function nudgeNotice(name: string): Notice {
+  return { title: name ? name + " misses your face." : "Someone misses your face.", body: "One tap, one photo.", tag: "nudge", open: "shoot" };
+}
+
+// Only the ready-made kinds are named. Someone's own words could be private, and a lock screen isn't.
+const asked: Record<string, string> = {
+  hug: "wants a hug.", kiss: "wants a kiss.", call: "wants to hear your voice.", come: "wants you here.", food: "is hungry.", date: "wants a date night.", quiet: "needs some quiet.", thinking: "is thinking of you.",
+  water: "says: drink some water.", eat: "says: go eat something.", sleep: "says: go to sleep.", home: "says: text when you’re home.", note: "left you a note."
+};
+const tag = (id: string) => "ask-" + id.slice(0, 8);
+export function askNotice(name: string, kind: string, id: string): Notice {
+  return { title: (name || "Someone") + " " + (asked[kind] ?? "asked you for something."), body: asked[kind] && kind !== "note" ? "Tap to answer." : "Open it to read it.", tag: tag(id), open: kind === "note" ? "note" : "ask" };
+}
+export function answerNotice(name: string, kind: string, said: string, id: string): Notice {
+  return { title: (name || "They") + (said === "yes" ? (name ? " is on it." : "’re on it.") : " said later."), body: said === "yes" ? "You asked, they answered." : "They saw it.", tag: tag(id), open: "today" };
+}
+
+// Compares without giving away how much of a guess was right.
+async function same(first: string, second: string) {
+  const [a, b] = await Promise.all([first, second].map(async (text) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))));
+  return a.reduce((sum, byte, index) => sum | (byte ^ b[index]), 0) === 0;
+}
+const serverKey = () => {
+  try { return JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "").default as string; } catch { return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"); }
+};
+
+export async function handle(request: Request): Promise<Response> {
+  const headers = {
+    "access-control-allow-origin": "*", "access-control-allow-methods": "POST, OPTIONS", vary: "access-control-request-headers", "cache-control": "no-store",
+    "access-control-allow-headers": request.headers.get("access-control-request-headers") ?? "authorization, x-client-info, apikey, content-type"
+  };
+  const answer = (body: unknown, status = 200) => Response.json(body, { status, headers });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (request.method !== "POST") return answer({ problem: "bad" }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL"), key = serverKey(), secret = Deno.env.get("NOTIFY_SECRET");
+  const publicKey = Deno.env.get("PUSH_PUBLIC_KEY"), privateKey = Deno.env.get("PUSH_PRIVATE_KEY"), subject = Deno.env.get("PUSH_SITE");
+  if (!url || !key || !publicKey || !privateKey || !subject) return answer({ problem: "setup" }, 500);
+  const server = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const given = request.headers.get("x-notify-secret");
+  let phones: { phone: Phone; notice: Notice }[];
+  if (given !== null) {
+    if (!secret || secret.length < 24 || !(await same(given, secret))) return answer({ problem: "member" }, 403);
+    const { data, error } = await server.rpc("claim_evening_notices");
+    if (error) return answer({ problem: "busy" }, 500);
+    phones = data.map((row: any) => ({ phone: row, notice: eveningNotice(row.plan_title, row.plan_starts, row.photo_open, row.partner_name, row.partner_in) }));
+    // Without asks.sql this part stays quiet and the reminders still go out.
+    const asks = await server.rpc("claim_asks");
+    for (const row of asks.data ?? []) phones.push({ phone: row, notice: askNotice(row.from_name, row.kind, row.ask_id) });
+  } else {
+    const token = request.headers.get("authorization")?.replace(/^Bearer /i, "");
+    if (!token) return answer({ problem: "member" }, 401);
+    const { data: person, error: unknown } = await server.auth.getUser(token);
+    if (unknown || !person.user) return answer({ problem: "member" }, 401);
+    const { nudge, ask, answer: reply } = await request.json().catch(() => ({}));
+    const id = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+    if (ask !== undefined || reply !== undefined) {
+      if (!id.test(String(ask ?? reply))) return answer({ problem: "bad" }, 400);
+      const { data, error } = ask !== undefined ? await server.rpc("claim_asks", { p_from: person.user.id, p_id: ask }) : await server.rpc("claim_answer", { p_from: person.user.id, p_id: reply });
+      if (error) return answer({ problem: "busy" }, 500);
+      phones = data.map((row: any) => ({ phone: row, notice: ask !== undefined ? askNotice(row.from_name, row.kind, row.ask_id) : answerNotice(row.from_name, row.kind, row.answer, row.ask_id) }));
+    } else if (nudge === true) {
+      const { data, error } = await server.rpc("claim_nudge", { p_from: person.user.id });
+      if (error) return answer({ problem: "busy" }, 500);
+      if (!data.length || data[0].problem) return answer({ ok: false, reason: data[0]?.problem ?? "nobody" });
+      phones = data.map((row: any) => ({ phone: row, notice: nudgeNotice(row.from_name) }));
+    } else {
+      // The database decides: only a member with a photo today, and only once a day.
+      const { data, error } = await server.rpc("claim_photo_notice", { p_from: person.user.id });
+      if (error) return answer({ problem: "busy" }, 500);
+      phones = data.map((row: any) => ({ phone: row, notice: photoNotice(row.from_name, row.both_in) }));
+    }
+  }
+
+  const results = await Promise.all(phones.map(async ({ phone, notice }) => {
+    if (!trusted(phone.endpoint)) return false;
+    try {
+      const details = webpush.generateRequestDetails({ endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } }, JSON.stringify(notice),
+        { TTL: 4 * 3600, topic: notice.tag, vapidDetails: { subject, publicKey, privateKey } });
+      const { "Content-Length": _length, ...sent } = details.headers as Record<string, string>;
+      const push = async () => {
+        const reply = await fetch(details.endpoint, { method: "POST", headers: sent, body: details.body, redirect: "error", signal: AbortSignal.timeout(10_000) });
+        await reply.body?.cancel();
+        return reply;
+      };
+      // One more try if the service stumbles. The tag makes a second copy replace the first.
+      let reply = await push().catch(() => null);
+      if (!reply || reply.status >= 500) reply = await push();
+      if (reply.status === 404 || reply.status === 410) await server.rpc("forget_notice_device", { p_endpoint: phone.endpoint, p_key: phone.p256dh });
+      else if (!reply.ok) console.error("notify", reply.status);
+      return reply.ok;
+    } catch {
+      // Never log the address or the message.
+      console.error("notify", "failed");
+      return false;
+    }
+  }));
+  // How many went out is between the function and the scheduler. A member only learns that it ran.
+  return answer(given !== null ? { sent: results.filter(Boolean).length } : { ok: true });
+}
+
+Deno.serve(handle);

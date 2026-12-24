@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="24dp" android:paddingEnd="24dp" android:paddingTop="40dp" android:paddingBottom="32dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="@font/doto" android:fontVariationSettings="'wght' 900" android:text="Your widget" android:textColor="@color/ink" android:textSize="34sp" android:accessibilityHeading="true" />
+        <ImageView android:id="@+id/sample" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:adjustViewBounds="true" />
+        <LinearLayout android:id="@+id/signed_out" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:labelFor="@+id/email" android:text="Email" style="@style/Label" />
+            <EditText android:id="@id/email" android:autofillHints="emailAddress" android:inputType="textEmailAddress" android:imeOptions="actionNext" style="@style/Field" />
+            <TextView android:labelFor="@+id/password" android:text="Password" style="@style/Label" />
+            <EditText android:id="@id/password" android:autofillHints="password" android:inputType="textPassword" android:imeOptions="actionDone" style="@style/Field" />
+            <Button android:id="@+id/sign_in" android:layout_marginTop="20dp" android:background="@drawable/press_main" android:text="Sign in" android:textColor="@color/ground" style="@style/Press" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/signed_in" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <Switch android:id="@+id/show_photos" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="64dp" android:layout_marginTop="16dp" android:text="Show the photos" android:textColor="@color/ink" android:textSize="17sp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Off, the widget only shows who’s in. On, anyone who sees this home screen sees the photos too." android:textColor="@color/quiet" android:textSize="15sp" />
+            <Button android:id="@+id/add" android:layout_marginTop="24dp" android:background="@drawable/press_main" android:text="Add to home screen" android:textColor="@color/ground" style="@style/Press" />
+            <Button android:id="@+id/add_buttons" android:text="Add one-tap buttons" style="@style/Press" />
+            <Button android:id="@+id/refresh" android:text="Refresh now" style="@style/Press" />
+            <Button android:id="@+id/sign_out" android:text="Sign out and clear" style="@style/Press" />
+        </LinearLayout>
+        <TextView android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:accessibilityLiveRegion="polite" android:textColor="@color/ink" android:textSize="16sp" />
+    </LinearLayout>
+</ScrollView>
