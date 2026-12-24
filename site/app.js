@@ -1674,6 +1674,7 @@ function drawPlayer() {
   for (const find of musicFinds.children) find.querySelector("em").textContent = playing && find.dataset.song === id ? "Pause" : "Play";
 }
 function openSong(play = true) {
+  records.warm();
   justSent = "";
   onDeck = topSong() ?? null;
   if (onDeck && onDeck.user_id !== user.id) remember("song-heard", onDeck.id);
@@ -1693,9 +1694,11 @@ function clearFinds() {
   found = [];
   picked = null;
   if (String(records.state.id).startsWith("find-")) records.stop();
+  musicFinds.removeAttribute("data-stale");
   musicFinds.replaceChildren();
 }
 function drawFinds() {
+  musicFinds.removeAttribute("data-stale");
   musicFinds.replaceChildren(...found.map((song) => {
     const row = action("", () => {
       const again = picked === song;
@@ -1708,7 +1711,8 @@ function drawFinds() {
     row.setAttribute("aria-pressed", String(picked === song));
     words.append(element("strong", song.title), element("small", song.artist));
     row.append(disc, words, element("em", "Play"));
-    cover(disc, song);
+    // A small record needs only the small cover.
+    cover(disc, { ...song, cover: song.cover.replace("300x300", "100x100") });
     return row;
   }));
 }
@@ -1726,7 +1730,22 @@ async function findSongs() {
   $("music-message").textContent = songs.length ? (link && !picked ? "Pick the right one, or just send the link." : "")
     : link ? "Link ready. It opens in " + link.service + "." : failed ? "Couldn’t search. Check your connection, or paste a link." : "Nothing by that name. Try the artist too, or paste a link.";
 }
-musicField.oninput = () => { clearFinds(); $("music-message").textContent = ""; findTimer = setTimeout(findSongs, 500); };
+// The field rises to the top of the tray, so the songs it finds land above the keyboard.
+musicField.addEventListener("focus", () => setTimeout(() => musicField.scrollIntoView({ block: "start", behavior: calmMotion.matches ? "auto" : "smooth" }), 300));
+// The songs found so far stay, dimmed, until the next ones are in, so the list doesn't blink with every letter.
+musicField.oninput = () => {
+  const text = musicField.value.trim(), link = readMusicLink(text);
+  records.warm();
+  if (!link && (/^https?:/i.test(text) || text.length < 3)) { clearFinds(); $("music-message").textContent = ""; return; }
+  clearTimeout(findTimer);
+  findRun += 1;
+  picked = null;
+  if (String(records.state.id).startsWith("find-")) records.stop();
+  for (const row of musicFinds.children) row.setAttribute("aria-pressed", "false");
+  musicFinds.toggleAttribute("data-stale", musicFinds.childElementCount > 0);
+  $("music-message").textContent = "Looking…";
+  findTimer = setTimeout(findSongs, link ? 0 : 260);
+};
 $("paste-music").onclick = async () => {
   try {
     const music = readMusicLink(await navigator.clipboard.readText());
@@ -1743,6 +1762,13 @@ $("paste-music").onclick = async () => {
 $("music-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!user || postingMusic) return;
+  // The keyboard's Search key looks the song up at once, and one clear answer is picked for you.
+  if (!picked && !readMusicLink(musicField.value) && musicField.value.trim().length >= 3) {
+    if (!found.length || musicFinds.hasAttribute("data-stale")) { clearTimeout(findTimer); await findSongs(); }
+    if (found.length === 1) { picked = found[0]; drawFinds(); }
+    if (!picked) return;
+    if (!user || postingMusic) return;
+  }
   const viewer = user.id, song = picked;
   const music = readMusicLink(musicField.value) ?? readMusicLink(song?.link ?? "");
   if (!music || music.url.length > 1024) {
@@ -2440,24 +2466,30 @@ $("see-welcome").onclick = () => welcome.start();
 $("login").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  const button = form.querySelector("button");
+  const button = form.querySelector("button"), words = button.textContent;
+  // The words change in place, where the thumb is, and a problem shows where the eyes are.
+  const tell = (said) => { $("gate-message").textContent = said; $("gate-message").scrollIntoView({ block: "nearest", behavior: calmMotion.matches ? "auto" : "smooth" }); };
   button.disabled = true;
+  button.textContent = "Signing in…";
   $("gate-message").textContent = "Signing in…";
+  let session = null;
   try {
     const { data, error } = await client.auth.signInWithPassword({
       email: form.elements.email.value.trim(), password: form.elements.password.value,
     });
     if (error) throw error;
     form.elements.password.value = "";
-    await useSession(data.session);
+    session = data.session;
   } catch (error) {
-    $("gate-message").textContent = !navigator.onLine || error?.name === "AuthRetryableFetchError" ? "No connection. Try again when you’re online."
+    tell(!navigator.onLine || error?.name === "AuthRetryableFetchError" ? "No connection. Try again when you’re online."
       : error?.status === 429 ? "Too many tries. Wait a minute, then try again."
       : error?.status >= 500 ? "The server didn’t answer. Try again in a minute."
-      : "That didn’t match. Check your email and password.";
-  } finally {
-    button.disabled = false;
+      : "That didn’t match. Check your email and password.");
   }
+  // The password was right. If the days don't load now, that is the connection, not the password.
+  if (session) try { await useSession(session); } catch { tell("You’re in, but your days didn’t load. Try again."); }
+  button.disabled = false;
+  button.textContent = words;
 });
 // The two of them look away while a password is typed.
 $("login").elements.password.addEventListener("focus", () => scene.know({ shy: true }));

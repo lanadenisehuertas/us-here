@@ -17,8 +17,8 @@ function createRecords({ changed }) {
   let hush = null, state = { id: null, playing: false, loading: false, problem: "" }, request = 0;
   const known = new Map();
 
-  async function get(url) {
-    const reply = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout?.(9000) });
+  async function get(url, signal = AbortSignal.timeout?.(9000)) {
+    const reply = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
     if (!reply.ok) throw new Error("offline");
     return reply.json();
   }
@@ -26,10 +26,34 @@ function createRecords({ changed }) {
     clip: String(row.trackId), title: String(row.trackName ?? ""), artist: String(row.artistName ?? ""), sound: row.previewUrl, link: row.trackViewUrl ?? "",
     cover: /^https:\/\/[a-z0-9.-]+\.mzstatic\.com\//.test(row.artworkUrl100 ?? "") ? row.artworkUrl100.replace("100x100", "300x300") : ""
   } : null;
+  // The same words give the same songs, so typing back and forth asks Apple only once. Only the newest question is still wanted.
+  const searched = new Map();
+  let asking = null;
   async function search(words) {
-    const { results } = await get("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent(words.slice(0, 120)));
-    const seen = new Set();
-    return results.map(read).filter((song) => { const key = song && (song.title + song.artist).toLowerCase(); return song && !seen.has(key) && seen.add(key); }).slice(0, 4);
+    const term = words.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 120);
+    if (searched.has(term)) return searched.get(term);
+    asking?.abort();
+    const mine = asking = new AbortController(), late = setTimeout(() => mine.abort(), 9000);
+    try {
+      const { results } = await get("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent(term), mine.signal);
+      const seen = new Set();
+      const songs = results.map(read).filter((song) => { const key = song && (song.title + song.artist).toLowerCase(); return song && !seen.has(key) && seen.add(key); }).slice(0, 4);
+      if (searched.size > 40) searched.delete(searched.keys().next().value);
+      searched.set(term, songs);
+      return songs;
+    } finally { clearTimeout(late); }
+  }
+  // Opening the song tray starts the handshake with Apple's catalog and its clips, so the first search and the first clip don't wait for it.
+  let warmed = 0;
+  function warm() {
+    if (Date.now() - warmed < 30000) return;
+    warmed = Date.now();
+    for (const [href, cross] of [["https://itunes.apple.com", "anonymous"], ["https://audio-ssl.itunes.apple.com", null]]) {
+      document.head.querySelector('link[href="' + href + '"]')?.remove();
+      const hint = Object.assign(document.createElement("link"), { rel: "preconnect", href });
+      if (cross) hint.crossOrigin = cross;
+      document.head.append(hint);
+    }
   }
   async function lookup(id) {
     const { results } = await get("https://itunes.apple.com/lookup?entity=song&limit=2&id=" + id);
@@ -96,9 +120,11 @@ function createRecords({ changed }) {
       await audio.play();
       if (mine !== request) return;
       tell({ playing: true, loading: false });
-    } catch {
+    } catch (error) {
       if (mine !== request) return;
       stop();
+      // The phone refused to start it without a fresh tap. Nobody asked for an error, so the play button just waits.
+      if (error?.name === "NotAllowedError") return;
       tell({ problem: navigator.onLine ? "Couldn’t play it. Tap again." : "No connection, so no music." });
     }
   }
@@ -106,7 +132,7 @@ function createRecords({ changed }) {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") stop(); });
   addEventListener("pagehide", stop);
   return {
-    match, search, find, play, stop, turn,
+    match, search, find, play, stop, turn, warm,
     get state() { return state; },
     song: (id) => known.get(id) ?? null,
     part: () => state.playing && audio.duration ? audio.currentTime / audio.duration : 0,

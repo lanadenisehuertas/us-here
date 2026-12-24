@@ -51,6 +51,7 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
         name.maxLength = 16;
         name.autocomplete = "off";
         name.enterKeyHint = "done";
+        name.placeholder = "Name or nickname";
         name.value = me.name;
         name.oninput = () => { me.name = name.value.trim().slice(0, 16); };
         label.append(name);
