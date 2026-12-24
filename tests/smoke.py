@@ -905,12 +905,17 @@ def widget(browser):
     it.until("client.rpc('widget_look').then(({ data }) => data[0].layout === 'them-note' && data[0].ground === 'paper')")
     expect(p.locator("#widget-sets [aria-pressed=true]")).to_have_text("Love letter")
     expect(p.locator("#widget-besides [aria-pressed=true]")).to_have_text("Their note")
-    assert p.evaluate("[...document.querySelectorAll('#widget-sets canvas')].every((one) => one.width > 100)")
+    # Pictures further along are drawn a moment later, without anyone scrolling there. An untouched canvas is 300 wide.
+    it.until("[...document.querySelectorAll('#widget-sheet button canvas')].every((one) => one.width && one.width !== 300)")
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     # Each one-tap widget does its thing right here.
     p.locator("#widget-buttons button").nth(1).click()
     expect(p.locator("#widget-sheet")).to_be_hidden()
     expect(p.locator("dialog[open]")).to_have_count(1)
+    # Signing out empties every picture, also those that were still waiting to be drawn.
+    p.evaluate("() => { document.querySelectorAll('dialog[open]').forEach((one) => one.close()); document.querySelector('#open-widgets').click(); widget.paint(); widget.clear(); }")
+    p.wait_for_timeout(1500)
+    assert p.evaluate("[...document.querySelectorAll('#widget-sheet canvas')].every((one) => one.width === 0)")
     it.end()
 
 

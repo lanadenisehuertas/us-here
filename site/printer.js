@@ -211,8 +211,10 @@ const printer = (() => {
     clear(all = false) {
       run += 1;
       rest(false);
-      for (const running of box.getAnimations({ subtree: true })) running.cancel();
-      box.hidden = true;
+      if (!box.hidden) {
+        for (const running of box.getAnimations({ subtree: true })) running.cancel();
+        box.hidden = true;
+      }
       for (const picture of pictures) picture.removeAttribute("src");
       if (all && kept) { URL.revokeObjectURL(kept.url); kept = null; }
     }

@@ -1030,6 +1030,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 .parts [aria-pressed=true]{box-shadow:inset 0 0 0 4px var(--ink)}
 .parts.wide{grid-template-columns:repeat(3,minmax(0,1fr))}
 .parts.wide button{aspect-ratio:auto;padding:8px 4px 12px;gap:6px;font-size:.9rem;line-height:1.1}
+.parts.wide .waits:before{content:"";width:100%;aspect-ratio:224/256}
 .parts.wide button:first-letter{text-transform:uppercase}
 .surprise{width:100%;margin-bottom:12px;min-height:52px}
 #dress-message:empty{display:none}
