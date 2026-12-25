@@ -930,7 +930,7 @@ button.row:active{transform:none;opacity:.6}
 #storage-meter{height:8px;margin:2px 0 8px 46px;border-radius:99px;overflow:hidden;background:var(--glass)}
 #storage-meter i{display:block;height:100%;min-width:8px;border-radius:99px;background:var(--me)}
 #backup-message:empty,#day-ends:empty{display:none}
-.check{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:16px;margin:10px 0 4px;min-height:48px;line-height:1.2;cursor:pointer}
+.check{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:16px;margin:10px 0 4px;min-height:48px;line-height:1.35;cursor:pointer}
 :is(.check,.row) input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:58px;min-height:34px;height:34px;margin:0;padding:0;border-radius:99px;background:color-mix(in srgb,var(--ink) 34%,var(--card));cursor:pointer;transition:background-color .18s}
 :is(.check,.row) input:before{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #2a114040;transition:transform .2s var(--out)}
 :is(.check,.row) input:checked{background:var(--me)}
