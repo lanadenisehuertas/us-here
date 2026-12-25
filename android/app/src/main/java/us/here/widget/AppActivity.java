@@ -55,7 +55,7 @@ import org.json.JSONObject;
  * open here: every other link goes to the phone's browser or the app it belongs to, and us-here:// goes to the widgets page.
  */
 public final class AppActivity extends Activity {
-    static final int PICK = 1, PLACE = 2, WRITE = 3, PUSH = 4;
+    static final int PICK = 1, PLACE = 2, WRITE = 3, PUSH = 4, SHOOT = 5;
     /** A shared photo larger than this is left out: it would not fit through the page's bridge in one piece. */
     static final int MOST_SHARED = 25 * 1024 * 1024;
 
@@ -84,7 +84,10 @@ public final class AppActivity extends Activity {
         prepare(web);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         Uri asked = getIntent().getData();
-        if (!take(getIntent())) web.loadUrl(ours(asked) ? asked.toString() : BuildConfig.SITE_URL);
+        // Android may have closed the app while the camera was open. The photo still comes back to this new one.
+        if (state != null) shot = state.getParcelable("shot");
+        boolean camera = ours(asked) && "open=shoot".equals(asked.getFragment());
+        if (!take(getIntent()) && (state != null || !shoot(asked))) web.loadUrl(ours(asked) && !(camera && state != null) ? asked.toString() : BuildConfig.SITE_URL);
         // A new look or a new photo should be on the home screen by the time someone gets back there.
         PairWidget.freshen(this, 90_000);
     }
@@ -218,8 +221,45 @@ public final class AppActivity extends Activity {
         return take;
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (shot != null) state.putParcelable("shot", shot);
+    }
+
+    /** The photo button on a widget opens the camera straight away. A page can't do that without a tap of its own. */
+    boolean shoot(Uri asked) {
+        if (!ours(asked) || !"open=shoot".equals(asked.getFragment()) || picking != null) return false;
+        try {
+            startActivityForResult(camera(), SHOOT);
+            return true;
+        } catch (ActivityNotFoundException | IllegalArgumentException none) {
+            // No camera app: the page offers its own camera button instead.
+            shot = null;
+            return false;
+        }
+    }
+    /** The photo just taken waits like a shared one, and the page asks to send it as today's. */
+    private void shot(int result) {
+        Uri taken = shot;
+        shot = null;
+        boolean blank = web.getUrl() == null;
+        if (result != RESULT_OK || taken == null || new File(new File(getCacheDir(), "camera"), taken.getLastPathSegment()).length() == 0) {
+            if (blank) web.loadUrl(BuildConfig.SITE_URL);
+            return;
+        }
+        Backend.LINE.execute(() -> {
+            String held = readShared(taken, "image/jpeg");
+            runOnUiThread(() -> {
+                if (isDestroyed() || web == null) return;
+                shared = held;
+                web.loadUrl(BuildConfig.SITE_URL + "?shared=" + System.currentTimeMillis() + "#share=" + (held == null ? "unsupported" : "photo"));
+            });
+        });
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SHOOT) { shot(result); return; }
         if (request != PICK || picking == null) return;
         ValueCallback<Uri[]> callback = picking;
         picking = null;
@@ -298,6 +338,7 @@ public final class AppActivity extends Activity {
         if (web == null) return;
         if (take(intent)) return;
         Uri asked = intent.getData();
+        if (shoot(asked)) return;
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && ours(asked)) web.loadUrl(asked.toString());
     }
 
@@ -477,6 +518,8 @@ public final class AppActivity extends Activity {
             shared = null;
             return held == null ? "" : held;
         }
+        /** Which app this is, so the site offers only what it can do. */
+        @JavascriptInterface public String version() { return trusted ? BuildConfig.VERSION_NAME : ""; }
         @JavascriptInterface public void share(String text) {
             if (!trusted) return;
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);

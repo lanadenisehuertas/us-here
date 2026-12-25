@@ -1251,6 +1251,11 @@ async function nudge(quiet = false) {
   return words;
 }
 // Opened from a reminder: your own character hops above the button, and one tap opens the camera.
+// A widget's photo button. A page can't open the camera by itself, so it is one tap away. The Android app opens the camera itself.
+function takeToday() {
+  callForPhoto();
+  toast.show("Today’s photo", "Open the camera", () => $("daily-camera").click());
+}
 function callForPhoto() {
   setTimeout(() => {
     if (!user || view !== "today" || day.mine) return;
@@ -1952,11 +1957,14 @@ window.addEventListener("hashchange", () => {
   pendingShare = hash;
   if (user) { switchView("today"); receiveShare(); }
 });
-// Opened from a notification. Anything half written stays where it is.
+// Opened from a notification or a widget's button. It asked for one thing, so an open tray gives way: what was typed in it waits as a draft.
+// The first-run screens stay, and so does a tray that is still saving.
 function openNotice(place) {
-  if (document.querySelector("dialog[open]")) return;
+  if (document.querySelector("#welcome[open], #intro[open]")) return;
+  if (saving || postingMusic) return void toast.show("Still saving. Try again in a moment.");
+  for (const open of document.querySelectorAll("dialog[open]")) open.close();
   switchView(["ahead", "plan", "days"].includes(place) ? "gallery" : place === "promises" ? "promises" : place === "us" ? "style" : "today");
-  if (place === "shoot") callForPhoto();
+  if (place === "shoot") takeToday();
   if (place === "ahead" || place === "plan") showDays("ahead");
   if (place === "ask") asks.show();
   // The one-tap widgets and the icon's own menu land right on the thing they name.
