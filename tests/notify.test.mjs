@@ -95,3 +95,32 @@ test("an ask and its answer each go to the other person", async () => {
   assert.equal(answerNotice("Sam", "own", "later", id).title, "Sam said later.");
   stand.rows.claim_asks = [];
 });
+
+test("everything else they send is told by kind, never in their words", async () => {
+  const id = "0b0b0b0b-0000-4000-8000-000000000002", row = (more) => ({ ...phone("fcm.googleapis.com"), from_name: "Sam", title: null, day: null, starts: null, many: null, flag: null, ...more });
+  stand.rows.claim_news = [row({ title: "Ramen night", day: "2027-01-04", starts: "19:30:00" })];
+  assert.deepEqual(await call({ authorization: "Bearer me" }, JSON.stringify({ news: "plan", ref: id })), [200, { ok: true }]);
+  assert.deepEqual(stand.calls[0].slice(0, 2), ["claim_news", { p_from: "me", p_kind: "plan", p_ref: id }]);
+  assert.deepEqual(stand.sent[0][1], { title: "Sam planned a date: Ramen night", body: "Mon, Jan 4, 7:30 PM. It’s in Days, under Ahead.", tag: "plan-0b0b0b0b", open: "ahead" });
+  for (const [kind, more, title, open] of [
+    ["song", {}, "Sam sent you a song.", "today"], ["promise", { title: "partner" }, "Sam wrote down your promise.", "promises"],
+    ["answer", { flag: true }, "Sam answered today’s question.", "question"], ["note", {}, "Sam wrote on a photo.", "today"],
+    ["look", {}, "Sam dressed you up.", "us"], ["album", { title: "Beach day", many: 3 }, "Sam added 3 photos to Beach day.", "days"]
+  ]) {
+    stand.rows.claim_news = [row(more)];
+    await call({ authorization: "Bearer me" }, JSON.stringify({ news: kind, ref: kind === "answer" ? "2027-01-04" : id }));
+    assert.deepEqual([stand.sent[0][1].title, stand.sent[0][1].open], [title, open]);
+  }
+  for (const bad of [{ news: "party", ref: id }, { news: "song" }, { news: "song", ref: "x".repeat(401) }]) assert.equal((await call({ authorization: "Bearer me" }, JSON.stringify(bad)))[0], 400);
+  assert.equal(stand.calls.length, 0);
+});
+
+test("a later photo of the day says so, once the first was told", async () => {
+  stand.rows.claim_photo_notice = [];
+  stand.rows.claim_news = [{ ...phone("fcm.googleapis.com"), from_name: "", title: null, day: null, starts: null, many: null, flag: null }];
+  await call({ authorization: "Bearer me" }, JSON.stringify({ shot: "me/daily/2027-01-04/x.jpg" }));
+  assert.deepEqual(stand.calls.map(([name]) => name), ["claim_photo_notice", "claim_news"]);
+  assert.deepEqual(stand.sent[0][1], { title: "They sent another photo.", body: "Open it to see today’s photos.", tag: "photo", open: "today" });
+  await call({ authorization: "Bearer me" }, "{}");
+  assert.deepEqual(stand.calls.map(([name]) => name), ["claim_photo_notice"]);
+});

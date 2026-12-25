@@ -310,6 +310,9 @@ def people(browser):
     expect(p.locator("#notice-message")).to_have_text("Saved.")
     expect(p.locator("#notice-state")).to_have_text("On")
     assert p.evaluate("client.state.db.notices.evening") is False
+    p.uncheck("#notice-news")
+    expect(p.locator("#notice-message")).to_have_text("Saved.")
+    assert p.evaluate("client.state.db.notices.news") is False
     p.click("#notice-button")
     expect(p.locator("#notice-choices")).to_be_hidden()
     # Days together, set once for both phones.

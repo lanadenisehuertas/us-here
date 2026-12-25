@@ -1,12 +1,13 @@
 // Sends notifications to the pair's phones. Turn "Verify JWT" off for this one: it checks its callers itself.
-// A signed-in member calls it after posting a photo, to nudge the other, or after asking for something and answering.
+// A signed-in member calls it after posting a photo, to nudge the other, after asking for something and answering,
+// and after anything else they send: a song, a plan, a promise, an answer, a note, a new outfit or album photos.
 // A scheduled job calls it every five minutes for the reminders and for asks set for later.
 // Secrets: PUSH_PUBLIC_KEY, PUSH_PRIVATE_KEY, PUSH_SITE (the app's https address) and NOTIFY_SECRET.
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import * as webpush from "npm:web-push@4.0.0";
 
 type Phone = { endpoint: string; p256dh: string; auth: string };
-type Notice = { title: string; body: string; tag: string; open: "today" | "ahead" | "shoot" | "ask" };
+type Notice = { title: string; body: string; tag: string; open: "today" | "ahead" | "shoot" | "ask" | "note" | "promises" | "question" | "us" | "days" };
 
 // Only real push services are ever contacted, whatever address a phone registers.
 const services = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
@@ -49,6 +50,39 @@ export function answerNotice(name: string, kind: string, said: string, id: strin
   return { title: (name || "They") + (said === "yes" ? (name ? " is on it." : "’re on it.") : " said later."), body: said === "yes" ? "You asked, they answered." : "They saw it.", tag: tag(id), open: "today" };
 }
 
+// Everything else the other one sends. Only the sender's name and a plan's or a day's title, never their words.
+export const newsKinds = ["song", "plan", "promise", "answer", "note", "look", "album", "shot"];
+const dayName = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const clock = (starts: string | null) => {
+  if (!starts) return "";
+  const [hour, minute] = starts.split(":").map(Number);
+  return (hour % 12 || 12) + (minute ? ":" + String(minute).padStart(2, "0") : "") + (hour < 12 ? " AM" : " PM");
+};
+type News = { title: string | null; day: string | null; starts: string | null; many: number | null; flag: boolean | null };
+export function newsNotice(name: string, kind: string, ref: string, row: News): Notice {
+  const who = name || "They", short = (text: string | null) => (text ?? "").slice(0, 60), own = kind + "-" + ref.slice(0, 8);
+  switch (kind) {
+    case "song": return { title: who + " sent you a song.", body: "Open it to listen.", tag: "song", open: "today" };
+    case "plan": {
+      const when = row.day ? dayName.format(new Date(row.day + "T00:00:00Z")) + (row.starts ? ", " + clock(row.starts) : "") : "";
+      return { title: who + " planned a date: " + short(row.title), body: when ? when + ". It’s in Days, under Ahead." : "No day yet. It’s in Days, under Ahead.", tag: own, open: "ahead" };
+    }
+    case "promise": return {
+      title: who + (row.title === "partner" ? " wrote down your promise." : row.title === "both" ? " wrote down a promise for you both." : " made you a promise."),
+      body: "It’s in Promises.", tag: own, open: "promises"
+    };
+    case "answer": return { title: who + " answered today’s question.", body: row.flag ? "Both answers are in." : "Answer yours to see theirs.", tag: "answer", open: "question" };
+    case "note": return { title: who + " wrote on a photo.", body: "Open it to read it.", tag: "note", open: "today" };
+    case "look": return { title: who + " dressed you up.", body: "Come see your new look.", tag: "look", open: "us" };
+    case "album": {
+      const many = row.many ?? 1;
+      return { title: who + " added " + (many === 1 ? "a photo" : many + " photos") + " to " + (short(row.title) || "a day") + ".", body: "It’s in Days.", tag: own, open: "days" };
+    }
+    // Takes the first photo's place, so the lock screen shows one line about today's photos.
+    default: return { title: who + " sent another photo.", body: "Open it to see today’s photos.", tag: "photo", open: "today" };
+  }
+}
+
 // Compares without giving away how much of a guess was right.
 async function same(first: string, second: string) {
   const [a, b] = await Promise.all([first, second].map(async (text) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))));
@@ -87,9 +121,18 @@ export async function handle(request: Request): Promise<Response> {
     if (!token) return answer({ problem: "member" }, 401);
     const { data: person, error: unknown } = await server.auth.getUser(token);
     if (unknown || !person.user) return answer({ problem: "member" }, 401);
-    const { nudge, ask, answer: reply } = await request.json().catch(() => ({}));
+    const { nudge, ask, answer: reply, news, ref, shot } = await request.json().catch(() => ({}));
     const id = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-    if (ask !== undefined || reply !== undefined) {
+    const said = (kind: string, value: unknown) => typeof value === "string" && value.length > 0 && value.length <= 400 && newsKinds.includes(kind);
+    const claimNews = async (kind: string, value: string) => {
+      const { data, error } = await server.rpc("claim_news", { p_from: person.user.id, p_kind: kind, p_ref: value });
+      if (error) throw error;
+      return (data ?? []).map((row: any) => ({ phone: row, notice: newsNotice(row.from_name, kind, value, row) }));
+    };
+    if (news !== undefined) {
+      if (!said(String(news), ref)) return answer({ problem: "bad" }, 400);
+      try { phones = await claimNews(news, ref); } catch { return answer({ problem: "busy" }, 500); }
+    } else if (ask !== undefined || reply !== undefined) {
       if (!id.test(String(ask ?? reply))) return answer({ problem: "bad" }, 400);
       const { data, error } = ask !== undefined ? await server.rpc("claim_asks", { p_from: person.user.id, p_id: ask }) : await server.rpc("claim_answer", { p_from: person.user.id, p_id: reply });
       if (error) return answer({ problem: "busy" }, 500);
@@ -104,6 +147,10 @@ export async function handle(request: Request): Promise<Response> {
       const { data, error } = await server.rpc("claim_photo_notice", { p_from: person.user.id });
       if (error) return answer({ problem: "busy" }, 500);
       phones = data.map((row: any) => ({ phone: row, notice: photoNotice(row.from_name, row.both_in) }));
+      // The first photo of the day was told before, so this one is another.
+      if (!phones.length && said("shot", shot)) {
+        try { phones = await claimNews("shot", shot); } catch { return answer({ problem: "busy" }, 500); }
+      }
     }
   }
 

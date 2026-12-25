@@ -327,6 +327,7 @@ async function saveLook(look, said, undo) {
   const { error } = await client.rpc("dress_partner", { p_look: look });
   if (user !== owner) return;
   if (error) throw new Error("Couldn’t save. Check your connection and try again.");
+  notices.tell({ news: "look", ref: "look" });
   people.them = { ...people.them, look: readLook(look) };
   applyPeople();
   if (dresser.sheet.open) trays.close(dresser.sheet);
@@ -722,11 +723,13 @@ function openNote(text, save) {
 const notePhoto = (photo) => openNote(photo.note, async (text) => {
   const { error } = await client.rpc("note_photo", { p_id: photo.id, p_note: text });
   if (error) throw error;
+  if (text) notices.tell({ news: "note", ref: photo.preview_path ?? photo.original_path });
   await Promise.all([loadMemories(), refreshToday()]);
 });
 const noteShot = (photo, after) => openNote(photo.note, async (words) => {
   const { error } = await client.rpc("note_shot", { p_path: photo.photo_path, p_note: words });
   if (error) throw error;
+  if (words) notices.tell({ news: "note", ref: photo.photo_path });
   photo.note = words;
   after?.(words);
   await Promise.all([refreshToday(), savedDay(shotDay(photo)) ? loadMemories() : null, view === "gallery" ? calendar.refresh() : null]);
@@ -1584,7 +1587,7 @@ async function postDailyPhoto(file, draft, fresh = false, spot = null, still = f
       if (current.data?.photo_path !== path) throw new Error("Couldn’t confirm it was sent.");
     }
     if (user?.id !== viewer) return;
-    notices.posted();
+    notices.posted(path);
     if (preference("map-mine", "") === "yes") void placeShot(file, path, draft.spot);
     await landed;
     if (user?.id !== viewer) return;
@@ -1850,6 +1853,7 @@ $("music-form").addEventListener("submit", async (event) => {
     }
     if (user?.id !== viewer) return;
     retrySong = null;
+    notices.tell({ news: "song", ref: id });
     $("music-form").reset();
     clearFinds();
     $("music-message").textContent = "";
@@ -1935,7 +1939,7 @@ window.addEventListener("hashchange", () => {
 // Opened from a notification. Anything half written stays where it is.
 function openNotice(place) {
   if (document.querySelector("dialog[open]")) return;
-  switchView(["ahead", "plan"].includes(place) ? "gallery" : "today");
+  switchView(["ahead", "plan", "days"].includes(place) ? "gallery" : place === "promises" ? "promises" : place === "us" ? "style" : "today");
   if (place === "shoot") callForPhoto();
   if (place === "ahead" || place === "plan") showDays("ahead");
   if (place === "ask") asks.show();
@@ -1944,6 +1948,7 @@ function openNotice(place) {
   if (place === "note") asks.note();
   if (place === "song") openSong(false);
   if (place === "plan") $("new-plan").click();
+  if (place === "question" && !$("open-question").hidden) $("open-question").click();
 }
 function receiveShare() {
   // The Android app hands over shared words itself. They go the same way as a shared link.
@@ -2295,6 +2300,7 @@ editorForm.addEventListener("submit", async (event) => {
       }
     }
     if(user!==owner)return;
+    if (failures.length < files.length) notices.tell({ news: "album", ref: id });
     editorDraft.done();
     trays.swap(editor);
     try {
@@ -2746,8 +2752,8 @@ async function start(demo = false) {
   }
   bucket = client.storage.from("date-photos");
   originals = createFarStore(client, bucket, { on: !previewing && settings?.moreStorageGb > 0 });
-  promiseBook = createPromiseBook(client, { people: () => people, remove, changed: () => void refreshToday() });
-  planBook = createPlanBook(client, { people: () => people, remove, changed: () => void refreshToday(), today: coupleDay, pin: pinTool, openAlbum, refreshDates: loadMemories, shrink: (file) => jpegPreview(file, false, 1500) });
+  promiseBook = createPromiseBook(client, { people: () => people, remove, changed: () => void refreshToday(), notify: (body) => notices.tell(body) });
+  planBook = createPlanBook(client, { people: () => people, remove, changed: () => void refreshToday(), notify: (body) => notices.tell(body), today: coupleDay, pin: pinTool, openAlbum, refreshDates: loadMemories, shrink: (file) => jpegPreview(file, false, 1500) });
   backup = createBackup(client, originals, { limit: (settings?.storageGb || 1) * 1e9, more: previewing ? 0 : (settings?.moreStorageGb || 0) * 1e9, today: coupleDay, memories: fetchMemories, answers: () => questions.all(), person: (id) => (id === user?.id ? people.me.name || "You" : people.them.name || "Them") });
   notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
@@ -2757,7 +2763,7 @@ async function start(demo = false) {
     remember("app-update", coupleDay());
     toast.show("The Android app has a new version.", "Get it", () => { location.href = "./us-here.apk"; });
   }, 6000);
-  questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
+  questions = createQuestions(client, { people: () => people, today: coupleDay, notify: (body) => notices.tell(body), seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
   asks = createAsks(client, {
     people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); },
     photo: { missing: () => notices.ready && !day.theirs && preference("nudged", "") !== renderedDay, nudge: () => nudge(true) }

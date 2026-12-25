@@ -46,6 +46,7 @@ Use a dedicated [Supabase](https://supabase.com/dashboard) project. Keep persona
    27. [link-2.sql](link-2.sql) makes one code enough for both of you.
    28. [account.sql](account.sql) lets a person delete their own account.
    29. [widget-4.sql](widget-4.sql) lets a widget show two things at once.
+   30. [notices-4.sql](notices-4.sql) tells the other phone about each song, plan, promise, answer, note, outfit and photo.
 2. Open Authentication in the Supabase dashboard and set up who may come in.
    1. Under Sign In / Providers, keep email and password on and allow new users to sign up.
    2. Under Hooks, add a **Before User Created** hook with the Postgres function `public.guard_signups`. An account can then only be made while a code of yours is waiting.
@@ -100,7 +101,9 @@ If you deployed an earlier version of this function, deploy it again.
 
 ### Notifications (optional)
 
-Each phone gets at most three daily ones: one when the other person's photo is in, one reminder about tomorrow's plan or a missing photo at the time that phone picked (7 PM Manila time at first), and one nudge if the other person sends it. Asks and their answers come on top of that. Each kind has its own switch in Us. Photos never appear in a notification. On iPhone the app has to be on the Home Screen first.
+A phone hears when the other person's photo is in, and about each photo after it. It gets one reminder about tomorrow's plan or a missing photo at the time that phone picked (7 PM Manila time at first), and one nudge a day if the other person sends it. Asks and their answers come on top of that, and so do songs, new date plans, promises, answers to the question of the day, notes on photos, a new outfit and photos added to a day. Each kind has its own switch in Us. Photos and someone's own words never appear in a notification, only plan and day titles. On iPhone the app has to be on the Home Screen first.
+
+The quick way: with the Supabase CLI signed in, run `node tools/push-keys.mjs` from the repository root. It does steps 1, 2 and 4 below without showing or saving a secret, then deploy the function (step 3) and stage the site again. The long way is below.
 
 1. Run `npx web-push@4.0.0 generate-vapid-keys` on your own computer. Put the public key in `pushKey` in `android/us-here.properties` and stage the site again.
 2. In Edge Functions → Secrets, add `PUSH_PUBLIC_KEY` and `PUSH_PRIVATE_KEY` from that command, `PUSH_SITE` with the app's https address, and `NOTIFY_SECRET` with a random password of 24 characters or more. Only the public key ever goes in the app.

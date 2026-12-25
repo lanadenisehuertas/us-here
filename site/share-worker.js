@@ -41,7 +41,7 @@ async function shellResponse(request, url) {
 }
 
 // Messages come from supabase/functions/notify. They hold words only, never a photo or a link.
-const placeFrom = (name) => ["ahead", "shoot", "ask"].includes(name) ? name : "today";
+const placeFrom = (name) => ["ahead", "shoot", "ask", "promises", "question", "us", "days"].includes(name) ? name : "today";
 self.addEventListener("push", (event) => {
   let notice = {};
   try { notice = event.data.json(); } catch {}

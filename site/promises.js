@@ -1,7 +1,7 @@
 "use strict";
 
 // people() gives both names and colors. remove() runs the shared confirm, delete and undo steps.
-function createPromiseBook(client, { people, remove, changed }) {
+function createPromiseBook(client, { people, remove, changed, notify }) {
   const byId = (id) => document.getElementById(id);
   const view = byId("promises-view");
   const sheet = byId("promise-sheet");
@@ -456,6 +456,7 @@ function createPromiseBook(client, { people, remove, changed }) {
         const existing = await client.from("promises").select("id").eq("id", id).eq("created_by", viewer).maybeSingle();
         if (!existing.data) throw result.error;
       }
+      if (!edited) notify({ news: "promise", ref: id });
       if (activeSession !== session) return;
       draft.done();
       trays.close(sheet);

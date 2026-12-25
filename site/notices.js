@@ -4,6 +4,7 @@ function createNotices(client, { key, preview, open }) {
   const box = document.getElementById("notices"), button = document.getElementById("notice-button"), message = document.getElementById("notice-message");
   const choices = document.getElementById("notice-choices"), photo = document.getElementById("notice-photo"), evening = document.getElementById("notice-evening");
   const hour = document.getElementById("notice-hour"), nudge = document.getElementById("notice-nudge"), state = document.getElementById("notice-state");
+  const news = document.getElementById("notice-news");
   // Times are kept as "19:30". They count on the couple's clock, the same one that ends the day.
   const sayTime = (value) => { const [on, past] = value.split(":").map(Number); return (on % 12 || 12) + (past ? ":" + String(past).padStart(2, "0") : "") + (on < 12 ? " AM" : " PM"); };
   hour.value = "19:00";
@@ -33,6 +34,7 @@ function createNotices(client, { key, preview, open }) {
     evening.checked = data[0].evening;
     hour.value = kept = data[0].remind_at?.slice(0, 5) ?? String(data[0].remind_hour ?? 19).padStart(2, "0") + ":00";
     nudge.checked = data[0].nudge ?? true;
+    news.checked = data[0].news ?? true;
   }
 
   async function turnOn() {
@@ -88,7 +90,10 @@ function createNotices(client, { key, preview, open }) {
     // The job runs every five minutes, so the last few before midnight would slip into the next day.
     if (!/^\d\d:\d\d/.test(hour.value)) hour.value = kept;
     if (hour.value > "23:50") hour.value = "23:50";
-    const time = hour.value.slice(0, 5), person = owner, { error } = await client.rpc("save_notice_time", { p_photo: photo.checked, p_evening: evening.checked, p_at: time, p_nudge: nudge.checked }).then((result) => result, (failure) => ({ error: failure }));
+    const time = hour.value.slice(0, 5), person = owner, choices = { p_photo: photo.checked, p_evening: evening.checked, p_at: time, p_nudge: nudge.checked };
+    let { error } = await client.rpc("save_notice_time", { ...choices, p_news: news.checked }).then((result) => result, (failure) => ({ error: failure }));
+    // Before notices-4.sql has run there is no switch for news yet, so the rest is saved alone.
+    if (error?.code === "PGRST202") ({ error } = await client.rpc("save_notice_time", choices).then((result) => result, (failure) => ({ error: failure })));
     if (person !== owner) return;
     if (!error) kept = time;
     show(error ? "Couldn’t save that. Try again." : "Saved.");
@@ -97,7 +102,7 @@ function createNotices(client, { key, preview, open }) {
   // A time field reports every turn of its wheel, so it is saved once it has settled.
   let settling = 0;
   hour.onchange = () => { clearTimeout(settling); settling = setTimeout(() => { if (owner) void choose(); }, 500); };
-  photo.onchange = evening.onchange = nudge.onchange = () => void choose();
+  photo.onchange = evening.onchange = nudge.onchange = news.onchange = () => void choose();
 
   if (!preview && "serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", ({ data }) => { if (owner && data?.open) open(data.open); });
 
@@ -136,8 +141,8 @@ function createNotices(client, { key, preview, open }) {
     },
     // An ask or an answer. Silent when notifications aren't set up, because the app itself shows both.
     tell(body) { if (!preview && key) void client.functions.invoke("notify", { body }).catch(() => {}); },
-    // The other phone hears about it once a day. If this fails, the photo is still there when they open the app.
-    posted() { if (!preview && key) void client.functions.invoke("notify", { body: {} }).catch(() => {}); },
+    // The other phone hears about the first photo of the day, and then about each one after it. If this fails, the photo is still there when they open the app.
+    posted(path) { if (!preview && key) void client.functions.invoke("notify", { body: path ? { shot: path } : {} }).catch(() => {}); },
     // Before signing out, while the server still knows who this is.
     async leave() {
       if (preview || !able || !key || Notification.permission !== "granted") return;

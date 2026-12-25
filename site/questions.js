@@ -397,7 +397,7 @@ const dayQuestions = [
 ];
 const questionFor = (day) => dayQuestions[Math.floor(Date.parse(day + "T00:00:00Z") / 864e5) % dayQuestions.length];
 
-function createQuestions(client, { people, today, seen, remember, changed }) {
+function createQuestions(client, { people, today, notify, seen, remember, changed }) {
   const byId = (id) => document.getElementById(id);
   const sheet = byId("question-sheet"), form = byId("question-form"), field = byId("question-text"), chip = byId("open-question"), message = byId("question-message"), send = byId("send-answer");
   let owner = null, rows = [], busy = false, request = 0, timer = 0, changing = false;
@@ -500,6 +500,7 @@ function createQuestions(client, { people, today, seen, remember, changed }) {
       return void refresh();
     }
     changing = false;
+    if (!error) notify({ news: "answer", ref: day });
     draft.done();
     form.reset();
     await refresh();

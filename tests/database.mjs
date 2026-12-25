@@ -16,7 +16,7 @@ grant usage on schema public,auth,storage to authenticated,anon; grant select,in
 create publication supabase_realtime;
 -- As on Supabase: everything new in public starts out open to the API roles, and each file has to close it again.
 create role supabase_auth_admin; alter default privileges in schema public grant all on tables to anon,authenticated,service_role; alter default privileges in schema public grant all on functions to anon,authenticated,service_role;`);
-for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
+for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4','notices-4']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
 console.log('migrations ok');
 await db.exec(`insert into auth.users values('${A}'),('${B}'),('${C}'); insert into gallery_members values('${A}'),('${B}');`);
 const day=(await db.query(`select (now() at time zone 'Asia/Manila')::date::text d`)).rows[0].d;
@@ -154,6 +154,43 @@ await as(A,`select drop_notice_device('https://web.push.apple.com/b6')`);await a
 r=(await (await db.exec('reset role'),db.query(`select user_id,count(*)::int n from notice_devices group by 1 order by 1`))).rows;ok('only your own phone can be dropped, and a phone follows its owner',r[0]?.n===2&&r[1]?.n===4,r);
 await server(`select forget_notice_device('https://web.push.apple.com/a1','${'z'.repeat(87)}')`);
 await db.exec('reset role');r=(await db.query(`select count(*)::int n from notice_devices where endpoint like '%/a1'`)).rows;ok('a phone that signed up again is kept',r[0].n===1,r);
+// Everything else the other one sends: told once each, only to the partner, only while new.
+const nid=(n)=>`aaaaaaaa-0000-4000-8000-0000000000${n}`;
+await db.exec(`reset role; delete from notice_log; delete from notice_choices; update daily_photos set removed_at=null; insert into plans(id,created_by,title,day,starts) values('${nid('01')}','${A}','Ramen night',date '${day}'+2,'19:30'); insert into plans(id,created_by,title,created_at) values('${nid('02')}','${A}','Old idea',now()-interval '1 hour')`);
+r=await as(A,`select * from claim_news('${A}','plan','${nid('01')}')`);ok('members cannot claim news',/denied/.test(r),r);
+r=await server(`select * from claim_news('${C}','plan','${nid('01')}')`);ok('an outsider tells nothing',r.length===0,r);
+r=await server(`select * from claim_news('${B}','plan','${nid('01')}')`);ok('only the one who made it tells',r.length===0,r);
+r=await server(`select * from claim_news('${A}','plan','${nid('01')}')`);ok('a new plan reaches their phones with its title',r.length===4&&r.every(x=>x.title==='Ramen night'&&x.starts==='19:30:00'&&!/\/a/.test(x.endpoint)),r);
+r=await server(`select * from claim_news('${A}','plan','${nid('01')}')`);ok('and only once',r.length===0,r);
+r=await server(`select * from claim_news('${A}','plan','${nid('02')}')`);ok('an old plan is no news',r.length===0,r);
+r=await server(`select * from claim_news('${A}','plan','not an id')`);ok('a broken id is quiet',r.length===0,r);
+r=await server(`select * from claim_news('${A}','party','${nid('01')}')`);ok('an unknown kind is quiet',r.length===0,r);
+await db.exec(`reset role; insert into music_shares(id,user_id,link) values('${nid('03')}','${A}','https://open.spotify.com/track/y'); insert into promises(id,created_by,body,made_by) values('${nid('04')}','${A}','Breakfast in bed','self'); insert into day_answers(day,user_id,question,body) values('${day}','${A}','Q?','Yes')`);
+r=await server(`select * from claim_news('${A}','song','${nid('03')}')`);ok('a song',r.length===4,r);
+r=await server(`select * from claim_news('${A}','promise','${nid('04')}')`);ok('a promise says who made it, not its words',r.length===4&&r[0].title==='self',r);
+r=await server(`select * from claim_news('${A}','answer','${day}')`);ok('an answer, and theirs is not in yet',r.length===4&&r[0].flag===false,r);
+r=await server(`select * from claim_news('${A}','answer','2020-01-01')`);ok('only today’s answer',r.length===0,r);
+await db.exec(`reset role; update daily_photos set note='hi' where user_id='${A}' and day='${day}'`);
+r=await server(`select * from claim_news('${A}','note','${p(A,1)}')`);ok('a note on a photo',r.length===4&&r[0].title===null,r);
+r=await server(`select * from claim_news('${A}','note','${p(A,1)}')`);ok('the same note once',r.length===0,r);
+await db.exec(`reset role; update daily_photos set note='hi again' where user_id='${A}' and day='${day}'`);
+r=await server(`select * from claim_news('${A}','note','${p(A,1)}')`);ok('changed words are told again',r.length===4,r);
+r=await server(`select * from claim_news('${B}','note','${p(A,1)}')`);ok('only the writer of the note',r.length===0,r);
+await db.exec(`reset role; update member_profiles set look_at=now()-interval '1 hour'`);
+r=await server(`select * from claim_news('${A}','look','look')`);ok('no new look, no notice',r.length===0,r);
+await db.exec(`reset role; update member_profiles set look_at=now() where user_id='${B}'`);
+r=await server(`select * from claim_news('${A}','look','look')`);ok('dressed up',r.length===4,r);
+await db.exec(`reset role; insert into memories(id,created_by,title,date) values('${nid('05')}','${B}','Beach day','${day}'); insert into photos(memory_id,uploaded_by,original_path,filename) values('${nid('05')}','${A}','${A}/${nid('05')}/n-original','n.jpg'),('${nid('05')}','${A}','${A}/${nid('05')}/m-original','m.jpg')`);
+r=await server(`select * from claim_news('${A}','album','${nid('05')}')`);ok('photos added to a day, with how many',r.length===4&&r[0].many===2&&r[0].title==='Beach day',r);
+r=await server(`select * from claim_news('${A}','album','${nid('05')}')`);ok('the same photos once',r.length===0,r);
+r=await server(`select * from claim_news('${A}','shot','${p(A,1)}')`);ok('another photo waits for the first notice',r.length===0,r);
+await db.exec(`reset role; insert into notice_log(user_id,day,kind) values('${B}','${day}','photo'); update daily_photos set updated_at=now() where user_id='${A}'`);
+r=await server(`select * from claim_news('${A}','shot','${p(A,1)}')`);ok('then another photo is told',r.length===4,r);
+r=await as(B,`select save_notice_time(true,true,'07:00',true,false)`);r=await as(B,`select * from notice_settings()`);ok('news can be switched off',r[0]?.news===false&&r[0].remind_at==='07:00:00',r);
+await db.exec(`reset role; insert into music_shares(id,user_id,link) values('${nid('06')}','${A}','https://open.spotify.com/track/z')`);
+r=await server(`select * from claim_news('${A}','song','${nid('06')}')`);ok('and then it is quiet',r.length===0,r);
+r=await as(B,`select save_notice_time(true,true,'07:00',true)`);r=await as(B,`select * from notice_settings()`);ok('the older app leaves that switch alone',r[0]?.news===false,r);
+await db.exec(`reset role; delete from notice_choices; delete from notice_news; delete from notice_log; update daily_photos set note=''`);
 // Widget
 await db.exec(`update daily_photos set removed_at=null; update plans set removed_at=null, memory_id=null; update plans set day=date '${day}'-1; insert into plans(created_by,title,day) values('${A}','${'t'.repeat(100)}',date '${day}'+3)`);
 r=await as(A,`select widget_snapshot() s`);ok('widget: my photo, not theirs, next date only',r[0]?.s.day===day&&r[0].s.mine===p(A,1)&&r[0].s.theirs===null&&r[0].s.next.title.length===80,r);

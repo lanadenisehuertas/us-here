@@ -1,7 +1,7 @@
 "use strict";
 // Dates ahead: ideas without a day, plans with one, and turning a plan into a kept date.
 // today() is the pair's day. pin moves the shared map picker into this form. openAlbum shows a kept date.
-function createPlanBook(client, { people, remove, changed, today, pin, openAlbum, refreshDates, shrink }) {
+function createPlanBook(client, { people, remove, changed, notify, today, pin, openAlbum, refreshDates, shrink }) {
   const byId = (id) => document.getElementById(id);
   const form = byId("plan-form"), editor = byId("plan-editor"), sheet = byId("plan-sheet"), message = byId("plan-error"), save = byId("save-plan");
   const fields = form.elements;
@@ -476,6 +476,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
       const { error } = await client.from("plans").insert({ id: draftId, created_by: viewer, ...plan });
       // The first try may have been saved with only its answer lost.
       if (error && !(await client.from("plans").select("id").eq("id", draftId).maybeSingle()).data) throw error;
+      notify({ news: "plan", ref: draftId });
       return "";
     }
     const { data, error } = await client.from("plans").update(plan).eq("id", editing.id).eq("version", editing.version).select("id").maybeSingle();
