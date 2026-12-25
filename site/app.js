@@ -2514,8 +2514,9 @@ async function useSession(session) {
 }
 // Once per phone. Anything already open, like a shared link, goes first and the welcome waits for the next visit.
 // What the app does, once per phone, before anyone signs in.
+// The Android app is only ever downloaded after the intro, from the welcome or the widgets page, so inside it the intro waits for "What is this?".
 function introduce(again = false) {
-  if (!again && preference("intro", "")) return;
+  if (!again && (preference("intro", "") || native.here)) return;
   const demo = !$("demo").hidden, sent = Boolean(sentCode);
   intro.show(demo ? ["Explore the preview"] : sent ? ["Use my code", "Sign in"] : ["I have a code", "Sign in"], (choice) => {
     remember("intro", "yes");
@@ -2527,7 +2528,11 @@ function introduce(again = false) {
 $("gate-intro").onclick = () => introduce(true);
 const welcomeKey = () => previewing ? "welcomed-preview" : "welcomed";
 let choosingPassword = false;
+// Someone who set things up before, in the browser, on another phone or before reinstalling, has a name or kept days in the project.
+// A new phone or a new app starts with empty storage, so the account decides, and the welcome never comes back for them.
+const settledIn = () => !previewing && Boolean(people.me.name || people.me.lookAt || memories.length);
 function greet() {
+  if (user && people.me.id && settledIn()) remember(welcomeKey(), "yes");
   if (!user || !people.me.id || preference(welcomeKey(), "") || document.querySelector("dialog[open]")) return;
   switchView("today");
   welcome.start();
