@@ -125,7 +125,7 @@ select cron.schedule('us-here-evening', '*/5 * * * *', $$
 $$);
 ```
 
-5. On each phone, pick a time in the welcome, or open **Us → Reminders** and tap **Turn on notifications**.
+5. On each phone, tap **Allow notifications** in the welcome, or open **Us → Reminders** and tap **Turn on notifications**. A phone that skips the welcome is asked once, the first time someone signs in there.
 
 #### In the Android app
 
@@ -200,7 +200,9 @@ Play the script again for the same menu. Only two small widgets that show differ
 
 Tapping an iPhone widget opens the site in Safari, not the icon on the home screen. iOS gives widgets no way to open a site that was added there. Signing in once in Safari makes the tap land in the right place.
 
-iOS decides when a widget refreshes, so it can be a while behind.
+iOS decides when a widget refreshes and allows some 40 to 70 refreshes a day, so it can be a while behind. The script asks every 15 minutes while a photo is missing, every 30 once both are in, every hour at night, and right after midnight. It helps to keep Scriptable up to date, to leave **Settings → General → Background App Refresh** on for it, and to stay out of Low Power Mode. **Add a refresh button** in the script's menu puts a button on the widget that refreshes it at once. That needs iOS 17.
+
+The script on the iPhone is a copy. After a change here, copy it again and paste it over the old one. The sign-in stays.
 
 ### Android app
 

@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
+PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, allow, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -666,6 +666,8 @@ def welcome(browser):
     expect(title).to_have_text("Look at them.")
     p.click("#welcome-next")
     p.click("#welcome-next")
+    expect(title).to_have_text("Hear from each other.")
+    expect(p.locator("#welcome-next")).to_have_text("Allow notifications")
     p.fill("#welcome-tools input[type=time]", "21:10")
     p.click("#welcome-next")
     expect(title).to_have_text("Now the first one.")
@@ -687,6 +689,89 @@ def welcome(browser):
     p.click("#welcome-skip")
     expect(p.locator("#welcome")).to_be_hidden()
     it.end()
+
+
+def allow(browser):
+    """Notifications belong to the phone. Someone who set everything up before is asked once on a new one, and never where they can't work."""
+    config = 'window.US_HERE = { supabaseUrl: "https://pair-test.supabase.co", supabaseKey: "sb_publishable_test", pushKey: "test", storageGb: 1, moreStorageGb: 0, pairTimeZone: "Asia/Manila" };'
+    library = "window.pairState = 'two';\n" + "\n".join((path.read_text(encoding="utf-8") for path in [root / "preview.js", root.parent / "tests" / "standin.js"]))
+    # Stands in for the Android app. "say" is what the phone answers when it is asked.
+    shell = """window.said = []; window.say = 'ready'; window.calm = 'off';
+      window.UsHereApp = { begin: () => '', part: () => false, end: () => '', drop() {}, takeShare: () => '', pushOff() { said.push('off'); calm = 'off'; }, pushSettings() { said.push('settings'); },
+        pushOn(mode) { said.push(mode); if (mode !== 'quiet' && say === 'ready') calm = 'ready'; const state = mode === 'quiet' ? calm : say; setTimeout(() => window.usHerePush(JSON.stringify({ state, reason: '', token: state === 'ready' ? 'token' : '' }))); } };"""
+
+    def project(route):
+        url = route.request.url.split("#")[0].split("?")[0]
+        known = {"config.js": config, "vendor/supabase.js": library}.get(url.replace("https://pair.test/", ""))
+        return route.fulfill(body=known, content_type="text/javascript") if known else serve(route)
+
+    def phone(before):
+        errors = []
+        context = browser.new_context(viewport={"width": 375, "height": 740}, service_workers="block")
+        context.route("https://**/*", project)
+        context.add_init_script("Object.defineProperty(navigator, 'standalone', { get: () => true }); try { localStorage.setItem('us-here-intro', 'yes') } catch {}" + before)
+        page = context.new_page()
+        page.set_default_timeout(15000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("https://pair.test/")
+        return context, page, errors
+
+    def enter(page):
+        page.evaluate("standin.db.member_profiles.forEach((row) => { row.name = row.user_id === 'a' ? 'Kai' : 'Sam' })")
+        if page.locator("#login").is_hidden():
+            page.click("#gate-swap")
+        page.fill('#login [name="email"]', "in@pair.test")
+        page.fill('#login [name="password"]', "their password")
+        page.click("#login .primary")
+        expect(page.locator("#gate")).to_be_hidden()
+
+    # Saying no to the phone's own question says so, and trying again works.
+    context, p, errors = phone(shell)
+    enter(p)
+    title = p.locator("#welcome-title")
+    expect(title).to_have_text("Hear from each other.")
+    expect(p.locator("#welcome-skip")).to_be_hidden()
+    expect(p.locator("#welcome-dots")).to_be_hidden()
+    p.evaluate("say = 'blocked'")
+    p.click("#welcome-next")
+    expect(p.locator("#welcome")).to_contain_text("Notifications stay off")
+    p.evaluate("say = 'ready'")
+    p.click("#welcome-next")
+    expect(p.locator("#welcome")).to_be_hidden()
+    assert p.evaluate("said") == ["quiet", "ask", "ask"]
+    assert p.evaluate("standin.calls.filter(([name]) => name === 'save_notice_device').map(([, sent]) => sent.p_endpoint)") == ["fcm:token"]
+    p.click('nav button[data-view="style"]')
+    expect(p.locator("#notice-state")).to_have_text("7 PM")
+    # Once per phone. Signing out turns them off, so the next one to sign in is asked again.
+    p.evaluate("client.auth.signOut()")
+    expect(p.locator("#gate")).to_be_visible()
+    enter(p)
+    p.wait_for_timeout(1200)
+    expect(p.locator("#welcome")).to_be_hidden()
+    p.evaluate("notices.leave()")
+    until(p, "() => said.includes('off')")
+    p.evaluate("client.auth.signOut()")
+    expect(p.locator("#gate")).to_be_visible()
+    enter(p)
+    expect(p.locator("#welcome")).to_be_visible()
+    expect(title).to_have_text("Hear from each other.")
+    # Not now is an answer too.
+    p.click("#welcome-tools button.plain")
+    expect(p.locator("#welcome")).to_be_hidden()
+    p.reload()
+    enter(p)
+    p.wait_for_timeout(1200)
+    expect(p.locator("#welcome")).to_be_hidden()
+    assert not errors, errors
+    context.close()
+    # The first app can't show them, and a phone that blocked them before isn't asked either.
+    for before in [shell + "delete window.UsHereApp.pushOn;", shell.replace("calm = 'off'", "calm = 'blocked'"), "delete window.PushManager;"]:
+        context, p, errors = phone(before)
+        enter(p)
+        p.wait_for_timeout(1200)
+        expect(p.locator("#welcome")).to_be_hidden()
+        assert not errors, errors
+        context.close()
 
 
 def access(browser):
@@ -1617,7 +1702,7 @@ def landing(browser):
         context.close()
 
 
-parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
+parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "allow": allow, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")

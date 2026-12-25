@@ -2569,7 +2569,7 @@ async function useSession(session) {
   }
   await named;
   setTimeout(comfort.watch, 4000);
-  if (user?.id === session.user.id && !choosingPassword) greet();
+  if (user?.id === session.user.id && !choosingPassword) void greet();
 }
 // Once per phone. Anything already open, like a shared link, goes first and the welcome waits for the next visit.
 // What the app does, once per phone, before anyone signs in.
@@ -2590,11 +2590,14 @@ let choosingPassword = false;
 // Someone who set things up before, in the browser, on another phone or before reinstalling, has a name or kept days in the project.
 // A new phone or a new app starts with empty storage, so the account decides, and the welcome never comes back for them.
 const settledIn = () => !previewing && Boolean(people.me.name || people.me.lookAt || memories.length);
-function greet() {
+// Notifications belong to the phone, not to the account, so a phone that skips the welcome is still asked about them, once.
+async function greet() {
   if (user && people.me.id && settledIn()) remember(welcomeKey(), "yes");
-  if (!user || !people.me.id || preference(welcomeKey(), "") || document.querySelector("dialog[open]")) return;
+  if (!user || !people.me.id || document.querySelector("dialog[open]")) return;
+  const id = user.id, known = preference(welcomeKey(), "");
+  if (known && (!await notices.unasked() || user?.id !== id || document.querySelector("dialog[open]"))) return;
   switchView("today");
-  welcome.start();
+  welcome.start(known ? "remind" : "");
 }
 $("see-welcome").onclick = () => welcome.start();
 
@@ -2755,7 +2758,8 @@ async function start(demo = false) {
   promiseBook = createPromiseBook(client, { people: () => people, remove, changed: () => void refreshToday(), notify: (body) => notices.tell(body) });
   planBook = createPlanBook(client, { people: () => people, remove, changed: () => void refreshToday(), notify: (body) => notices.tell(body), today: coupleDay, pin: pinTool, openAlbum, refreshDates: loadMemories, shrink: (file) => jpegPreview(file, false, 1500) });
   backup = createBackup(client, originals, { limit: (settings?.storageGb || 1) * 1e9, more: previewing ? 0 : (settings?.moreStorageGb || 0) * 1e9, today: coupleDay, memories: fetchMemories, answers: () => questions.all(), person: (id) => (id === user?.id ? people.me.name || "You" : people.them.name || "Them") });
-  notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice });
+  notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice,
+    asked: (now) => now === undefined ? preference("notices-asked", "") === "yes" : remember("notices-asked", now ? "yes" : "") });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
   // Once a day, the first Android app says that the new one is out: it saves straight to the gallery and needs no Chrome.
   if (!previewing && oldAndroidApp && preference("app-update", "") !== coupleDay()) setTimeout(() => {
@@ -2795,7 +2799,7 @@ async function start(demo = false) {
   welcome = createWelcome({
     alone: isAlone, invite: () => link.invite(), introduced: () => preference("intro", "") === "yes",
     people: () => people, notices, preview: previewing, save: (person) => saveProfile("me", person), colors: (color, pick) => colorChoices(color, pick, "welcome-color"),
-    dress: () => openDress(), shoot: () => $("daily-camera").click(), done: () => remember(welcomeKey(), "yes")
+    dress: () => openDress(), shoot: () => $("daily-camera").click(), done: (asked) => { remember(welcomeKey(), "yes"); if (asked) remember("notices-asked", "yes"); }
   });
   imageObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {

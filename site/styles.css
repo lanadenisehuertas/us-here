@@ -1128,7 +1128,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 #shared-note{text-align:center;font-weight:500}
 
 /* Welcome */
-#welcome{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;overflow:hidden;border-radius:28px 28px 0 0;background:var(--c1);color:var(--ink);transition:background-color .5s;--c1:var(--them);--c2:color-mix(in srgb,var(--c1) 88%,#fff);--c3:color-mix(in srgb,var(--c1) 76%,#fff);--ground:var(--me)}
+#welcome{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;overflow:hidden;overflow:clip;border-radius:28px 28px 0 0;background:var(--c1);color:var(--ink);transition:background-color .5s;--c1:var(--them);--c2:color-mix(in srgb,var(--c1) 88%,#fff);--c3:color-mix(in srgb,var(--c1) 76%,#fff);--ground:var(--me)}
 #welcome[open]{display:flex;flex-direction:column}
 /* The app rests while it is covered. */
 .welcoming .shell{visibility:hidden}
@@ -1336,7 +1336,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 @media(prefers-contrast:more){:root{--veil:#fff;--glass:#fff;--glass-strong:#fff;--muted:#3d2d50}[data-theme=nothing]{--veil:#141216;--glass:#1e1b20;--glass-strong:#141216;--muted:#efe9f1}nav{box-shadow:0 0 0 2px var(--ink)}}
 
 /* Before signing in: what this is, page by page. Each page is one color of sky over one hill, with real parts of the app in between. */
-#intro{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;padding:0;border:0;overflow:hidden;border-radius:28px 28px 0 0;color:var(--ink);background:var(--sky);transition:background-color .45s;--sky:#d7bbff;--on-sky:#2a1140;--hill:#f78b64;--on-hill:#2a1140}
+#intro{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;padding:0;border:0;overflow:hidden;overflow:clip;border-radius:28px 28px 0 0;color:var(--ink);background:var(--sky);transition:background-color .45s;--sky:#d7bbff;--on-sky:#2a1140;--hill:#f78b64;--on-hill:#2a1140}
 #intro[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 #intro::backdrop{background:#000}
 #intro[data-page=keep]{--sky:#ffb79d;--on-sky:#2a1140;--hill:#8636ce;--on-hill:#fff}

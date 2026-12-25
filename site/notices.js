@@ -1,6 +1,7 @@
 "use strict";
 // Notifications for this phone. Off until someone taps the button, and dropped again on sign-out.
-function createNotices(client, { key, preview, open }) {
+// asked() says whether this phone was asked before, and asked(true or false) keeps it.
+function createNotices(client, { key, preview, open, asked }) {
   const box = document.getElementById("notices"), button = document.getElementById("notice-button"), message = document.getElementById("notice-message");
   const choices = document.getElementById("notice-choices"), photo = document.getElementById("notice-photo"), evening = document.getElementById("notice-evening");
   const hour = document.getElementById("notice-hour"), nudge = document.getElementById("notice-nudge"), state = document.getElementById("notice-state");
@@ -13,7 +14,7 @@ function createNotices(client, { key, preview, open }) {
   const app = native.here;
   const able = preview || app || ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
   const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  let owner = null, on = false, working = false, address = null;
+  let owner = null, on = false, working = false, address = null, off = false, starting = Promise.resolve();
 
   function show(text = "") {
     box.hidden = !key && !preview;
@@ -106,6 +107,8 @@ function createNotices(client, { key, preview, open }) {
   async function flip() {
     if (working) return;
     working = true;
+    // Whoever tapped this once knows where it is, so nothing brings it up again.
+    asked(true);
     show(on ? "Turning off…" : "Turning on…");
     let text;
     try {
@@ -135,11 +138,55 @@ function createNotices(client, { key, preview, open }) {
   hour.onchange = () => { clearTimeout(settling); settling = setTimeout(() => { if (owner) void choose(); }, 500); };
   photo.onchange = evening.onchange = nudge.onchange = news.onchange = () => void choose();
 
+  async function begin(id) {
+    owner = id;
+    on = off = false;
+    show();
+    if (preview || !able || !key) return;
+    if (app) {
+      try {
+        // The app's token changes now and then too, and a phone that turned them off in its settings is off here as well.
+        const said = await native.push("quiet");
+        if (owner !== id) return;
+        off = said.state === "off";
+        if (said.state !== "ready" || !said.token) return;
+        await saveAddress("fcm:" + said.token, "fcm", "fcm");
+        address = "fcm:" + said.token;
+        if (owner !== id) return;
+        on = true;
+        await loadChoices();
+        if (owner === id) show();
+      } catch {}
+      return;
+    }
+    if (Notification.permission !== "granted") { off = Notification.permission === "default"; return; }
+    try {
+      // Push services change addresses now and then, so the current one is sent on every start.
+      const found = await subscription();
+      if (owner !== id) return;
+      off = !found;
+      if (!found) return;
+      await save(found);
+      if (owner !== id) return;
+      on = true;
+      await loadChoices();
+      if (owner === id) show();
+    } catch {}
+  }
+
   if (!preview && "serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", ({ data }) => { if (owner && data?.open) open(data.open); });
 
   return {
     // Whether this copy of the app can send notifications at all.
     ready: Boolean(key || preview), sayTime,
+    // Whether this phone can show them. A browser without them gets no question about them.
+    able: able && Boolean(key || preview),
+    // True once for a phone where they are off and nobody was asked: a new phone, or an app that was installed again.
+    async unasked() {
+      if (preview || !able || !key || asked()) return false;
+      await starting;
+      return Boolean(owner) && off && !on && !working && !asked();
+    },
     // From the welcome screens: pick a time and turn everything on in one tap.
     async remind(value) {
       if (!on) await flip();
@@ -154,37 +201,7 @@ function createNotices(client, { key, preview, open }) {
       const { data, error } = await client.functions.invoke("notify", { body: { nudge: true } }).then((result) => result, (failure) => ({ error: failure }));
       return error || !data ? "failed" : data.ok ? "sent" : data.reason;
     },
-    async start(id) {
-      owner = id;
-      on = false;
-      show();
-      if (preview || !able || !key) return;
-      if (app) {
-        try {
-          // The app's token changes now and then too, and a phone that turned them off in its settings is off here as well.
-          const said = await native.push("quiet");
-          if (said.state !== "ready" || !said.token || owner !== id) return;
-          await saveAddress("fcm:" + said.token, "fcm", "fcm");
-          address = "fcm:" + said.token;
-          if (owner !== id) return;
-          on = true;
-          await loadChoices();
-          if (owner === id) show();
-        } catch {}
-        return;
-      }
-      if (Notification.permission !== "granted") return;
-      try {
-        // Push services change addresses now and then, so the current one is sent on every start.
-        const found = await subscription();
-        if (!found || owner !== id) return;
-        await save(found);
-        if (owner !== id) return;
-        on = true;
-        await loadChoices();
-        if (owner === id) show();
-      } catch {}
-    },
+    start(id) { return starting = begin(id); },
     // An ask or an answer. Silent when notifications aren't set up, because the app itself shows both.
     tell(body) { if (!preview && key) void client.functions.invoke("notify", { body }).catch(() => {}); },
     // The other phone hears about the first photo of the day, and then about each one after it. If this fails, the photo is still there when they open the app.
@@ -192,8 +209,10 @@ function createNotices(client, { key, preview, open }) {
     // Before signing out, while the server still knows who this is.
     async leave() {
       if (preview || !able || !key || !app && Notification.permission !== "granted") return;
+      // Signing out turns them off here, so the next sign-in may ask again.
+      if (on) asked(false);
       await Promise.race([turnOff().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 4000))]);
     },
-    clear() { owner = null; on = false; address = null; show(); }
+    clear() { owner = null; on = off = false; address = null; show(); }
   };
 }
