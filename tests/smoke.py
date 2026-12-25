@@ -183,6 +183,9 @@ def days(browser):
     # Choosing some, like the phone's gallery: save two, then delete one of mine and bring it back.
     p.click("#grid-pick")
     expect(p.locator("#grid-bar")).to_be_visible()
+    # The bar sits at the foot of the screen, and the photos fill everything above it.
+    bar, grid = p.locator("#grid-bar").bounding_box(), p.locator("#grid-body").bounding_box()
+    assert bar["height"] < 140 and abs(bar["y"] + bar["height"] - p.viewport_size["height"]) < 2 and abs(grid["y"] + grid["height"] - bar["y"]) < 2, (bar, grid)
     expect(p.locator("#grid-save")).to_be_disabled()
     tiles.nth(0).click()
     tiles.nth(1).click()

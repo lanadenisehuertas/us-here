@@ -1227,6 +1227,8 @@ dialog{border:0;padding:0;color:inherit;background:none}
 #grid-sheet{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page);color:var(--ink);overflow:hidden}
 #grid-sheet::backdrop{background:none}
 #grid-sheet[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+/* Each part keeps its own row, so a hidden empty note never moves the bar into the photos' row. */
+.grid-top{grid-row:1}#grid-empty{grid-row:2}.grid-body{grid-row:3}.grid-bar{grid-row:4}
 .grid-top{position:relative;display:flex;align-items:baseline;gap:10px;min-height:calc(var(--top) + 68px);padding:calc(var(--top) + 24px) 72px 10px 20px}
 .grid-pick{align-self:center;min-height:40px;margin:-4px 0 -4px auto;padding:6px 16px;background:var(--card);color:var(--ink);box-shadow:none;font-size:.9rem}
 .grid-top h2{font-size:1.32rem;letter-spacing:-.02em}
