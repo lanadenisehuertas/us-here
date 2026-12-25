@@ -39,7 +39,7 @@ function readPlace(buffer) {
   });
 }
 // The day it was taken, as the camera's own clock had it.
-function readDay(buffer) {
+function readTakenDay(buffer) {
   return readNotes(buffer, ({ bytes, base, long, rows }) => {
     const pointer = rows(long(4)).get(0x8769), row = pointer === undefined ? undefined : rows(long(pointer + 8)).get(0x9003);
     if (row === undefined) return null;
@@ -52,7 +52,7 @@ async function placeOf(file) {
   try { return readPlace(await file.slice(0, 3e6).arrayBuffer()); } catch { return null; }
 }
 async function dayOf(file) {
-  try { return readDay(await file.slice(0, 3e6).arrayBuffer()); } catch { return null; }
+  try { return readTakenDay(await file.slice(0, 3e6).arrayBuffer()); } catch { return null; }
 }
 // About a meter. The map belongs to the two of them alone, so a photo stands where it was taken.
 const precisely = (coords) => coords && coords.map((value) => Math.round(value * 1e5) / 1e5);
@@ -85,4 +85,4 @@ function locationHelp(problem, agent = navigator.userAgent) {
   if (problem === "rough") return iphone ? "It’s only a rough spot. In Settings, open Privacy & Security, Location Services, Safari Websites and turn on Precise Location." : "It’s only a rough spot. In Settings, open Location, App permissions, Chrome and turn on precise location.";
   return iphone ? "Location is off. In Settings, open Privacy & Security, Location Services, Safari Websites and pick While Using the App." : "Location is off. Hold the app’s icon, open App info, Permissions, Location and allow it. Check Chrome there too.";
 }
-if (typeof module !== "undefined") module.exports = { readPlace, readDay, precisely, hereNow, locationHelp };
+if (typeof module !== "undefined") module.exports = { readPlace, readTakenDay, precisely, hereNow, locationHelp };

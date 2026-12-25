@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readMapSpot, readPlanLink } = require("../site/plan-links.js");
-const { readDay } = require("../site/whereabouts.js");
+const { readTakenDay: readDay } = require("../site/whereabouts.js");
 
 test("a long map link gives its name and its spot", () => {
   assert.deepEqual(readMapSpot("https://www.google.com/maps/place/Sample+Park/@14.5,121.1,17z/data=!3m1!3d14.51!4d121.11"), { name: "Sample Park", coords: [14.51, 121.11] });
