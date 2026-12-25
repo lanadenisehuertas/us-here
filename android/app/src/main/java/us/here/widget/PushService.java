@@ -52,7 +52,7 @@ public final class PushService extends FirebaseMessagingService {
         return clean.length() > 200 ? clean.substring(0, 199) + "…" : clean;
     }
     static void show(Context context, String title, String body, String tag, String open) {
-        String place = PLACES.contains(open) ? open : "today", said = clip(title, "Us, Here"), more = clip(body, "Open the app to see.");
+        String place = open != null && PLACES.contains(open) ? open : "today", said = clip(title, "Us, Here"), more = clip(body, "Open the app to see.");
         String key = tag == null || tag.isEmpty() ? "us-here" : tag.length() > 60 ? tag.substring(0, 60) : tag;
         channel(context);
         Intent go = new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE_URL + "#open=" + place), context, AppActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
