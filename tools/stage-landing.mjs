@@ -17,7 +17,8 @@ export function stageLanding(folder, siteUrl) {
   if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, marker))) throw new Error("That folder holds something else: " + out);
   // The folder itself stays, because a local server may be showing it.
   mkdirSync(out, { recursive: true });
-  for (const name of readdirSync(out)) rmSync(join(out, name), { recursive: true, force: true });
+  // .vercel links the folder to its project online, so the next publish goes to the same address.
+  for (const name of readdirSync(out)) if (name !== ".vercel") rmSync(join(out, name), { recursive: true, force: true });
   writeFileSync(join(out, marker), "");
   // feel.js finds its sounds beside itself.
   const used = new Set(["vendor/OFL-gabarito.txt", "vendor/OFL-doto.txt", "sounds/boop.mp3", "sounds/ping.mp3", "sounds/README.md"]);
