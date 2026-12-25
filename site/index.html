@@ -383,8 +383,8 @@
       <button id="ask-photo" type="button" class="wide" data-icon="camera">Today’s photo</button>
       <h3>Or remind them</h3>
       <div id="ask-tells" class="ask-grid"></div>
-      <form id="ask-form"><label for="ask-own">Or in your own words</label><span class="with-button"><button id="ask-emoji" type="button" class="emoji-pick round" aria-expanded="false" aria-controls="ask-emojis"></button><input id="ask-own" maxlength="74" autocomplete="off" enterkeyhint="send" placeholder="Back rub, please"><button type="submit">Send</button></span>
-        <div id="ask-emojis" class="emoji-row" role="group" aria-label="Pick an emoji" hidden></div></form>
+      <form id="ask-form"><label for="ask-own">Or in your own words</label><span class="with-button"><span class="emoji-pick"><input id="ask-emoji" placeholder=" " autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Emoji" aria-describedby="ask-emoji-how"><i data-icon="smile"></i></span><input id="ask-own" maxlength="68" autocomplete="off" enterkeyhint="send" placeholder="Back rub, please"><button type="submit">Send</button></span>
+        <p id="ask-emoji-how" class="quiet" role="status" hidden></p></form>
       <div id="ask-lately"><h3>Still open</h3><ul id="ask-list" class="removed-list"></ul></div>
       <button type="button" class="all" data-past="ask" data-icon="next">All asks</button>
     </div>

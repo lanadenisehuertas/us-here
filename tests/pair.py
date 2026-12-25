@@ -212,7 +212,7 @@ def today(a, b):
 def asks(a, b):
     a.p.click("#open-ask")
     a.p.fill("#ask-own", "Back rub")
-    a.p.click('#ask-form button[type="submit"], #ask-form button')
+    a.p.click('#ask-form button[type="submit"]')
     expect(a.p.locator("#ask-own")).to_have_value("")
     a.close("#ask-sheet")
     b.until("() => document.querySelector('#open-ask').dataset.state !== 'idle' || document.querySelector('#answer-sheet').open")

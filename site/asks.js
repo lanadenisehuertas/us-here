@@ -18,9 +18,11 @@ const askKinds = {
 };
 // A wish stands on the color of whoever has it.
 const wishGround = (own) => own ? "var(--me-tile)" : "var(--them-tile)";
-// An ask in their own words can lead with an emoji: picked, typed first, or guessed from the words. It is kept as the first thing in the text,
+// An ask in their own words can lead with an emoji: picked on the keyboard, typed first, or guessed from the words. It is kept as the first thing in the text,
 // so nothing new is stored and an older phone shows it as part of the words.
-const leadEmoji = /^(\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic}\uFE0F?)*)\s*/u;
+// Whatever an emoji keyboard types: flags, numbers in a box, skin tones, families, and the flags made of hidden letters.
+const emojiShape = String.raw`(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|[\u{E0020}-\u{E007F}]|\u200D\p{Extended_Pictographic})*)`;
+const leadEmoji = new RegExp("^(" + emojiShape + ")\\s*", "u"), everyEmoji = new RegExp(emojiShape, "gu");
 const askEmoji = (body) => leadEmoji.exec(body ?? "")?.[1] ?? "";
 const askText = (body) => (body ?? "").replace(leadEmoji, "");
 const emojiWords = [
@@ -270,33 +272,39 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     button.disabled = false;
     button.hidden = !photo.missing();
   };
-  // The emoji beside their own words: it follows the words until they pick one. Picking "Guess" hands it back to the words.
+  // The emoji beside their own words. It follows the words until one is typed there, and an empty field follows them again.
+  // No page can open the emoji keys by itself, so the line below says where they are.
   const emojiPick = (() => {
-    const button = byId("ask-emoji"), row = byId("ask-emojis"), input = byId("ask-own");
-    let chosen = null;
-    const shown = () => askEmoji(input.value) || (chosen ?? guessEmoji(input.value));
+    const field = byId("ask-emoji"), how = byId("ask-emoji-how"), input = byId("ask-own");
+    let chosen = null, before = "";
+    const shown = () => chosen ?? (askEmoji(input.value) || guessEmoji(input.value));
     function draw() {
-      const emoji = shown();
-      button.innerHTML = emoji ? '<span aria-hidden="true">' + emoji + "</span>" : icon("smile");
-      button.setAttribute("aria-label", emoji ? "Emoji " + emoji + (chosen ? "" : ", from your words") + ". Change it" : "Add an emoji");
-      for (const one of row.querySelectorAll("[data-emoji]")) one.setAttribute("aria-pressed", String(one.dataset.emoji === (chosen ?? "")));
+      field.value = before = shown();
+      field.setAttribute("aria-label", field.value && !chosen ? "Emoji, from your words" : "Emoji");
     }
-    const choices = ["❤️", "🤗", "💋", "🥺", "🙏", "😴", "💆", "🍕", "☕", "🍦", "🍜", "🍷", "🎬", "🎵", "🎮", "🛁", "🚗", "🛍️", "💐", "🎁", "📸", "☔", "🐶", "😂"];
-    const guess = action("Guess", () => { chosen = null; feel.play("tap"); draw(); }, "emoji-guess");
-    guess.dataset.emoji = "";
-    row.replaceChildren(guess, ...choices.map((emoji) => {
-      const one = action(emoji, () => { chosen = emoji; feel.play("pick"); draw(); open(false); input.focus({ preventScroll: true }); }, "emoji-one");
-      one.dataset.emoji = emoji;
-      return one;
-    }));
-    function open(on) { row.hidden = !on; button.setAttribute("aria-expanded", String(on)); }
-    button.onclick = () => { feel.play("tap"); open(row.hidden); };
-    input.addEventListener("input", () => { if (!input.value) chosen = null; draw(); });
+    function keep(emoji) { chosen = emoji; field.value = before = emoji ?? ""; }
+    field.addEventListener("focus", () => { how.textContent = "Any emoji from your keyboard. Leave it empty and it follows your words."; how.hidden = false; field.select(); });
+    field.addEventListener("blur", () => { how.hidden = true; draw(); });
+    field.addEventListener("input", () => {
+      const typed = field.value.match(everyEmoji) ?? [], old = typed.indexOf(before);
+      if (!field.value.trim()) return keep(null);
+      // Typed beside the one that was there, on either side of it, the new one wins.
+      if (typed.length > 1 && old >= 0) typed.splice(old, 1);
+      const emoji = typed[typed.length - 1];
+      if (!emoji || [...emoji].length > 10) { field.value = before; how.textContent = "Only an emoji fits here. Tap the smiley key on your keyboard."; return; }
+      keep(emoji);
+      feel.play("pick");
+      if (!input.value) input.focus({ preventScroll: true });
+    });
+    input.addEventListener("input", draw);
     draw();
     return {
-      // What is sent: the words, led by the emoji unless they typed one first themselves.
-      body(text) { const emoji = shown(); return emoji && !askEmoji(text) ? emoji + " " + text : text; },
-      reset() { chosen = null; open(false); draw(); }
+      // What is sent: the words, led by the emoji. One that was picked takes the place of one typed first.
+      body(text) {
+        const emoji = shown(), words = chosen ? askText(text) || text : text;
+        return emoji && emoji !== askEmoji(words) ? emoji + " " + words : words;
+      },
+      reset() { chosen = null; draw(); }
     };
   })();
   byId("ask-form").addEventListener("submit", (event) => {

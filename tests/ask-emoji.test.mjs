@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../site/asks.js", import.meta.url), "utf8");
-const part = source.slice(source.indexOf("const leadEmoji"), source.indexOf("// The emoji is drawn"));
+const part = source.slice(source.indexOf("const emojiShape"), source.indexOf("// The emoji is drawn"));
 const { askEmoji, askText, guessEmoji } = vm.runInNewContext(part + ";({ askEmoji, askText, guessEmoji })");
 
 test("the words suggest an emoji, and only whole words count", () => {
@@ -29,5 +29,7 @@ test("an emoji typed first is the ask's own, and the words are what follows", ()
   assert.equal(askEmoji("👍🏽 ok"), "👍🏽");
   assert.equal(askEmoji("tacos 🌮"), "");
   assert.equal(askEmoji("1 more"), "");
+  // Everything an emoji keyboard has: flags, flags made of hidden letters, boxed numbers, families.
+  for (const emoji of ["🇵🇭", "🏴󠁧󠁢󠁷󠁬󠁳󠁿", "1️⃣", "👨‍👩‍👧‍👦", "👩🏽‍❤️‍💋‍👨🏽"]) assert.deepEqual([askEmoji(emoji + " us"), askText(emoji + " us")], [emoji, "us"]);
   assert.equal(askText("tacos"), "tacos");
 });
