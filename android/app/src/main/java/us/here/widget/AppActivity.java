@@ -22,6 +22,8 @@ import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -120,6 +122,19 @@ public final class AppActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 trusted = ours(Uri.parse(url));
             }
+            // The very first start with no connection has nothing saved yet. Later starts open from what the site keeps on the phone.
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame() && ours(request.getUrl())) offline(view);
+            }
+            // A phone short on memory can stop the page's own process. Without this the whole app would close; now it opens the page again.
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != web) return true;
+                ((android.view.ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                web = null;
+                if (!isFinishing()) recreate();
+                return true;
+            }
         });
         view.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -148,6 +163,14 @@ public final class AppActivity extends Activity {
             Toast.makeText(this, "Use Save inside the app to keep this.", Toast.LENGTH_SHORT).show());
     }
 
+    /** A plain page of the app's own, in the site's colors, with one way out: trying again. The bridge stays shut here. */
+    private void offline(WebView view) {
+        String page = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;min-height:100vh;display:grid;place-content:center;gap:20px;"
+            + "padding:32px;background:#8636CE;color:#fff;font:600 20px/1.35 sans-serif;text-align:center'><p style='margin:0'>No connection yet.<br>Us, Here opens once you're online.</p>"
+            + "<a href='us-here://again' style='justify-self:center;padding:14px 26px;border-radius:999px;background:#fff;color:#2b1240;text-decoration:none'>Try again</a></body>";
+        view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
+    }
+
     /** What happens to an address the page wants to open. True means this app handled it and the web view stays put. */
     boolean route(Uri link, boolean main) {
         if (link == null) return true;
@@ -155,6 +178,10 @@ public final class AppActivity extends Activity {
         if (ours(link)) return false;
         if ("blob".equals(scheme) || "data".equals(scheme) || "about".equals(scheme)) return main;
         if (!main) return true;
+        if ("us-here".equals(scheme) && "again".equals(link.getHost())) {
+            web.loadUrl(BuildConfig.SITE_URL);
+            return true;
+        }
         if ("us-here".equals(scheme)) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, link, this, MainActivity.class)); } catch (ActivityNotFoundException none) { Log.w("UsHere", "No widgets page"); }
             return true;
@@ -181,6 +208,8 @@ public final class AppActivity extends Activity {
         if (old != null) for (File file : old) if (file.lastModified() < System.currentTimeMillis() - 86_400_000L && !file.delete()) Log.w("UsHere", "An old photo stayed");
         shot = CameraFiles.forFile(this, new File(folder, "photo-" + System.currentTimeMillis() + ".jpg"));
         Intent take = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, shot);
+        // The page asks for the front camera for the photo of the day. Camera apps read one of these names, if any.
+        take.putExtra("android.intent.extras.CAMERA_FACING", 1).putExtra("android.intent.extras.LENS_FACING_FRONT", 1).putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
         take.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         take.setClipData(ClipData.newRawUri("photo", shot));
         return take;
@@ -194,7 +223,8 @@ public final class AppActivity extends Activity {
         Uri taken = shot;
         shot = null;
         if (result != RESULT_OK) { callback.onReceiveValue(null); return; }
-        if (taken != null) { callback.onReceiveValue(new Uri[] { taken }); return; }
+        // Some camera apps answer yes and write nothing. Then there is no photo, not an empty one.
+        if (taken != null) { callback.onReceiveValue(new File(new File(getCacheDir(), "camera"), taken.getLastPathSegment()).length() > 0 ? new Uri[] { taken } : null); return; }
         List<Uri> chosen = new ArrayList<>();
         if (data != null && data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) chosen.add(data.getClipData().getItemAt(i).getUri());
         else if (data != null && data.getData() != null) chosen.add(data.getData());
@@ -214,6 +244,7 @@ public final class AppActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (web == null) return;
         if (take(intent)) return;
         Uri asked = intent.getData();
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && ours(asked)) web.loadUrl(asked.toString());
@@ -228,7 +259,7 @@ public final class AppActivity extends Activity {
             Backend.LINE.execute(() -> {
                 String held = readShared(stream, type);
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
+                    if (isDestroyed() || web == null) return;
                     shared = held;
                     web.loadUrl(BuildConfig.SITE_URL + "?shared=" + System.currentTimeMillis() + "#share=" + (held == null ? "unsupported" : "photo"));
                 });
@@ -259,19 +290,19 @@ public final class AppActivity extends Activity {
     }
 
     private void back() {
-        if (web.canGoBack()) web.goBack();
+        if (web != null && web.canGoBack()) web.goBack();
         else moveTaskToBack(true);
     }
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() { back(); }
 
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onPause() { if (web != null) web.onPause(); super.onPause(); }
     @Override protected void onStop() { super.onStop(); PairWidget.freshen(getApplicationContext(), 2000); }
     @Override protected void onDestroy() {
         for (Saving saving : savings.values()) saving.drop();
         savings.clear();
-        web.destroy();
+        if (web != null) web.destroy();
         super.onDestroy();
     }
 

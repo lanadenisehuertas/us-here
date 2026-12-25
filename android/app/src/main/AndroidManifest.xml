@@ -18,7 +18,7 @@
         android:theme="@style/Dots">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <!-- The site, drawn by the app's own web view. One copy at a time: shares and links come to the one that is open. -->
-        <activity android:name=".AppActivity" android:exported="true" android:theme="@style/App" android:launchMode="singleTask"
+        <activity android:name=".AppActivity" android:exported="true" android:theme="@style/App" android:launchMode="singleTask" android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:windowSoftInputMode="adjustResize">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
