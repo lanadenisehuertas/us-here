@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
 import android.view.WindowInsets;
@@ -44,6 +45,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
 import org.json.JSONObject;
 
 /**
@@ -52,7 +55,7 @@ import org.json.JSONObject;
  * open here: every other link goes to the phone's browser or the app it belongs to, and us-here:// goes to the widgets page.
  */
 public final class AppActivity extends Activity {
-    static final int PICK = 1, PLACE = 2, WRITE = 3;
+    static final int PICK = 1, PLACE = 2, WRITE = 3, PUSH = 4;
     /** A shared photo larger than this is left out: it would not fit through the page's bridge in one piece. */
     static final int MOST_SHARED = 25 * 1024 * 1024;
 
@@ -233,6 +236,12 @@ public final class AppActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == PUSH) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) pushToken(true);
+            // Asked twice and refused, the phone stops showing the question. Then only its settings can allow them.
+            else pushReply("blocked", shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ? "" : "settings", null);
+            return;
+        }
         if (request != PLACE || placing == null) return;
         boolean yes = false;
         for (int result : results) yes |= result == PackageManager.PERMISSION_GRANTED;
@@ -240,6 +249,48 @@ public final class AppActivity extends Activity {
         placing = null;
     }
     private boolean allowed(String permission) { return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
+
+    /**
+     * Notifications. "quiet" only reports how things are, "ask" asks the phone for permission first. The answer goes to
+     * window.usHerePush: ready with a token, off, blocked, or none with a reason (setup: this copy has no Firebase settings, token: no answer from Google).
+     */
+    private void pushStart(boolean ask) {
+        if (FirebaseApp.getApps(this).isEmpty()) { pushReply("none", "setup", null); return; }
+        if (!ask && !FirebaseMessaging.getInstance().isAutoInitEnabled()) { pushReply("off", "", null); return; }
+        PushService.channel(this);
+        if (Build.VERSION.SDK_INT >= 33 && !allowed(Manifest.permission.POST_NOTIFICATIONS)) {
+            if (ask) requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PUSH);
+            else pushReply("blocked", "", null);
+            return;
+        }
+        pushToken(ask);
+    }
+    private void pushToken(boolean ask) {
+        if (!PushService.shown(this)) { pushReply("blocked", "settings", null); return; }
+        FirebaseMessaging messaging = FirebaseMessaging.getInstance();
+        if (ask) messaging.setAutoInitEnabled(true);
+        messaging.getToken().addOnCompleteListener(done -> {
+            String token = done.isSuccessful() ? done.getResult() : null;
+            if (token == null || token.isEmpty()) Log.w("UsHere", "No notification token", done.getException());
+            pushReply(token == null || token.isEmpty() ? "none" : "ready", token == null || token.isEmpty() ? "token" : "", token);
+        });
+    }
+    private void pushReply(String state, String reason, String token) {
+        // Only the site's own page hears the token.
+        if (web == null || !trusted) return;
+        try {
+            JSONObject said = new JSONObject().put("state", state).put("reason", reason);
+            if (token != null) said.put("token", token);
+            web.evaluateJavascript("window.usHerePush&&window.usHerePush(" + JSONObject.quote(said.toString()) + ")", null);
+        } catch (Exception failed) { Log.w("UsHere", "Couldn't answer the page"); }
+    }
+    private void noticeSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (ActivityNotFoundException none) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        }
+    }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -408,6 +459,17 @@ public final class AppActivity extends Activity {
         @JavascriptInterface public void drop(String token) {
             Saving saving = savings.remove(token);
             if (saving != null) saving.drop();
+        }
+        @JavascriptInterface public void pushOn(String mode) {
+            if (trusted) runOnUiThread(() -> pushStart("ask".equals(mode)));
+        }
+        @JavascriptInterface public void pushOff() {
+            if (!trusted || FirebaseApp.getApps(AppActivity.this).isEmpty()) return;
+            FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+            FirebaseMessaging.getInstance().deleteToken();
+        }
+        @JavascriptInterface public void pushSettings() {
+            if (trusted) runOnUiThread(AppActivity.this::noticeSettings);
         }
         @JavascriptInterface public String takeShare() {
             if (!trusted) return "";

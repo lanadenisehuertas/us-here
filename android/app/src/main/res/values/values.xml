@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Us, Here</string>
+    <string name="notices">From your person</string>
+    <string name="notices_about">Photos, asks, plans and reminders. Never a photo or their own words.</string>
     <string name="widgets">Widgets</string>
     <string name="widget_name">Us, Here</string>
     <string name="widget_about">Today’s two photos and your next date.</string>

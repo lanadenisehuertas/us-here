@@ -7,6 +7,17 @@ def site = new URI(config.siteUrl.trim().replaceAll('/+$', '') + '/')
 if (site.scheme != 'https') throw new GradleException('siteUrl has to start with https://')
 def origin = 'https://' + site.rawAuthority
 def text = { value -> '"' + groovy.json.JsonOutput.toJson(value).replace('"', '\\"') + '"' }
+// Notifications in the app come through Firebase. Its settings come from google-services.json, downloaded from the Firebase project
+// and kept off GitHub. Without the file the app still builds and works, and says that this copy can't show notifications.
+def firebase = [:]
+def firebaseFile = rootProject.file('google-services.json')
+if (firebaseFile.exists()) {
+    def read = new groovy.json.JsonSlurper().parse(firebaseFile)
+    def client = read.client.find { it.client_info.android_client_info.package_name == 'us.here.app' }
+    if (client == null) throw new GradleException('google-services.json has no Android app named us.here.app. Add one in the Firebase project.')
+    firebase = [google_app_id: client.client_info.mobilesdk_app_id, gcm_defaultSenderId: read.project_info.project_number,
+        google_api_key: client.api_key[0].current_key, project_id: read.project_info.project_id]
+}
 
 android {
     namespace 'us.here.widget'
@@ -23,6 +34,7 @@ android {
         manifestPlaceholders = [siteUrl: site.toString(), siteHost: site.host]
         // The site names this app in .well-known/assetlinks.json, and this app names the site back.
         // The second relation lets a phone offer the password it saved for the site in the widgets page, too.
+        firebase.each { name, value -> resValue 'string', name, value.toString() }
         resValue 'string', 'asset_statements', text([[relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'], target: [namespace: 'web', site: origin]]])
     }
     buildFeatures { buildConfig true; resValues true }
@@ -37,6 +49,7 @@ android {
 }
 
 dependencies {
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.18.1'
 }

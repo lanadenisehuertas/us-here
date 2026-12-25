@@ -16,7 +16,7 @@ grant usage on schema public,auth,storage to authenticated,anon; grant select,in
 create publication supabase_realtime;
 -- As on Supabase: everything new in public starts out open to the API roles, and each file has to close it again.
 create role supabase_auth_admin; alter default privileges in schema public grant all on tables to anon,authenticated,service_role; alter default privileges in schema public grant all on functions to anon,authenticated,service_role;`);
-for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4','notices-4']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
+for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4','notices-4','notices-5']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
 console.log('migrations ok');
 await db.exec(`insert into auth.users values('${A}'),('${B}'),('${C}'); insert into gallery_members values('${A}'),('${B}');`);
 const day=(await db.query(`select (now() at time zone 'Asia/Manila')::date::text d`)).rows[0].d;
@@ -114,6 +114,10 @@ const phone=(n)=>`select save_notice_device('https://web.push.apple.com/${n}','$
 await db.exec(`reset role; update daily_photos set removed_at=null; delete from day_shots; delete from daily_photos where day='${day}'; insert into daily_photos(day,user_id,photo_path) values('${day}','${A}','${p(A,1)}'); update plans set removed_at=now()`);
 r=await as(C,phone('c'));ok('outsider cannot add a phone',/Invite/.test(r),r);
 r=await as(B,`select save_notice_device('http://web.push.apple.com/x','${'k'.repeat(87)}','${'a'.repeat(22)}')`);ok('phone address must be https',/check/.test(r),r);
+// The Android app's phone is a Firebase token. Its keys are the word fcm, and nothing else passes for one.
+r=await as(B,`select save_notice_device('fcm:${'t'.repeat(40)}:${'u'.repeat(100)}','fcm','fcm')`);ok('the Android app can save its phone',Array.isArray(r),r);
+r=await as(B,`select drop_notice_device('fcm:${'t'.repeat(40)}:${'u'.repeat(100)}')`);ok('and drop it again',Array.isArray(r),r);
+for(const [address,key] of [[`fcm:${'t'.repeat(40)}`,'k'.repeat(87)],['fcm:short','fcm'],[`fcm:${'t'.repeat(40)}/../x`,'fcm'],[`https://fcm.googleapis.com/x`,'fcm']]){r=await as(B,`select save_notice_device('${address}','${key}','fcm')`);ok('a wrong app phone is refused: '+address.slice(0,20),/check/.test(r),r);}
 r=await server(`select * from claim_photo_notice('${A}')`);ok('nothing to send without a phone',r.length===0,r);
 for(let i=1;i<=6;i++)await as(B,phone('b'+i));
 r=await as(A,`select * from notice_devices`);ok('phones are unreadable',/denied/.test(r),r);

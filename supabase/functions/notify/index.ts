@@ -3,6 +3,7 @@
 // and after anything else they send: a song, a plan, a promise, an answer, a note, a new outfit or album photos.
 // A scheduled job calls it every five minutes for the reminders and for asks set for later.
 // Secrets: PUSH_PUBLIC_KEY, PUSH_PRIVATE_KEY, PUSH_SITE (the app's https address) and NOTIFY_SECRET.
+// The Android app's phones go through Firebase instead, with FCM_SERVICE_ACCOUNT: the service account file from the Firebase project, whole.
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import * as webpush from "npm:web-push@4.0.0";
 
@@ -83,6 +84,64 @@ export function newsNotice(name: string, kind: string, ref: string, row: News): 
   }
 }
 
+// The Android app draws the site in a web view, which can't take web pushes, so its phones get the same notice through Firebase.
+// A phone of the app is saved as "fcm:" and its token. Google wants a signed request for a short-lived key first, kept until it runs out.
+type Account = { project_id: string; client_email: string; private_key: string };
+export function firebaseAccount(text: string | undefined): Account | null {
+  try {
+    const found = JSON.parse(text ?? "null");
+    return found && /^[a-z0-9-]{4,40}$/.test(found.project_id) && /^[^@\s]+@[\w.-]+$/.test(found.client_email) && /-----BEGIN PRIVATE KEY-----/.test(found.private_key) ? found : null;
+  } catch {
+    return null;
+  }
+}
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+let googleKey: { token: string; until: number; who: string } | null = null;
+async function googleToken(account: Account) {
+  if (googleKey && googleKey.who === account.client_email && googleKey.until > Date.now() + 60_000) return googleKey.token;
+  const now = Math.floor(Date.now() / 1000), words = new TextEncoder();
+  const part = (value: unknown) => base64url(words.encode(JSON.stringify(value)));
+  const unsigned = part({ alg: "RS256", typ: "JWT" }) + "." + part({ iss: account.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 });
+  const der = Uint8Array.from(atob(account.private_key.replace(/-----[A-Z ]+-----|\s/g, "")), (letter) => letter.charCodeAt(0));
+  const signer = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer, words.encode(unsigned)));
+  const reply = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, redirect: "error", signal: AbortSignal.timeout(10_000),
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: unsigned + "." + base64url(signature) })
+  });
+  if (!reply.ok) { await reply.body?.cancel(); throw new Error("google " + reply.status); }
+  const { access_token: token, expires_in: lasts } = await reply.json();
+  if (typeof token !== "string") throw new Error("google");
+  googleKey = { token, until: Date.now() + Math.min(Number(lasts) || 3600, 3600) * 1000, who: account.client_email };
+  return token;
+}
+// Sent as data, so the app draws it itself: its own icon, color and tag, and a tap opens the right place.
+export async function sendToApp(phone: Phone, notice: Notice): Promise<"sent" | "gone" | "failed"> {
+  const account = firebaseAccount(Deno.env.get("FCM_SERVICE_ACCOUNT"));
+  const token = phone.endpoint.slice(4);
+  if (!account || !/^[A-Za-z0-9_:-]{20,500}$/.test(token)) return "failed";
+  const message = { message: { token, data: { title: notice.title, body: notice.body, tag: notice.tag, open: notice.open }, android: { priority: "HIGH", ttl: "14400s", collapse_key: notice.tag.slice(0, 60) } } };
+  const push = async () => {
+    const reply = await fetch("https://fcm.googleapis.com/v1/projects/" + account.project_id + "/messages:send", {
+      method: "POST", headers: { authorization: "Bearer " + await googleToken(account), "content-type": "application/json" }, body: JSON.stringify(message), redirect: "error", signal: AbortSignal.timeout(10_000)
+    });
+    const said = reply.ok ? "" : await reply.text().catch(() => "");
+    if (reply.ok) await reply.body?.cancel();
+    return { status: reply.status, said };
+  };
+  // One more try if the service stumbles, or if the short-lived key ran out early.
+  let reply = await push().catch(() => null);
+  if (!reply || reply.status >= 500 || reply.status === 401) {
+    if (reply?.status === 401) googleKey = null;
+    reply = await push();
+  }
+  if (reply.status === 200) return "sent";
+  // The app was removed, or the phone made a new token: this one will never work again.
+  if (reply.status === 404 || /UNREGISTERED|registration token is not a valid/i.test(reply.said)) return "gone";
+  console.error("notify", "app", reply.status);
+  return "failed";
+}
+
 // Compares without giving away how much of a guess was right.
 async function same(first: string, second: string) {
   const [a, b] = await Promise.all([first, second].map(async (text) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))));
@@ -155,6 +214,12 @@ export async function handle(request: Request): Promise<Response> {
   }
 
   const results = await Promise.all(phones.map(async ({ phone, notice }) => {
+    if (phone.endpoint.startsWith("fcm:")) {
+      const said = await sendToApp(phone, notice).catch(() => "failed");
+      if (said === "gone") await server.rpc("forget_notice_device", { p_endpoint: phone.endpoint, p_key: phone.p256dh });
+      else if (said === "failed") console.error("notify", "app failed");
+      return said === "sent";
+    }
     if (!trusted(phone.endpoint)) return false;
     try {
       const details = webpush.generateRequestDetails({ endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } }, JSON.stringify(notice),

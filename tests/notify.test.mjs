@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
-const stand = globalThis.stand = { calls: [], rows: {}, person: { id: "me" }, sent: [] };
+const stand = globalThis.stand = { calls: [], rows: {}, person: { id: "me" }, sent: [], app: [], google: [] };
 const modules = {
   "supabase-js": "export const createClient = (url, key) => ({ auth: { getUser: async () => stand.person ? { data: { user: stand.person }, error: null } : { data: { user: null }, error: {} } }, rpc: async (name, args) => { stand.calls.push([name, args, key]); return { data: stand.rows[name] ?? [], error: null }; } });",
   "web-push": "export const generateRequestDetails = (phone, body, options) => ({ endpoint: phone.endpoint, body, headers: { TTL: options.TTL, 'Content-Length': 1 } });"
@@ -17,8 +17,16 @@ registerHooks({
 const secret = "a-long-enough-test-secret-value";
 const env = { SUPABASE_URL: "https://project.test", SUPABASE_SECRET_KEYS: '{"default":"server-key"}', NOTIFY_SECRET: secret, PUSH_PUBLIC_KEY: "p", PUSH_PRIVATE_KEY: "q", PUSH_SITE: "https://app.test" };
 globalThis.Deno = { env: { get: (name) => env[name] }, serve() {} };
-let status = 201;
-globalThis.fetch = async (url, options) => { stand.sent.push([url, JSON.parse(options.body)]); return new Response(null, { status }); };
+let status = 201, appStatus = 200;
+globalThis.fetch = async (url, options) => {
+  if (url === "https://oauth2.googleapis.com/token") { stand.google.push(String(options.body)); return Response.json({ access_token: "google-key", expires_in: 3600 }); }
+  if (String(url).startsWith("https://fcm.googleapis.com/v1/")) {
+    stand.app.push([url, options.headers.authorization, JSON.parse(options.body)]);
+    return new Response(appStatus === 200 ? "{}" : '{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}', { status: appStatus });
+  }
+  stand.sent.push([url, JSON.parse(options.body)]);
+  return new Response(null, { status });
+};
 const { handle, trusted, photoNotice, eveningNotice, nudgeNotice, askNotice, answerNotice } = await import("../supabase/functions/notify/index.ts");
 const call = async (headers, body = "{}") => { stand.calls = []; stand.sent = []; const reply = await handle(new Request("https://project.test/functions/v1/notify", { method: "POST", headers, body })); return [reply.status, await reply.json()]; };
 const phone = (host) => ({ endpoint: "https://" + host + "/x", p256dh: "k", auth: "a" });
@@ -57,6 +65,42 @@ test("the scheduler sends evenings, and a phone that is gone is forgotten", asyn
   assert.deepEqual(await call({ "x-notify-secret": secret }), [200, { sent: 0 }]);
   assert.equal(stand.sent.length, 2);
   status = 201;
+});
+
+test("the Android app's phones go through Firebase, signed with the service account", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const der = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+  const app = { endpoint: "fcm:" + "t".repeat(30) + ":" + "u".repeat(120), p256dh: "fcm", auth: "fcm" };
+  stand.rows.claim_photo_notice = [{ ...app, from_name: "Sam", both_in: true }, { ...phone("web.push.apple.com"), from_name: "Sam", both_in: true }];
+  // Without the service account the app's phone is skipped, and the rest still go out.
+  stand.app = [];
+  assert.deepEqual(await call({ authorization: "Bearer me" }), [200, { ok: true }]);
+  assert.deepEqual([stand.app.length, stand.sent.length], [0, 1]);
+  env.FCM_SERVICE_ACCOUNT = JSON.stringify({ project_id: "us-here-test", client_email: "push@us-here-test.iam.gserviceaccount.com", private_key: "-----BEGIN PRIVATE KEY-----\n" + der.match(/.{1,64}/g).join("\n") + "\n-----END PRIVATE KEY-----\n" });
+  assert.deepEqual(await call({ authorization: "Bearer me" }), [200, { ok: true }]);
+  const [url, key, body] = stand.app[0];
+  assert.equal(url, "https://fcm.googleapis.com/v1/projects/us-here-test/messages:send");
+  assert.equal(key, "Bearer google-key");
+  assert.deepEqual(body.message.data, { title: "Sam is in.", body: "Both photos are here.", tag: "photo", open: "today" });
+  assert.equal(body.message.token, app.endpoint.slice(4));
+  assert.equal(body.message.android.priority, "HIGH");
+  // The request for Google's key is signed with the account's own key.
+  const assertion = new URLSearchParams(stand.google[0]).get("assertion").split("."), read = (part) => Buffer.from(part, "base64url");
+  assert.equal(JSON.parse(read(assertion[1])).iss, "push@us-here-test.iam.gserviceaccount.com");
+  assert.ok(await crypto.subtle.verify("RSASSA-PKCS1-v1_5", pair.publicKey, read(assertion[2]), new TextEncoder().encode(assertion[0] + "." + assertion[1])));
+  // Google's key is kept, so the next notice doesn't ask again.
+  await call({ authorization: "Bearer me" });
+  assert.equal(stand.google.length, 1);
+  // A phone whose app is gone is forgotten. A broken account file sends nothing and breaks nothing.
+  appStatus = 404;
+  await call({ authorization: "Bearer me" });
+  assert.deepEqual(stand.calls.at(-1).slice(0, 2), ["forget_notice_device", { p_endpoint: app.endpoint, p_key: "fcm" }]);
+  appStatus = 200;
+  env.FCM_SERVICE_ACCOUNT = "{not json";
+  stand.app = [];
+  assert.deepEqual(await call({ authorization: "Bearer me" }), [200, { ok: true }]);
+  assert.deepEqual([stand.app.length, stand.sent.length], [0, 1]);
+  delete env.FCM_SERVICE_ACCOUNT;
 });
 
 test("the words fit each case", () => {

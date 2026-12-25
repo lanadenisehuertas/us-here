@@ -9,9 +9,11 @@ function createNotices(client, { key, preview, open }) {
   const sayTime = (value) => { const [on, past] = value.split(":").map(Number); return (on % 12 || 12) + (past ? ":" + String(past).padStart(2, "0") : "") + (on < 12 ? " AM" : " PM"); };
   hour.value = "19:00";
   let kept = hour.value;
-  const able = preview || ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
+  // The Android app draws the page in a web view, which has no web pushes: there the app gets them through Firebase.
+  const app = native.here;
+  const able = preview || app || ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
   const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  let owner = null, on = false, working = false;
+  let owner = null, on = false, working = false, address = null;
 
   function show(text = "") {
     box.hidden = !key && !preview;
@@ -22,10 +24,32 @@ function createNotices(client, { key, preview, open }) {
     state.textContent = !on ? "Off" : evening.checked ? sayTime(kept) : "On";
   }
   const subscription = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  async function saveAddress(endpoint, p256dh, auth) {
+    const { error } = await client.rpc("save_notice_device", { p_endpoint: endpoint, p_key: p256dh, p_auth: auth });
+    if (error) throw error;
+  }
   async function save(found) {
     const { endpoint, keys } = found.toJSON();
-    const { error } = await client.rpc("save_notice_device", { p_endpoint: endpoint, p_key: keys.p256dh, p_auth: keys.auth });
-    if (error) throw error;
+    await saveAddress(endpoint, keys.p256dh, keys.auth);
+  }
+  // In the Android app. Every way it can go wrong says what to do next.
+  async function turnOnApp() {
+    const said = await native.push("ask");
+    if (said.state === "blocked" && said.reason === "settings") {
+      native.pushSettings();
+      return "Allow notifications for Us, Here in the settings that just opened, then tap this again.";
+    }
+    if (said.state === "blocked") return "Notifications stay off. Tap again if you change your mind.";
+    if (said.state !== "ready" || !said.token) {
+      if (said.reason === "old") return "Get the newest app from the site first. This one can’t show notifications.";
+      if (said.reason === "setup") return "This copy of the app can’t show notifications yet.";
+      return navigator.onLine ? "Google didn’t answer. Try again in a minute." : "No connection. Try again when you’re online.";
+    }
+    await saveAddress("fcm:" + said.token, "fcm", "fcm");
+    address = "fcm:" + said.token;
+    on = true;
+    await loadChoices();
+    return "On for this phone.";
   }
   async function loadChoices() {
     const person = owner, { data, error } = await client.rpc("notice_settings");
@@ -39,6 +63,7 @@ function createNotices(client, { key, preview, open }) {
 
   async function turnOn() {
     if (!able) return installed || !/iPhone|iPad/.test(navigator.userAgent) ? "This browser can’t show notifications." : "Add the app to your home screen first, then turn this on there.";
+    if (app && !preview) return turnOnApp();
     if (!preview) {
       const allowed = await Notification.requestPermission();
       if (allowed === "denied") return "Notifications are blocked. Allow them for this app in your phone’s settings.";
@@ -60,7 +85,13 @@ function createNotices(client, { key, preview, open }) {
     return "On for this phone.";
   }
   async function turnOff() {
-    if (!preview) {
+    if (app && !preview) {
+      // Without its token the phone hears nothing more, even if the server can't be reached now. The server forgets it at the next send.
+      native.pushOff();
+      const gone = address;
+      address = null;
+      if (gone) await client.rpc("drop_notice_device", { p_endpoint: gone }).then(() => {}, () => {});
+    } else if (!preview) {
       const found = await subscription();
       if (found) {
         // Unsubscribing here is enough to stop messages, even if the server can't be reached.
@@ -127,7 +158,22 @@ function createNotices(client, { key, preview, open }) {
       owner = id;
       on = false;
       show();
-      if (preview || !able || !key || Notification.permission !== "granted") return;
+      if (preview || !able || !key) return;
+      if (app) {
+        try {
+          // The app's token changes now and then too, and a phone that turned them off in its settings is off here as well.
+          const said = await native.push("quiet");
+          if (said.state !== "ready" || !said.token || owner !== id) return;
+          await saveAddress("fcm:" + said.token, "fcm", "fcm");
+          address = "fcm:" + said.token;
+          if (owner !== id) return;
+          on = true;
+          await loadChoices();
+          if (owner === id) show();
+        } catch {}
+        return;
+      }
+      if (Notification.permission !== "granted") return;
       try {
         // Push services change addresses now and then, so the current one is sent on every start.
         const found = await subscription();
@@ -145,9 +191,9 @@ function createNotices(client, { key, preview, open }) {
     posted(path) { if (!preview && key) void client.functions.invoke("notify", { body: path ? { shot: path } : {} }).catch(() => {}); },
     // Before signing out, while the server still knows who this is.
     async leave() {
-      if (preview || !able || !key || Notification.permission !== "granted") return;
+      if (preview || !able || !key || !app && Notification.permission !== "granted") return;
       await Promise.race([turnOff().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 4000))]);
     },
-    clear() { owner = null; on = false; show(); }
+    clear() { owner = null; on = false; address = null; show(); }
   };
 }
