@@ -714,7 +714,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     byId("map-place-count").textContent = loose.length > 99 ? "99+" : loose.length;
     byId("map-empty").hidden = items.length > 0 || Boolean(placer);
     byId("map-empty-place").hidden = !loose.length;
-    shelf.hidden = !items.length;
+    shelf.hidden = byId("map-grid").hidden = !items.length;
     drawYears();
     if (!map || story || placer) return;
     if (!framed && items.length) { framed = true; frame(); restack(true); } else restack();
@@ -722,6 +722,14 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
   }
   byId("map-empty-place").onclick = () => { byId("map-empty").hidden = true; startPlacer([...loose]); };
   byId("map-all").onclick = () => { feel.play("fly"); frame(shown(), true); };
+  // The photos in view as one grid, like the phone's own gallery. With none in view, all of them.
+  byId("map-grid").onclick = () => {
+    const inside = map?.getBounds(), here = shown().filter((item) => !inside || inside.contains(item.at)), all = here.length ? here : shown();
+    photoGrid.show({
+      heading: here.length && here.length < shown().length ? "Photos here" : "Photos on the map", address: link,
+      items: [...all].sort((a, b) => b.day.localeCompare(a.day)).map((item) => ({ path: item.path, day: item.day, name: item.who === "me" ? "You" : people().them.name || "Them", title: item.title === say(item.day) ? "" : item.title }))
+    });
+  };
   byId("map-in").onclick = () => map?.zoomIn();
   byId("map-out").onclick = () => map?.zoomOut();
 

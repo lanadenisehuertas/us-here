@@ -818,6 +818,33 @@ async function topShot(photo) {
   toast.show("On top now.");
   await Promise.all([refreshToday(), view === "gallery" ? calendar.refresh() : null]);
 }
+// Every photo they have, newest first, like the phone's own gallery: each day's photos with the ones taken before them, and every date's album.
+// Kept days are copies of daily photos, so they are left out. Supabase answers 1,000 rows at a time.
+async function readEvery(table, fields) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await client.from(table).select(fields).is("removed_at", null).order("day", { ascending: false }).range(rows.length, rows.length + 999).then((result) => result, (failure) => ({ error: failure }));
+    if (error || !data) return null;
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
+}
+async function showAllPhotos() {
+  const owner = user, button = $("all-photos");
+  button.disabled = true;
+  const [daily, shots] = await Promise.all([readEvery("daily_photos", "day, user_id, photo_path, note"), readEvery("day_shots", "day, user_id, photo_path, note, taken_at")]);
+  button.disabled = false;
+  if (user !== owner || !user) return;
+  if (!daily) return toast.show("Couldn’t load the photos. Try again.");
+  const shot = (row, at) => ({ path: row.photo_path, day: row.day, name: nameOf(whoSent(row.user_id)), note: row.note, at });
+  const items = [
+    ...daily.map((row) => shot(row, "~")), ...(shots ?? []).map((row) => shot(row, row.taken_at ?? "")),
+    ...memories.filter((memory) => !memory.pair_day && memory.date).flatMap((memory) => orderedPhotos(memory).filter((photo) => photo.preview_path)
+      .map((photo) => ({ path: photo.preview_path, day: memory.date, name: nameOf(whoSent(photo.uploaded_by)), title: memory.title, note: photo.note, at: photo.created_at })))
+  ].sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
+  photoGrid.show({ heading: "All photos", items, address: signedUrl, empty: "No photos yet. Today’s photo starts it." });
+}
+$("all-photos").onclick = () => void showAllPhotos();
 const daySheet = $("day-sheet");
 async function openDay(day, mine, theirs) {
   if ([mine, theirs].some((photo) => photo && !photo.more)) {

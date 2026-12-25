@@ -25,6 +25,7 @@ const paths = {
   grow:'<path d="M14 4h6v6M10 20H4v-6M20 4l-6.500 6.500M4 20l6.500-6.500"/>',
   shrink:'<path d="M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6"/>',
   smile:'<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500q3.500 3.500 7 0M9 9.500h.01M15 9.500h.01"/>',
+  tiles:'<rect x="3.500" y="3.500" width="7" height="7" rx="1.500"/><rect x="13.500" y="3.500" width="7" height="7" rx="1.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.500"/><rect x="13.500" y="13.500" width="7" height="7" rx="1.500"/>',
   grid:'<rect x="3.500" y="3.500" width="7" height="7" rx="2"/><rect x="13.500" y="3.500" width="7" height="7" rx="2"/><rect x="3.500" y="13.500" width="17" height="7" rx="2"/>',
   person:'<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500a7.500 7.500 0 0 1 15 0"/>',
   note:'<path d="M5 3.500h14a2 2 0 0 1 2 2V14l-6.500 6.500H5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z"/><path d="M21 14h-4.500a2 2 0 0 0-2 2v4.500M7.500 8.500h9M7.500 12.500h5"/>',

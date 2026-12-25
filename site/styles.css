@@ -1221,6 +1221,25 @@ dialog{border:0;padding:0;color:inherit;background:none}
 /* Photo viewer */
 #viewer{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0a0410;color:#fff;overflow:hidden}
 #viewer::backdrop{background:none}
+/* Every photo at once, small and square, like the phone's own gallery. */
+#grid-sheet{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page);color:var(--ink);overflow:hidden}
+#grid-sheet::backdrop{background:none}
+#grid-sheet[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+.grid-top{position:relative;display:flex;align-items:baseline;gap:10px;min-height:calc(var(--top) + 68px);padding:calc(var(--top) + 24px) 76px 10px 20px}
+.grid-top h2{font-size:1.32rem;letter-spacing:-.02em}
+#grid-count{color:var(--muted);font-variant-numeric:tabular-nums}
+.grid-top .close{position:absolute;right:14px;bottom:8px;background:var(--card);color:var(--ink)}
+#grid-empty{margin:24px 20px}
+.grid-body{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;align-content:start;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--bottom) + 28px)}
+@media(min-width:600px){.grid-body{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
+.grid-body h3{grid-column:1/-1;margin:0;padding:18px 20px 8px;font-size:1.05rem}
+.grid-body .page-end{grid-column:1/-1;height:1px}
+.grid-tile{position:relative;aspect-ratio:1;background:var(--field);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.grid-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none}
+.grid-tile:active img{opacity:.72}
+.grid-tile:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.see-all{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px 8px 12px;background:var(--glass);color:var(--ink);box-shadow:none;font-size:.95rem}
+.see-all .icon{width:18px;height:18px}
 #viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .viewer-top{position:relative;z-index:1;display:flex;align-items:baseline;gap:10px;min-height:calc(var(--top) + 68px);padding:calc(var(--top) + 24px) 76px 10px 22px;font-size:1.32rem;letter-spacing:-.02em}
 .viewer-top .close{position:absolute;right:14px;bottom:10px;background:#ffffff24;color:#fff}

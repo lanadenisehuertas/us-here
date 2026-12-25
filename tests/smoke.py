@@ -163,6 +163,25 @@ def days(browser):
     expect(p.locator("#keep-open")).to_be_visible()
     it.close("#keep-sheet")
     expect(p.locator("#kept-count")).to_have_text(str(kept + 1))
+    # Every photo at once, like the phone's gallery: newest first, a month to a heading, and a tap opens it full screen.
+    p.click("#all-photos")
+    expect(p.locator("#grid-sheet")).to_be_visible()
+    tiles = p.locator("#grid-body .grid-tile")
+    expect(tiles.first).to_be_visible()
+    assert tiles.count() >= 4 and p.locator("#grid-body h3").count() >= 1, tiles.count()
+    it.until("() => document.querySelector('#grid-body .grid-tile img')?.naturalWidth > 0")
+    days_shown = tiles.evaluate_all("nodes => nodes.map((node) => node.getAttribute('aria-label'))")
+    box = tiles.first.bounding_box()
+    assert abs(box["width"] - box["height"]) < 1 and box["width"] < 110, box
+    tiles.first.click()
+    expect(p.locator("#viewer")).to_be_visible()
+    expect(p.locator("#viewer-next")).to_be_attached()
+    p.keyboard.press("ArrowRight")
+    p.keyboard.press("Escape")
+    expect(p.locator("#viewer")).to_be_hidden()
+    expect(p.locator("#grid-sheet")).to_be_visible()
+    it.close("#grid-sheet")
+    assert days_shown, days_shown
     # Dates: add, delete, undo, delete again, restore from Us.
     albums = p.locator(".album").count()
     p.click("#new-memory")
@@ -801,6 +820,14 @@ def photomap(browser):
     expect(p.locator("#places")).to_be_hidden()
     p.click("#map-all")
     expect(p.locator("#shelf-title")).to_contain_text("photos here")
+    # The photos in view, all at once like the phone's gallery.
+    p.click("#map-grid")
+    expect(p.locator("#grid-sheet")).to_be_visible()
+    expect(p.locator("#grid-body .grid-tile")).to_have_count(total)
+    p.locator("#grid-body .grid-tile").first.click()
+    expect(p.locator("#viewer")).to_be_visible()
+    p.keyboard.press("Escape")
+    it.close("#grid-sheet")
     # A stack opens as a deck, turns, and leads to its day.
     stacks.first.dispatch_event("click")
     expect(p.locator("#place-sheet")).to_be_visible()
