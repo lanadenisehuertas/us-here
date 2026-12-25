@@ -131,7 +131,7 @@ $$);
 The Android app draws the site in its own web view, and a web view can't take web pushes. So the same notices go to the app through Firebase Cloud Messaging. The steps above are still needed: they decide who hears what.
 
 1. At [console.firebase.google.com](https://console.firebase.google.com), make a project (Google Analytics can stay off). Add an Android app to it with the package name `us.here.app`, download `google-services.json` and put it in `android/`. Git ignores it. Skip the other steps Firebase shows.
-2. In the Firebase project, open Project settings → Service accounts → Generate new private key. In Supabase, add the whole file as the secret `FCM_SERVICE_ACCOUNT`, then delete the download. It is a real secret: never put it in the app or the repository.
+2. In the Firebase project, open Project settings → Service accounts → Generate new private key. Then run `node tools/app-key.mjs` from the repository root: it hands the key to Supabase as the secret `FCM_SERVICE_ACCOUNT` and deletes the download. It is a real secret: never put it in the app or the repository.
 3. Run [notices-5.sql](notices-5.sql) once, deploy `notify` again, build the app and stage the site again.
 
 The app asks the phone for permission when someone taps **Turn on notifications**, and only then makes a token. Turning them off deletes it. A build without `google-services.json` works as before and says it can't show notifications. The app's notifications say the same as the web ones and never show a photo. A notification also tells the widgets to fetch again.

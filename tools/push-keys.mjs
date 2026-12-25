@@ -48,7 +48,7 @@ try {
   console.log("Handing the keys to Supabase…");
   const env = path.join(folder, "secrets.env");
   fs.writeFileSync(env, ["PUSH_PUBLIC_KEY=" + pushPublic, "PUSH_PRIVATE_KEY=" + pushPrivate, "PUSH_SITE=" + site, "NOTIFY_SECRET=" + notifySecret].join("\n") + "\n", { mode: 0o600 });
-  run(["secrets", "set", "--env-file", env, "--project-ref", ref]);
+  run(["secrets", "set", "--remote=" + ref, "--env-file", env, "--yes"]);
 
   console.log("Starting the reminder job…");
   const sql = path.join(folder, "schedule.sql");
@@ -73,7 +73,7 @@ begin
 end;
 $setup$;
 `, { mode: 0o600 });
-  run(["db", "query", "--remote=" + ref, "--file", sql]);
+  run(["db", "query", "--remote=" + ref, "--file", sql, "--yes"]);
 } catch (error) {
   fail("That didn’t work: " + error.message + "\nNothing was changed in android/us-here.properties. Fix that and run it again.");
 } finally {
