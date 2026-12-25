@@ -926,9 +926,20 @@ def asks(browser):
     p.locator("#ask-kinds button").first.click()
     it.until("(many) => client.state.db.asks.length === many + 1", arg=before)
     expect(p.locator("#ask-sheet")).to_be_visible()
+    # Their own words get an emoji: guessed from the words, or picked, and it leads the ask.
     p.fill("#ask-own", "Back rub")
+    expect(p.locator("#ask-emoji")).to_have_attribute("aria-label", re.compile("💆"))
     p.keyboard.press("Enter")
-    it.until("client.state.db.asks.some((row) => row.body === 'Back rub')")
+    it.until("client.state.db.asks.some((row) => row.body === '💆 Back rub')")
+    expect(p.locator("#ask-own")).to_have_value("")
+    p.fill("#ask-own", "Tacos tonight")
+    p.click("#ask-emoji")
+    expect(p.locator("#ask-emojis")).to_be_visible()
+    p.locator('#ask-emojis [data-emoji="🎁"]').click()
+    expect(p.locator("#ask-emojis")).to_be_hidden()
+    p.keyboard.press("Enter")
+    it.until("client.state.db.asks.some((row) => row.body === '🎁 Tacos tonight')")
+    expect(p.locator('#ask-list [data-ask] strong', has_text="Tacos tonight").first).to_have_text("“Tacos tonight”")
     it.end()
 
 
