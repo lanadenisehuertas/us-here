@@ -256,7 +256,8 @@ function createWidget(client, { people, data, settings, go }) {
   if (insideAndroidApp) byId("widget-buttons-how").textContent = "Tap one to put it on your home screen.";
   byId("set-up-widgets").hidden = !insideAndroidApp;
   byId("get-first").hidden = insideAndroidApp;
-  byId("get-widgets").hidden = insideAndroidApp || window.US_HERE?.androidApp !== true;
+  byId("get-widgets").hidden = (insideAndroidApp && !oldAndroidApp) || window.US_HERE?.androidApp !== true;
+  if (oldAndroidApp) byId("get-widgets").textContent = "Update the app";
   trays.prepare(group);
   byId("open-widgets").onclick = () => {
     if (!owner) return;

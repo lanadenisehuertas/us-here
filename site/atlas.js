@@ -519,7 +519,14 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     const note = element("p", "", "feedback");
     note.setAttribute("role", "status");
     const send = async () => { try { await navigator.share({ files: [file] }); } catch (problem) { if (problem?.name !== "AbortError") note.textContent = "Couldn’t open sharing. Try again."; } };
-    const keep = () => {
+    const keep = async () => {
+      if (native.here) {
+        note.textContent = "Saving…";
+        const saved = await native.save(file);
+        note.textContent = saved ? "Saved to your gallery." : "Couldn’t save it. Try again.";
+        if (saved) feel.play("success");
+        return;
+      }
       const anchor = document.createElement("a");
       anchor.href = mine.url;
       anchor.download = file.name;
@@ -531,7 +538,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     };
     const buttons = onApple && shares ? [action("Save or send", send, "primary")] : [action("Save video", keep, "primary"), ...(shares ? [action("Send it", send)] : [])];
     plate("Your video is ready.", Math.round(mine.film.length) + " seconds, " + Math.max(1, Math.round(blob.size / 1e6)) + " MB" + (onApple && shares ? ". “Save Video” puts it in your photos." : ""), ...buttons, action("Done", () => stop())).append(note);
-    if (!fresh) feel.play("success"); else if (onApple && shares) void send(); else keep();
+    if (!fresh) feel.play("success"); else if (onApple && shares) void send(); else void keep();
     if (!still()) void clip.play().catch(() => {});
   }
   function stop(quietly) {

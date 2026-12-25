@@ -1603,6 +1603,10 @@ $("mood-daily").onclick = () => {
 /* A photo shared from another app waits in the worker until someone says yes */
 const sharedSheet = $("shared-sheet");
 async function takeShared() {
+  if (native.here) {
+    const held = native.takeShare();
+    if (held?.photo) return offerPhoto(held.photo);
+  }
   const owner = user, worker = await Promise.race([navigator.serviceWorker?.ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
   const file = worker?.active && await new Promise((resolve) => {
     const line = new MessageChannel();
@@ -1889,6 +1893,18 @@ function openNotice(place) {
   if (place === "plan") $("new-plan").click();
 }
 function receiveShare() {
+  // The Android app hands over shared words itself. They go the same way as a shared link.
+  if (pendingShare.get("share") === "text" && native.here) {
+    const text = native.takeShare()?.text ?? "", music = readMusicLink(text), plan = readPlanLink(text);
+    // A caption with no link, such as "Night market, Dec 28, 7pm", still makes a plan when it holds a day, place or price.
+    if (!music && !plan && text && guessPlan(text, coupleDay())) {
+      pendingShare = new URLSearchParams();
+      switchView("gallery");
+      showDays("ahead");
+      return void planBook.words(text);
+    }
+    pendingShare = new URLSearchParams(music && music.url.length <= 1024 ? { song: music.url } : plan ? { plan: plan.url } : { share: "unsupported" });
+  }
   if (pendingShare.has("open")) {
     openNotice(pendingShare.get("open"));
     pendingShare = new URLSearchParams();
@@ -1975,6 +1991,14 @@ function listFiles() {
     return row;
   }));
 }
+// Photos can go on the map from the map itself. The day and the spot come from the photos, and the date's name can wait.
+$("map-add").onclick = () => {
+  if (!user) return;
+  beginEditor("new");
+  if (editorMode !== "new") return;
+  $("photo-places").checked = true;
+  $("files").click();
+};
 $("files").onchange = async () => {
   listFiles();
   // A new date can take its day and its spot from the photos, unless they were filled in by hand.
@@ -1986,6 +2010,8 @@ $("files").onchange = async () => {
   if (taken && !date.dataset.typed) { date.value = taken; filled.push("day"); }
   if (spot && !selectedPin) { pinTool.place(spot); filled.push("place on the map"); }
   if (filled.length) $("files-hint").textContent = "The " + filled.join(" and the ") + " came from your photos.";
+  // Without a place of their own the photos would never show on the map, so say how to give them one.
+  else if ($("photo-places").checked && !spot && !selectedPin) $("files-hint").textContent = "No place in these photos. Pin one below.";
 };
 const editorSearch = createPlaceSearch(editorForm.elements.place, { near: pinTool.near, pick: pinTool.place, openLink: pinTool.openLink, empty: pinTool.drop });
 // A day that is still ahead belongs with the plans. What was typed comes along.
@@ -2178,6 +2204,8 @@ editorForm.addEventListener("submit", async (event) => {
         latitude: selectedPin?.[0] ?? null,
         longitude: selectedPin?.[1] ?? null,
       };
+      // Photos alone are enough: lazy days get a name from their day, which can be changed later.
+      if (!data.title && files.length && data.date) data.title = "Photos, " + new Date(data.date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
       if (!data.title) throw new Error("Enter a title for this date.");
       if (ahead()) throw new Error("That day hasn’t come yet. Tap “Plan it instead”, or change the day.");
       if (mode === "new") {
@@ -2296,6 +2324,49 @@ trays.prepare(songSheet, () => postingMusic);
 for (const dialog of [confirmSheet, removedSheet, sinceSheet, whereSheet, daySheet, moodSheet, sharedSheet, atlas.sheet, $("about")]) trays.prepare(dialog);
 
 for (const button of document.querySelectorAll("button[data-view]")) button.addEventListener("click", () => switchView(button.dataset.view));
+// A finger can slide along the tab bar: the spot follows it, a tick marks each tab, and letting go opens the one under it.
+{
+  const bar = document.querySelector("nav[aria-label='Main views']"), spot = bar.querySelector(".nav-spot"), tabs = [...bar.querySelectorAll("[data-view]")];
+  let slide = null;
+  const under = (x) => {
+    const box = bar.getBoundingClientRect(), width = (box.width - 12) / tabs.length;
+    return Math.max(0, Math.min(tabs.length - 1, Math.floor((x - box.left - 6) / width)));
+  };
+  const settle = () => { spot.style.transition = ""; slide = null; };
+  bar.addEventListener("pointerdown", (event) => {
+    if (event.button > 0) return;
+    slide = { id: event.pointerId, x: event.clientX, at: under(event.clientX), moved: false };
+  });
+  bar.addEventListener("pointermove", (event) => {
+    if (!slide || event.pointerId !== slide.id) return;
+    if (!slide.moved && Math.abs(event.clientX - slide.x) < 12) return;
+    if (!slide.moved) {
+      slide.moved = true;
+      bar.setPointerCapture(event.pointerId);
+      spot.style.transition = calmMotion.matches ? "none" : "transform .14s var(--out)";
+    }
+    const at = under(event.clientX);
+    if (at === slide.at && spot.dataset.sliding) return;
+    slide.at = at;
+    spot.dataset.sliding = "yes";
+    spot.style.transform = "translateX(" + at * 100 + "%)";
+    for (const [n, tab] of tabs.entries()) tab.classList.toggle("near", n === at);
+    feel.tick();
+  });
+  const end = (event) => {
+    if (!slide || event.pointerId !== slide.id) return;
+    const was = slide;
+    settle();
+    delete spot.dataset.sliding;
+    for (const tab of tabs) tab.classList.remove("near");
+    if (!was.moved) return;
+    // The click that follows a slide lands on the bar itself, so the tab under the finger doesn't open twice.
+    if (event.type === "pointercancel") return switchView(view);
+    switchView(tabs[was.at].dataset.view);
+  };
+  bar.addEventListener("pointerup", end);
+  bar.addEventListener("pointercancel", end);
+}
 $("home-link").onclick = (event) => {
   event.preventDefault();
   if (user) switchView("today");
@@ -2443,8 +2514,9 @@ async function useSession(session) {
 }
 // Once per phone. Anything already open, like a shared link, goes first and the welcome waits for the next visit.
 // What the app does, once per phone, before anyone signs in.
+// The Android app is only ever downloaded after the intro, from the welcome or the widgets page, so inside it the intro waits for "What is this?".
 function introduce(again = false) {
-  if (!again && preference("intro", "")) return;
+  if (!again && (preference("intro", "") || native.here)) return;
   const demo = !$("demo").hidden, sent = Boolean(sentCode);
   intro.show(demo ? ["Explore the preview"] : sent ? ["Use my code", "Sign in"] : ["I have a code", "Sign in"], (choice) => {
     remember("intro", "yes");
@@ -2456,7 +2528,11 @@ function introduce(again = false) {
 $("gate-intro").onclick = () => introduce(true);
 const welcomeKey = () => previewing ? "welcomed-preview" : "welcomed";
 let choosingPassword = false;
+// Someone who set things up before, in the browser, on another phone or before reinstalling, has a name or kept days in the project.
+// A new phone or a new app starts with empty storage, so the account decides, and the welcome never comes back for them.
+const settledIn = () => !previewing && Boolean(people.me.name || people.me.lookAt || memories.length);
 function greet() {
+  if (user && people.me.id && settledIn()) remember(welcomeKey(), "yes");
   if (!user || !people.me.id || preference(welcomeKey(), "") || document.querySelector("dialog[open]")) return;
   switchView("today");
   welcome.start();
@@ -2622,6 +2698,12 @@ async function start(demo = false) {
   backup = createBackup(client, originals, { limit: (settings?.storageGb || 1) * 1e9, more: previewing ? 0 : (settings?.moreStorageGb || 0) * 1e9, today: coupleDay, memories: fetchMemories, answers: () => questions.all(), person: (id) => (id === user?.id ? people.me.name || "You" : people.them.name || "Them") });
   notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
+  // Once a day, the first Android app says that the new one is out: it saves straight to the gallery and needs no Chrome.
+  if (!previewing && oldAndroidApp && preference("app-update", "") !== coupleDay()) setTimeout(() => {
+    if (!user) return;
+    remember("app-update", coupleDay());
+    toast.show("The Android app has a new version.", "Get it", () => { location.href = "./us-here.apk"; });
+  }, 6000);
   questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
   asks = createAsks(client, {
     people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); },

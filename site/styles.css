@@ -388,6 +388,7 @@ nav{position:fixed;z-index:20;left:50%;bottom:calc(10px + max(0px,var(--bottom) 
 .shell{--under:color-mix(in srgb,var(--floor) 88%,#fff)}
 [data-view=promises]{--under:var(--deep)}[data-view=gallery]{--under:var(--land)}
 [data-theme=nothing] .shell{--under:var(--floor)}[data-theme=nothing] [data-view=promises],[data-theme=nothing] [data-view=gallery]{--under:var(--land)}
+nav{touch-action:none;user-select:none;-webkit-user-select:none}
 nav button{position:relative;background:none;box-shadow:none!important;min-height:56px;padding:6px 0;display:grid;justify-items:center;align-content:center;gap:3px;font-size:.8rem;transition:color .2s,transform .14s var(--out)}
 .glyph{width:23px;height:23px;transition:transform .28s var(--out)}
 nav [aria-pressed=true]{color:var(--on-me)}
@@ -507,6 +508,15 @@ nav [aria-pressed=true] .glyph{transform:translateY(-1px) scale(1.08)}
 #paste-plan .icon{width:22px;height:22px}
 #plan-link{margin-top:14px}
 .extras{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 18px}
+/* The date, part by part: a time if there is one, what happens, and a way to take it out. */
+.day-parts ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.part{display:grid;grid-template-columns:minmax(96px,7.4em) minmax(0,1fr) 44px;gap:8px;align-items:center}
+.part input{margin:0;min-height:48px}
+.part input[type=time]{padding-inline:10px;font-variant-numeric:tabular-nums}
+@media (max-width:360px){.part{grid-template-columns:104px minmax(0,1fr) 44px;gap:6px}}
+.part .round{background:none;box-shadow:none}
+#add-part{display:flex;align-items:center;gap:6px;min-height:44px;margin-top:6px;padding:6px 4px;font-weight:700;background:none;box-shadow:none}
+#add-part .icon{width:20px;height:20px}
 .extras button{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 16px 6px 12px;font-weight:700}
 .extras i{display:flex}
 .extras .icon{width:20px;height:20px}

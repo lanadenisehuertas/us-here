@@ -15,8 +15,8 @@ android {
         applicationId 'us.here.app'
         minSdk 26
         targetSdk 36
-        versionCode 3
-        versionName '1.2'
+        versionCode 4
+        versionName '1.3'
         buildConfigField 'String', 'SUPABASE_URL', '"' + config.supabaseUrl.trim() + '"'
         buildConfigField 'String', 'SUPABASE_KEY', '"' + config.supabaseKey.trim() + '"'
         buildConfigField 'String', 'SITE_URL', '"' + site + '"'
@@ -24,8 +24,6 @@ android {
         // The site names this app in .well-known/assetlinks.json, and this app names the site back.
         // The second relation lets a phone offer the password it saved for the site in the widgets page, too.
         resValue 'string', 'asset_statements', text([[relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'], target: [namespace: 'web', site: origin]]])
-        // The same share target as in site/manifest.webmanifest.
-        resValue 'string', 'share_target', text([action: site.toString() + 'share-music', method: 'POST', enctype: 'multipart/form-data', params: [title: 'title', text: 'text', url: 'url', files: [[name: 'photo', accept: ['image/*']]]]])
     }
     buildFeatures { buildConfig true; resValues true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -39,8 +37,6 @@ android {
 }
 
 dependencies {
-    // Google's own helper for showing a site as an app. The widgets themselves use no libraries.
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.18.1'
 }

@@ -1,5 +1,6 @@
 // Reads a date idea out of a post or a picture and answers with a draft. It also opens short map links. It never saves anything.
-// Needs one secret: ANTHROPIC_API_KEY. Paste this one file into the Supabase dashboard to deploy it.
+// Reads best with one secret, ANTHROPIC_API_KEY. Without it, or when the model can't answer, it still sends back the post's words,
+// and the phone reads the plain facts out of them itself (site/plan-guess.js). Paste this one file into the Supabase dashboard to deploy it.
 import Anthropic from "npm:@anthropic-ai/sdk@1.23.0";
 import { jsonSchemaOutputFormat } from "npm:@anthropic-ai/sdk@1.23.0/helpers/json-schema";
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
@@ -72,11 +73,52 @@ export function readCaption(html: string) {
 }
 const thin = (caption: string) => caption.length < 40 || /^(log ?in|sign up|instagram|facebook|tiktok|youtube)\b[^\n]{0,80}$/i.test(caption);
 
+// Reads a body up to the page limit, whatever its headers claim.
+async function readBody(response: Response) {
+  if (!response.body) return "";
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let html = "", size = 0;
+  while (size < limits.pageBytes) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    html += decoder.decode(value, { stream: true });
+  }
+  await reader.cancel().catch(() => {});
+  return html;
+}
+
+// Instagram and TikTok show most visitors a sign-in page, but their public embed services carry the whole caption.
+export async function previewCaption(url: URL, get: typeof fetch = fetch, signal?: AbortSignal) {
+  const headers = { "user-agent": "LinkPreview/1.0" };
+  const gram = /(^|\.)instagram\.com$/.test(url.hostname) && url.pathname.match(/^\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]{5,40})/);
+  if (gram) {
+    const response = await get("https://www.instagram.com/p/" + gram[1] + "/embed/captioned/", { redirect: "manual", signal, headers: { ...headers, accept: "text/html" } });
+    if (!response.ok) { await response.body?.cancel(); return ""; }
+    const html = await readBody(response), start = html.indexOf('class="Caption"');
+    if (start < 0) return "";
+    const end = html.indexOf("CaptionComments", start);
+    const block = html.slice(html.indexOf(">", start) + 1, end > start ? end : start + 8000)
+      .replace(/<a class="CaptionUsername"[\s\S]*?<\/a>/, "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>?/g, "");
+    return decode(block).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  if (/(^|\.)tiktok\.com$/.test(url.hostname) && /\/video\/\d+/.test(url.pathname)) {
+    const response = await get("https://www.tiktok.com/oembed?url=" + encodeURIComponent(url.origin + url.pathname), { redirect: "manual", signal, headers: { ...headers, accept: "application/json" } });
+    if (!response.ok) { await response.body?.cancel(); return ""; }
+    let said: { title?: unknown } | null = null;
+    try { said = JSON.parse(await readBody(response)); } catch { return ""; }
+    return typeof said?.title === "string" ? decode(said.title).trim() : "";
+  }
+  return "";
+}
+
 export async function openPost(link: string, get: typeof fetch = fetch) {
   let url = new URL(link);
-  const signal = AbortSignal.timeout(7000);
+  const signal = AbortSignal.timeout(9000);
   for (let hop = 0; hop < 5; hop++) {
     if (url.protocol !== "https:" || url.port || url.username || url.password || !hosts.test(url.hostname)) return "";
+    const better = await previewCaption(url, get, signal).catch(() => "");
+    if (!thin(better)) return better.slice(0, limits.caption);
     const response = await get(url, { redirect: "manual", signal, headers: { accept: "text/html", "user-agent": "LinkPreview/1.0" } });
     const next = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && next) {
@@ -88,16 +130,7 @@ export async function openPost(link: string, get: typeof fetch = fetch) {
       await response.body?.cancel();
       return "";
     }
-    const reader = response.body.getReader(), decoder = new TextDecoder();
-    let html = "", size = 0;
-    while (size < limits.pageBytes) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      html += decoder.decode(value, { stream: true });
-    }
-    await reader.cancel().catch(() => {});
-    return readCaption(html);
+    return readCaption(await readBody(response));
   }
   return "";
 }
@@ -222,26 +255,36 @@ export async function handle(request: Request): Promise<Response> {
     const map = await openMap(asked.href).catch(() => "");
     return answer(map ? { map } : { problem: "map" });
   }
-  const { data: allowed, error } = await caller.rpc("use_link_read");
-  if (error) return answer({ problem: "member" }, 403);
-  if (!allowed) return answer({ problem: "limit" });
+  // Without the key nothing costs anything, so nothing is counted: the post's words go back for the phone to read.
+  const keyed = Boolean(Deno.env.get("ANTHROPIC_API_KEY"));
+  if (keyed) {
+    const { data: allowed, error } = await caller.rpc("use_link_read");
+    if (error) return answer({ problem: "member" }, 403);
+    if (!allowed) return answer({ problem: "limit" });
+  } else {
+    const { data: member } = await caller.rpc("is_gallery_member");
+    if (!member) return answer({ problem: "member" }, 403);
+  }
 
   let caption = pasted;
   if (!caption && !images.length) {
     try { caption = (await openPost(String(body.link ?? ""))).slice(0, limits.caption); } catch { caption = ""; }
     if (thin(caption)) return answer({ problem: "caption" });
   }
+  // What the phone can still read itself when the model can't help. A pasted caption is already on the phone.
+  const words = images.length || pasted ? {} : { caption };
+  if (!keyed) return answer({ problem: "setup", ...words });
   try {
     const found = await ask(caption, images);
-    if (!found) return answer({ problem: "unreadable" });
+    if (!found) return answer({ problem: "unreadable", ...words });
     if (!found.is_date_idea) return answer({ problem: "nothing" });
     return answer({ ...clean(found, caption, images.length > 0), from: images.length > 1 ? "pictures" : images.length ? "picture" : pasted ? "caption" : "post" });
   } catch (failure) {
     // Never log the post or the key. The kind of failure is enough to act on.
     console.error("read-link", failure instanceof Anthropic.APIError ? failure.status : "failed");
-    if (failure instanceof Anthropic.AuthenticationError) return answer({ problem: "setup" });
-    if (failure instanceof Anthropic.BadRequestError && /credit balance/i.test(failure.message)) return answer({ problem: "credit" });
-    return answer({ problem: "busy" });
+    if (failure instanceof Anthropic.AuthenticationError) return answer({ problem: "setup", ...words });
+    if (failure instanceof Anthropic.BadRequestError && /credit balance/i.test(failure.message)) return answer({ problem: "credit", ...words });
+    return answer({ problem: "busy", ...words });
   }
 }
 

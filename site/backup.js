@@ -115,6 +115,12 @@ function createBackup(client, bucket, { limit, more, today, person, memories, an
       try { await navigator.share({ files: [ready] }); } catch (error) { if (error.name !== "AbortError") message.textContent = "Couldn’t open the save sheet. Try again."; return; }
       return reset("Saved.");
     }
+    // The Android app writes it into the phone's Downloads folder itself.
+    if (native.here) {
+      message.textContent = "Saving…";
+      message.textContent = await native.save(ready) ? "Saved to Downloads." : "Couldn’t save it. Try again.";
+      return;
+    }
     link ||= URL.createObjectURL(ready);
     const anchor = document.createElement("a");
     anchor.href = link;

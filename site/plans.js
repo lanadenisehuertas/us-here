@@ -115,7 +115,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     byId("plan-steps").replaceChildren(...steps.map((step) => {
       // "6 pm Dinner" and "18:00 - Dinner" have a time in front. "2 tickets" doesn't.
       const found = step.match(/^(\d{1,2}(?::\d{2})?\s?(?:am|pm)|\d{1,2}:\d{2})\s*[-–:]?\s+(.+)$/i), item = node("li");
-      if (found) item.append(node("b", found[1]), node("span", found[2]));
+      if (found) item.append(node("b", /^\d{2}:\d{2}$/.test(found[1]) ? sayTime(found[1]) : found[1]), node("span", found[2]));
       else item.append(node("span", step));
       return item;
     }));
@@ -190,8 +190,76 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     part.hidden = false;
     feel.play("tap");
     unfold();
-    part.querySelector("textarea,input").focus();
+    if (part === byId("plan-stops") && !partsList.children.length) return void addPart();
+    part.querySelector("textarea:not([hidden]),input").focus();
   };
+
+  /* The date in parts: a time and what happens, a row each. The rows write the plain steps text, which is what is saved. */
+  const partsList = byId("plan-parts");
+  // "6 pm Dinner" and "18:00 - Dinner" have a time in front. "2 tickets" doesn't.
+  function splitStep(line) {
+    const found = line.match(/^(\d{1,2})(?::(\d{2}))?\s?(am|pm)\s*[-–:]?\s+(.+)$/i) ?? line.match(/^(\d{1,2}):(\d{2})()\s*[-–:]?\s+(.+)$/);
+    if (!found) return { time: "", what: line };
+    let hour = Number(found[1]);
+    const minute = Number(found[2] ?? 0), half = found[3]?.toLowerCase();
+    if (minute > 59 || hour > 23 || (half && (hour < 1 || hour > 12))) return { time: "", what: line };
+    if (half === "pm" && hour < 12) hour += 12;
+    if (half === "am" && hour === 12) hour = 0;
+    return { time: String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0"), what: found[4] };
+  }
+  function drawParts() {
+    partsList.replaceChildren(...fields.steps.value.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 20).map((line) => partRow(splitStep(line))));
+    byId("add-part").hidden = partsList.children.length >= 20;
+  }
+  function partRow({ time, what }) {
+    const row = node("li", "", "part"), clock = document.createElement("input"), words = document.createElement("input"), drop = node("button", "", "round small");
+    Object.assign(clock, { type: "time", value: time });
+    Object.assign(words, { type: "text", value: what, maxLength: 180, placeholder: "What happens", autocomplete: "off", enterKeyHint: "next" });
+    clock.setAttribute("aria-label", "Time, if there is one");
+    words.setAttribute("aria-label", "What happens");
+    drop.type = "button";
+    drop.setAttribute("aria-label", "Remove this part");
+    drop.insertAdjacentHTML("afterbegin", icon("close"));
+    drop.onclick = () => {
+      const near = row.nextElementSibling ?? row.previousElementSibling;
+      row.remove();
+      writeParts();
+      byId("add-part").hidden = false;
+      (near?.querySelector("input[type=text]") ?? byId("add-part")).focus();
+      feel.play("tap");
+    };
+    clock.oninput = words.oninput = writeParts;
+    // Enter in the last row starts the next one, the way a list in a notes app does.
+    words.onkeydown = (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      if (row.nextElementSibling) row.nextElementSibling.querySelector("input[type=text]").focus();
+      else if (words.value.trim()) addPart();
+    };
+    row.append(clock, words, drop);
+    return row;
+  }
+  // Saved the way people write it, "6:30 pm Dinner", so a kept day's note and a widget read it as it is.
+  const twelve = (value) => { const [hour, minute] = value.split(":").map(Number); return (hour % 12 || 12) + ":" + String(minute).padStart(2, "0") + " " + (hour < 12 ? "am" : "pm"); };
+  function writeParts() {
+    fields.steps.value = [...partsList.children].map((row) => {
+      const [clock, words] = row.querySelectorAll("input"), what = words.value.trim();
+      return what ? (clock.value ? twelve(clock.value) + " " : "") + what : "";
+    }).filter(Boolean).join("\n").slice(0, 4000);
+  }
+  function addPart() {
+    if (partsList.children.length >= 20) return;
+    // A new part starts an hour after the last one with a time, so a quick plan needs one tap on the clock at most.
+    // The first part starts when the date does.
+    const last = [...partsList.querySelectorAll("input[type=time]")].map((input) => input.value).filter(Boolean).pop();
+    const time = last ? String((Number(last.slice(0, 2)) + 1) % 24).padStart(2, "0") + last.slice(2) : partsList.children.length ? "" : fields.starts?.value ?? "";
+    const row = partRow({ time, what: "" });
+    partsList.append(row);
+    byId("add-part").hidden = partsList.children.length >= 20;
+    row.querySelector("input[type=text]").focus();
+    feel.play("tap");
+  }
+  byId("add-part").onclick = addPart;
   function duplicate(typed) {
     offerReader(typed === true);
     const link = readPlanLink(fields.link.value)?.url, twin = link && rows.find((plan) => plan.link === link && plan.id !== draftId);
@@ -212,6 +280,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     unsent = false;
     const from = plan ?? start ?? {};
     for (const key of ["title", "link", "place", "day", "steps", "note", "price_low", "price_high"]) fields[key].value = from[key] ?? "";
+    drawParts();
     fields.starts.value = from.starts?.slice(0, 5) ?? "";
     const currency = from.currency ?? "PHP";
     if (![...fields.currency.options].some((option) => option.value === currency)) fields.currency.add(new Option(currency, currency));
@@ -245,7 +314,8 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     limit: "That’s 20 posts read today. Fill this one in by hand, or try tomorrow.",
     images: "Those pictures couldn’t be read. Try up to 4 of them.",
     map: "Couldn’t open that map link. Search the place by name instead.",
-    setup: "The link reader isn’t set up yet. Fill it in by hand.",
+    setup: "Couldn’t find a day, place or price in that. Fill it in by hand.",
+    pictures: "Reading the words in pictures isn’t switched on yet. Paste the caption instead.",
     credit: "The link reader is out of credit. Fill it in by hand.",
     busy: "The link reader is busy. Try again in a minute."
   };
@@ -296,6 +366,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
   function fill({ draft, missing, several, from }) {
     const theirs = (key) => fields[key].value && fields[key].value !== filled.get(key), priced = theirs("price_low") || theirs("price_high");
     for (const key of ["title", "steps", "note"]) put(key, draft[key]);
+    drawParts();
     if (draft.day && draft.day >= today() && put("day", draft.day) && draft.starts) put("starts", draft.starts);
     const placed = put("place", draft.place);
     if (!priced && draft.price_low != null) {
@@ -357,8 +428,18 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
       return void (status.textContent = "The name came from the map link. Pick the right spot below.");
     }
     if (result?.draft) { more.hidden = true; return fill(result); }
+    // When the reader couldn't, the phone reads the plain facts itself: from the post's words it sent back, or the caption pasted here.
+    const guessed = guessPlan(result?.caption ?? caption, today());
+    if (guessed) { more.hidden = true; return fill({ ...guessed, from: what === "link" ? "post" : "caption" }); }
+    // A picture taken at the place still knows where it was, even when its words can't be read.
+    if (files.length) {
+      const spot = (await Promise.all(files.map(placeOf))).find(Boolean);
+      if (current !== reading) return;
+      if (spot) return takeSpot("", spot, "picture");
+    }
+    if (result?.problem === "setup" && files.length) result.problem = "pictures";
     status.textContent = !navigator.onLine ? "No connection. Fill it in by hand, or try again when you’re online." : problems[result?.problem] ?? problems.busy;
-    if (["caption", "unreadable"].includes(result?.problem)) more.hidden = false;
+    if (["caption", "unreadable", "pictures"].includes(result?.problem)) more.hidden = false;
     else if (what === "link" && (!navigator.onLine || !["nothing", "limit", "setup", "credit", "map"].includes(result?.problem))) again.hidden = false;
   }
   again.onclick = () => void read("link");
@@ -490,6 +571,12 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     },
     // A date that turned out to be ahead. What was typed comes along, and still has to be saved.
     plan: (start) => edit(null, start),
+    // Words another app shared, such as a copied caption, fill a new draft the same way a pasted caption does. Nothing is saved until Save.
+    words(text) {
+      edit(null, {});
+      byId("read-caption").value = text.slice(0, 4000);
+      void read("caption");
+    },
     clear() {
       viewer = undefined;
       session += 1;

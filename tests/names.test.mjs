@@ -11,7 +11,7 @@ const files = [...page.matchAll(/src="\.\/([\w-]+\.js)"/g)].map(([, file]) => fi
 const builtIn = new Set(("if for while switch catch return typeof function await async void super constructor of in new else do case throw delete yield " +
   "addEventListener removeEventListener matchMedia requestAnimationFrame cancelAnimationFrame requestIdleCallback getComputedStyle setTimeout clearTimeout setInterval clearInterval fetch open " +
   "String Number Boolean Array Object Math Date Map Set Promise Error TypeError Blob File Image Audio URL Event Intl JSON parseInt parseFloat isNaN encodeURIComponent decodeURIComponent structuredClone createImageBitmap BigInt Symbol RegExp queueMicrotask dispatchEvent " +
-  "Uint8Array Uint32Array Float32Array ArrayBuffer DataView TextEncoder WeakMap DOMPoint FormData FileReader URLSearchParams AbortController MessageChannel MediaRecorder ResizeObserver MutationObserver IntersectionObserver Option scrollTo btoa").split(" "));
+  "Uint8Array Uint32Array Float32Array ArrayBuffer DataView TextEncoder WeakMap DOMPoint FormData FileReader URLSearchParams AbortController atob MessageChannel MediaRecorder ResizeObserver MutationObserver IntersectionObserver Option scrollTo btoa").split(" "));
 
 // Leaves the code and takes out words in quotes, comments and patterns, keeping what stands inside ${}.
 function bare(source) {

@@ -51,7 +51,10 @@ function createPicker({ store, mine, remove, changed }) {
       if (error || !data) { work.missed += 1; continue; }
       const file = new File([data], photo.filename, { type: photoTypes[photo.filename.split(".").pop().toLowerCase()] ?? data.type });
       if (onApple && navigator.canShare?.({ files: [file] })) { work.ready.push(file); size += file.size; continue; }
-      download(file);
+      // The Android app puts it straight into the gallery. Elsewhere it is a download. Inside the app a download goes nowhere, so a failed save counts as missed.
+      const saved = native.here ? await native.save(file) : (download(file), true);
+      if (job !== work) return;
+      if (!saved) { work.missed += 1; continue; }
       work.done += 1;
       // Browsers drop downloads that start in the same instant.
       if (work.left.length) await new Promise((next) => setTimeout(next, 300));
@@ -79,8 +82,8 @@ function createPicker({ store, mine, remove, changed }) {
     if (work.left.length) await gather(work); else over(work);
   }
   function over(work) {
-    if (!work.done) return finish(work, navigator.onLine ? "Couldn’t get " + (work.total === 1 ? "this photo" : "these photos") + ". Try again." : "No connection. Try again when you’re online.");
-    finish(work, manyPhotos(work.done) + " saved." + (work.missed ? " " + manyPhotos(work.missed) + " didn’t load." : ""));
+    if (!work.done) return finish(work, navigator.onLine ? "Couldn’t " + (native.here ? "save " : "get ") + (work.total === 1 ? "this photo" : "these photos") + ". Try again." : "No connection. Try again when you’re online.");
+    finish(work, manyPhotos(work.done) + (native.here ? " saved to your gallery." : " saved.") + (work.missed ? " " + manyPhotos(work.missed) + " didn’t " + (native.here ? "save." : "load.") : ""));
     if (picking && !work.missed) end();
   }
 
