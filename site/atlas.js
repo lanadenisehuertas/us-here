@@ -358,7 +358,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
       stops: route.map(({ at, items: some }) => ({ at, name: named(some) || range(some), when: named(some) ? range(some) : many(some.length, "photo"), who: some.at(-1).who, photos: spread(some).map((item) => item.path) })),
       title: { lines: year ? ["Our year", year] : ["Everywhere", "we’ve been"], when: year ? many(list.length, "photo") : range(list) },
       totals: { big: many(places, "place") + ", " + many(list.length, "photo"), small: (km >= 1 ? Math.round(km).toLocaleString("en-US") + " km" : Math.round(far) + " m") + " from first to latest" },
-      people: people(), dark: document.documentElement.dataset.theme === "nothing", tiles, credit,
+      people: people(), look: mapLook(), tiles, credit,
       load: async (path) => { const { data } = await bucket().download(path); if (!data) throw new Error("photo"); return data; }
     };
   }

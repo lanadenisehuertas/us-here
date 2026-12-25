@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, allow, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
+PART picks one independent part (layout, looks, days, people, plans, dress, lazy, welcome, allow, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -57,6 +57,9 @@ class Preview:
     def until(self, words, arg=None):
         until(self.page, words, arg)
 
+    def look(self):
+        return self.page.evaluate("[...['dots', 'dark'].filter((part) => part in document.documentElement.dataset)].join('-').replace(/^dots$/, 'dots-light') || 'light'")
+
     def nav(self, view):
         self.page.click('nav button[data-view="' + view + '"]')
 
@@ -93,12 +96,12 @@ class Preview:
 
 def layout(browser):
     for width, height in [(320, 640), (375, 812), (412, 870)]:
-        for theme in ["paper", "nothing"]:
-            it = Preview(browser, width, height)
-            p = it.page
+        it = Preview(browser, width, height)
+        p = it.page
+        for theme in ["light", "dark", "dots-light", "dots-dark"]:
             it.nav("style")
             p.locator('#theme label', has=p.locator('[value="' + theme + '"]')).click()
-            expect(p.locator("html")).to_have_attribute("data-theme", theme)
+            assert it.look() == theme, (it.look(), theme)
             for view in views:
                 it.nav(view)
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width, theme, view)
@@ -106,7 +109,56 @@ def layout(browser):
             it.nav("today")
             tiles = [p.locator(tile).bounding_box() for tile in ["#daily-mine", "#daily-theirs"]]
             assert tiles[0]["y"] == tiles[1]["y"] and tiles[0]["x"] < tiles[1]["x"], tiles
-            it.end()
+        it.end()
+
+
+def looks(browser):
+    """Light or dark, each plain or in dots, and the phone may choose between light and dark."""
+    it = Preview(browser, 375, 812, color_scheme="light")
+    p = it.page
+    pick = lambda name: p.locator('#theme label', has=p.locator('[value="' + name + '"]')).click()
+    chosen = lambda: p.evaluate("[document.querySelector('#theme input:checked').value, document.querySelector('#theme-match').checked, preference('theme', '')]")
+    ground = lambda: p.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--page').trim()")
+    title = lambda: p.evaluate("getComputedStyle(document.querySelector('.view-head h1')).fontFamily.split(',')[0]")
+    it.nav("style")
+    assert it.look() == "light" and chosen() == ["light", False, ""], chosen()
+    grounds = set()
+    for name in ["dark", "dots-light", "dots-dark", "light"]:
+        pick(name)
+        assert it.look() == name and chosen() == [name, False, name], chosen()
+        grounds.add(ground())
+        assert (title() == "Doto") == name.startswith("dots"), (name, title())
+    assert len(grounds) == 4, grounds
+    # With the phone: light by day and dark by night, and plain stays plain.
+    p.locator("label.row", has=p.locator("#theme-match")).click()
+    assert it.look() == "light" and chosen() == ["light", True, "auto"], chosen()
+    p.emulate_media(color_scheme="dark")
+    it.until("'dark' in document.documentElement.dataset")
+    assert it.look() == "dark" and chosen() == ["dark", True, "auto"], chosen()
+    pick("dots-dark")
+    assert chosen() == ["dots-dark", True, "auto-dots"], chosen()
+    # A tray that is open goes along.
+    it.nav("today")
+    p.click("#open-note")
+    expect(p.locator("dialog[open]")).to_be_visible()
+    before = p.evaluate("document.querySelector('dialog[open]').style.getPropertyValue('--sheet')")
+    p.emulate_media(color_scheme="light")
+    it.until("!('dark' in document.documentElement.dataset)")
+    assert it.look() == "dots-light"
+    assert p.evaluate("document.querySelector('dialog[open]').style.getPropertyValue('--sheet')") != before
+    p.keyboard.press("Escape")
+    # The other light than the phone's is a choice against it.
+    it.nav("style")
+    pick("dark")
+    assert chosen() == ["dark", False, "dark"], chosen()
+    # Phones that chose before there were four keep what they had.
+    for old, scheme, now in [("paper", "dark", "light"), ("nothing", "light", "dots-dark"), ("auto", "light", "light"), ("auto", "dark", "dark"), ("something else", "dark", "light")]:
+        p.emulate_media(color_scheme=scheme)
+        p.evaluate("(old) => localStorage.setItem('us-here-theme', old)", old)
+        p.reload()
+        it.enter()
+        assert it.look() == now, (old, scheme, it.look())
+    it.end()
 
 
 def days(browser):
@@ -385,10 +437,10 @@ def people(browser):
     expect(lasting).to_have_count(0)
     # The look survives a reload, sample content does not.
     it.nav("style")
-    p.locator('#theme label', has=p.locator('[value="nothing"]')).click()
+    p.locator('#theme label', has=p.locator('[value="dots-dark"]')).click()
     p.reload()
     it.enter()
-    expect(p.locator("html")).to_have_attribute("data-theme", "nothing")
+    assert it.look() == "dots-dark"
     it.nav("style")
     expect(p.locator("#person-them strong")).to_have_text("Them")
     it.end()
@@ -1043,6 +1095,8 @@ def asks(browser):
     it.until("client.state.db.asks.some((row) => row.body === '💆 Back rub')")
     expect(p.locator("#ask-own")).to_have_value("")
     p.fill("#ask-own", "Tacos tonight")
+    # Nothing in these words asks for an emoji, so the field is empty. A letter doesn't fit, any emoji does, and the last one counts.
+    expect(p.locator("#ask-emoji")).to_have_value("")
     p.click("#ask-emoji")
     expect(p.locator("#ask-emoji-how")).to_contain_text("keyboard")
     p.keyboard.insert_text("x")
@@ -1061,6 +1115,12 @@ def asks(browser):
     p.fill("#ask-own", "Tacos tonight")
     p.keyboard.press("Enter")
     it.until("client.state.db.asks.some((row) => row.body === '🎁 Tacos tonight')")
+    expect(p.locator("#ask-emoji")).to_have_value("")
+    # The longest words with the longest emoji still fit what the project takes.
+    p.fill("#ask-emoji", "👩🏽‍❤️‍💋‍👨🏽")
+    p.fill("#ask-own", "a" * 68)
+    p.keyboard.press("Enter")
+    it.until("client.state.db.asks.some((row) => row.body.endsWith('aaaa') && row.body.startsWith('👩🏽‍❤️‍💋‍👨🏽 ') && [...row.body].length <= 80)")
     expect(p.locator('#ask-list [data-ask] strong', has_text="Tacos tonight").first).to_have_text("“Tacos tonight”")
     it.end()
 
@@ -1107,20 +1167,12 @@ def widget(browser):
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     # Two things in one widget, and whole looks for one tap.
     p.locator("#widget-layouts button", has_text="Their note").click()
-    # Nothing in these words asks for an emoji, so the field is empty. A letter doesn't fit, any emoji does, and the last one counts.
-    expect(p.locator("#ask-emoji")).to_have_value("")
     expect(p.locator("#widget-besides button", has_text="Their note")).to_be_hidden()
     p.locator("#widget-besides button", has_text="Last song").click()
     it.until("client.rpc('widget_look').then(({ data }) => data[0].layout === 'note-song')")
     expect(p.locator("#widget-feet")).to_be_hidden()
     p.locator("#widget-layouts button", has_text="Last song").click()
     it.until("client.rpc('widget_look').then(({ data }) => data[0].layout === 'song')")
-    expect(p.locator("#ask-emoji")).to_have_value("")
-    # The longest words with the longest emoji still fit what the project takes.
-    p.fill("#ask-emoji", "👩🏽‍❤️‍💋‍👨🏽")
-    p.fill("#ask-own", "a" * 68)
-    p.keyboard.press("Enter")
-    it.until("client.state.db.asks.some((row) => row.body.endsWith('aaaa') && row.body.startsWith('👩🏽‍❤️‍💋‍👨🏽 ') && [...row.body].length <= 80)")
     expect(p.locator("#widget-feet")).to_be_visible()
     p.locator("#widget-sets button", has_text="Love letter").click()
     it.until("client.rpc('widget_look').then(({ data }) => data[0].layout === 'them-note' && data[0].ground === 'paper')")
@@ -1723,7 +1775,7 @@ def landing(browser):
         context.close()
 
 
-parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "allow": allow, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
+parts = {"layout": layout, "looks": looks, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "allow": allow, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")

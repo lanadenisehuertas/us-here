@@ -10,7 +10,7 @@ Serve the static app from this checkout.
 python -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, keep the day, and try **Us → Dots**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Once Supabase is configured, the same preview opens with the word **PEEK** in place of a code, under **I have a code**, or with `/#peek` at the end of the address. It has made-up people and photos, asks the project nothing, and keeps nothing on the phone. A reload or **Us → Exit preview** leads back to the real sign-in.
+Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, keep the day, and try **Us → Dots dark**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Once Supabase is configured, the same preview opens with the word **PEEK** in place of a code, under **I have a code**, or with `/#peek` at the end of the address. It has made-up people and photos, asks the project nothing, and keeps nothing on the phone. A reload or **Us → Exit preview** leads back to the real sign-in.
 
 ## Connect your private pair
 
@@ -243,7 +243,7 @@ Back up the database and Storage files first. Keep the project, members and URL.
 
 - **iPhone** — In Safari, Share → Add to Home Screen. Enable Open as Web App when offered. Open the icon and sign in.
 - **Android** — Download the app from the site, as above. Without it, open the menu in Chrome and choose Install app or Add to Home screen.
-- **Us** — Match phone, Color and Dots are per device. Names and colors belong to each person and show on both phones. The whole place follows the pair: the sky takes your partner's color and the ground takes yours, at every hour of the day. Tap **Dress them** to dress your partner's avatar. Only you can. The interactive widget preview hides pictures by default. **Size** makes everything on this phone smaller or larger, on top of the size set in the phone itself. **Keep the background still** stops the moving scenery. A slow phone gets that by itself, and the switch turns it back.
+- **Us** — **How it looks** has Light, Dark, Dots light and Dots dark, and **Match my phone** goes light or dark together with the phone. All of it is per device. Names and colors belong to each person and show on both phones. The whole place follows the pair: the sky takes your partner's color and the ground takes yours, at every hour of the day. Tap **Dress them** to dress your partner's avatar. Only you can. The interactive widget preview hides pictures by default. **Size** makes everything on this phone smaller or larger, on top of the size set in the phone itself. **Keep the background still** stops the moving scenery. A slow phone gets that by itself, and the switch turns it back.
 
 ### The welcome
 

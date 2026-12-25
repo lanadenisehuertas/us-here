@@ -13,6 +13,8 @@
     <string name="do_song">Send a song</string>
     <string name="do_date">Plan a date</string>
     <string name="do_ask">Ask for something</string>
+    <!-- The site asks the app whether the phone is light or dark, and the app says what its theme says. values-night has the other answer. -->
+    <bool name="by_day">true</bool>
     <color name="app">#8636CE</color>
     <color name="ground_soft">#F1E6FA</color>
     <color name="ground">#0C0B0D</color>
@@ -23,6 +25,7 @@
         <item name="android:windowBackground">@color/app</item>
         <item name="android:statusBarColor">@color/app</item>
         <item name="android:navigationBarColor">@color/app</item>
+        <item name="android:isLightTheme" tools:targetApi="29">@bool/by_day</item>
     </style>
     <style name="Dots" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>

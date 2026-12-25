@@ -20,7 +20,8 @@ const journey = (() => {
   /* The map's own look. Every tile is recolored once: water, green, land, roads and names keep their shape and lose the noise. */
   const paints = {
     paper: { water: [164, 214, 248], land: [255, 243, 226], green: [200, 233, 190], road: [255, 255, 255], ink: [104, 72, 138], depth: .62 },
-    nothing: { water: [38, 28, 74], land: [20, 18, 22], green: [30, 38, 32], road: [92, 80, 104], ink: [214, 200, 228], depth: .6 }
+    dark: { water: [38, 28, 74], land: [20, 18, 22], green: [30, 38, 32], road: [92, 80, 104], ink: [214, 200, 228], depth: .6 },
+    dots: { water: [208, 211, 219], land: [243, 242, 244], green: [226, 229, 226], road: [255, 255, 255], ink: [66, 60, 72], depth: .62 }
   };
   // A map uses few different colors, so each one is worked out once and then looked up.
   const known = new Map();
@@ -111,8 +112,8 @@ const journey = (() => {
   }
 
   // stops: [{ at, name, when, photos: [path], who }]. totals: the lines on the last plate. load(path) gives a blob.
-  function create({ stops, people, title, totals, load, tiles, credit, dark }) {
-    const paint = paints[dark ? "nothing" : "paper"], face = "Gabarito, sans-serif", spots = stops.map(({ at }) => world(at));
+  function create({ stops, people, title, totals, load, tiles, credit, look }) {
+    const dark = look === "dark", paint = paints[look], face = "Gabarito, sans-serif", spots = stops.map(({ at }) => world(at));
     const plate = dark ? "#1b181c" : "#fffdfa", ink = dark ? "#fffaf4" : INK, quiet = dark ? "#cdc3d3" : "#66527a";
     // The first color fills the screen behind both of them: a shade of one of theirs that neither of them drowns in.
     const field = [people.them, people.me].map(({ color }) => tones(color).tile).find((shade) => !tooClose(shade, people.them.color) && !tooClose(shade, people.me.color)) ?? "#fffaf4";
@@ -525,9 +526,9 @@ const journey = (() => {
   }
   // The map in the app wears the same colors as the film. Leaflet asks for one tile at a time and gets a painted one.
   function tile(coords, done) {
-    const holder = document.createElement("div"), url = this.getTileUrl(coords), dark = this.options.dark();
+    const holder = document.createElement("div"), url = this.getTileUrl(coords), look = this.options.look();
     holder.className = "tile";
-    picture(url, true).then((image) => { holder.append(recolor(image, paints[dark ? "nothing" : "paper"])); done(null, holder); }, () => {
+    picture(url, true).then((image) => { holder.append(recolor(image, paints[look])); done(null, holder); }, () => {
       // A map server that doesn't let its pictures be painted is shown as it is, toned by the style sheet.
       picture(url).then((image) => { image.alt = ""; holder.classList.add("raw"); holder.append(image); done(null, holder); }, (problem) => done(problem, holder));
     });

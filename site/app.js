@@ -61,19 +61,35 @@ function action(text, run, className) {
 }
 
 /* Look and time of day */
+// Four looks: light or dark, each plain or in dots. "Match my phone" leaves light or dark to the phone and keeps the rest.
 const darkPhone = matchMedia("(prefers-color-scheme: dark)");
-const themeChoices = [...document.querySelectorAll('#theme [name="theme"]')];
+const themeChoices = [...document.querySelectorAll('#theme [name="theme"]')], themeMatch = $("theme-match");
+const themeParts = (name) => ({ dots: name.includes("dots"), dark: name.includes("dark"), match: name.startsWith("auto") });
+// Phones that chose before there were four still say "paper" and "nothing".
+const theme = themeParts({ paper: "light", nothing: "dots-dark" }[preference("theme", "light")] ?? preference("theme", "light"));
 function applyTheme() {
-  const choice = themeChoices.find((input) => input.checked).value;
-  document.documentElement.dataset.theme = choice === "auto" ? (darkPhone.matches ? "nothing" : "paper") : choice;
+  const dark = theme.match ? darkPhone.matches : theme.dark, name = (theme.dots ? "dots-" : "") + (dark ? "dark" : "light");
+  document.documentElement.toggleAttribute("data-dark", dark);
+  document.documentElement.toggleAttribute("data-dots", theme.dots);
+  for (const input of themeChoices) input.checked = input.value === name;
+  themeMatch.checked = theme.match;
 }
-const savedTheme = preference("theme", "paper");
-themeChoices.forEach((input) => {
-  input.checked = input.value === (["auto", "paper", "nothing"].includes(savedTheme) ? savedTheme : "paper");
-  input.onchange = () => { remember("theme", input.value); applyTheme(); applyPeople(); repaintMaps(); };
-});
-darkPhone.addEventListener("change", () => { applyTheme(); applyPeople(); repaintMaps(); });
+function changeTheme() {
+  remember("theme", theme.match ? theme.dots ? "auto-dots" : "auto" : (theme.dots ? "dots-" : "") + (theme.dark ? "dark" : "light"));
+  redrawTheme();
+}
+function redrawTheme() { applyTheme(); applyPeople(); trays.repaint(); repaintMaps(); }
+for (const input of themeChoices) input.onchange = () => {
+  const { dots, dark } = themeParts(input.value);
+  // The other light than the phone's is a choice against it.
+  Object.assign(theme, { dots, dark, match: theme.match && dark === darkPhone.matches });
+  changeTheme();
+};
+themeMatch.onchange = () => { theme.match = themeMatch.checked; theme.dark = darkPhone.matches; changeTheme(); };
+darkPhone.addEventListener("change", () => { if (theme.match) redrawTheme(); });
 applyTheme();
+// Which of its three sets of colors a map wears.
+const mapLook = () => isDark() ? "dark" : theme.dots ? "dots" : "paper";
 
 const pairZone = settings?.pairTimeZone || "Asia/Manila";
 const pairClock = new Intl.DateTimeFormat("en", { timeZone: pairZone, hour: "numeric", hourCycle: "h23" });
@@ -979,7 +995,7 @@ function baseMap(id) {
   // The main map has its own buttons, and its credit line stays clear of the shelf.
   if (main) map.attributionControl.setPosition("topleft").setPrefix("");
   else L.control.zoom({ position: "topright" }).addTo(map);
-  const tiles = new (tileKind ??= L.TileLayer.extend({ createTile: journey.tile }))(tileAddress, { maxZoom: 19, attribution: tileCredit, dark: () => document.documentElement.dataset.theme === "nothing" }).addTo(map);
+  const tiles = new (tileKind ??= L.TileLayer.extend({ createTile: journey.tile }))(tileAddress, { maxZoom: 19, attribution: tileCredit, look: mapLook }).addTo(map);
   painted.add(tiles);
   map.on("unload", () => painted.delete(tiles));
   return map;

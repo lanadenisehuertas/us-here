@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="paper">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <!-- Only this site's own scripts run, and it can only talk to the places it needs. A new outside address has to be added here. -->
@@ -279,12 +279,14 @@
         </div>
         <div class="home">
         <h2>How it looks</h2>
-        <fieldset id="theme" class="switch">
+        <fieldset id="theme" class="looks">
           <legend class="sr-only">How the app looks</legend>
-          <label><input type="radio" name="theme" value="auto" checked><span>Match phone</span></label>
-          <label><input type="radio" name="theme" value="paper"><span>Color</span></label>
-          <label><input type="radio" name="theme" value="nothing"><span>Dots</span></label>
+          <label><input type="radio" name="theme" value="light" checked><i></i><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><i></i><span>Dark</span></label>
+          <label><input type="radio" name="theme" value="dots-light"><i></i><span>Dots light</span></label>
+          <label><input type="radio" name="theme" value="dots-dark"><i></i><span>Dots dark</span></label>
         </fieldset>
+        <label class="row"><i data-icon="half"></i><strong>Match my phone<small>Light or dark with it</small></strong><input type="checkbox" id="theme-match"></label>
         <fieldset id="app-size" class="row sizes">
           <legend class="sr-only">App size</legend>
           <i data-icon="letters"></i><strong aria-hidden="true">Size</strong>

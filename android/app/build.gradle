@@ -26,8 +26,8 @@ android {
         applicationId 'us.here.app'
         minSdk 26
         targetSdk 36
-        versionCode 6
-        versionName '1.5'
+        versionCode 7
+        versionName '1.6'
         buildConfigField 'String', 'SUPABASE_URL', '"' + config.supabaseUrl.trim() + '"'
         buildConfigField 'String', 'SUPABASE_KEY', '"' + config.supabaseKey.trim() + '"'
         buildConfigField 'String', 'SITE_URL', '"' + site + '"'

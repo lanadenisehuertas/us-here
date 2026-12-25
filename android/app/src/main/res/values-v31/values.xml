@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="App" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/app</item>
         <item name="android:statusBarColor">@color/app</item>
         <item name="android:navigationBarColor">@color/app</item>
+        <item name="android:isLightTheme" tools:targetApi="29">@bool/by_day</item>
         <item name="android:windowSplashScreenBackground">@color/app</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
     </style>
