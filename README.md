@@ -47,6 +47,7 @@ Use a dedicated [Supabase](https://supabase.com/dashboard) project. Keep persona
    28. [account.sql](account.sql) lets a person delete their own account.
    29. [widget-4.sql](widget-4.sql) lets a widget show two things at once.
    30. [notices-4.sql](notices-4.sql) tells the other phone about each song, plan, promise, answer, note, outfit and photo.
+   31. [widget-5.sql](widget-5.sql) lets each widget on a phone show one thing of its own. Without it, those widgets show what the app picked.
 2. Open Authentication in the Supabase dashboard and set up who may come in.
    1. Under Sign In / Providers, keep email and password on and allow new users to sign up.
    2. Under Hooks, add a **Before User Created** hook with the Postgres function `public.guard_signups`. An account can then only be made while a code of yours is waiting.
@@ -213,7 +214,7 @@ One small app holds the whole site, full screen, and the home-screen widgets. It
 3. In the `android` folder run `gradlew.bat assembleRelease` on Windows or `./gradlew assembleRelease` elsewhere.
 4. Run `node tools/stage.mjs ../us-here-live/site` again and put the folder online. It now holds `us-here.apk` and `.well-known/assetlinks.json`, which tells the phone that the app and the site belong together. Set `ANDROID_HOME` and `JAVA_HOME` first if it can't find them. Check that `https://YOUR-SITE/.well-known/assetlinks.json` opens in a browser. Without it the app shows an address bar at the top.
 5. On the Android phone, open the site and tap **Us → Get the app → Download for Android**. Open the file. Android asks once whether the browser may install apps.
-6. Open **Us, Here** and sign in. For a widget, open **Us → Widgets**, pick one and tap **Add this widget**. Android asks where to put it. The first time, sign in there too. The widget keeps its own sign-in, so signing out of one doesn't sign out the other. Holding the home screen and choosing Widgets works as well. Each comes solid, a little see-through or very see-through.
+6. Open **Us, Here** and sign in. For a widget, open **Us → Widgets**, pick one and tap **Add this widget**. Android asks where to put it. The first time, sign in there too. The widget keeps its own sign-in, so signing out of one doesn't sign out the other. Holding the home screen and choosing Widgets works as well. Each comes solid, a little see-through or very see-through. Add as many as you like. Under the two big buttons, each name adds a widget that shows only that one thing, whatever the app picked: their photo, the next date, days together, this month, their note, the song or a promise. On an iPhone, type one word in a widget's **Parameter** instead: them, countdown, together, month, letter, record or promise. The photo button opens the camera straight away in the Android app 1.7 and later.
 
 Photos stay off the widget, and off the phone, until **Show the photos** is on. Signing out there erases everything it saved. The widget asks for news about every half hour, and Android may stretch that to save battery.
 

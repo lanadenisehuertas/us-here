@@ -1185,6 +1185,22 @@ def widget(browser):
     p.locator("#widget-buttons button").nth(1).click()
     expect(p.locator("#widget-sheet")).to_be_hidden()
     expect(p.locator("dialog[open]")).to_have_count(1)
+    # A button on the home screen lands on its own thing, even with a tray left open in the app. The words in it wait as a draft.
+    for place, tray in [("note", "#letter-sheet"), ("song", "#song-sheet"), ("plan", "#plan-editor"), ("asks", "#ask-sheet")]:
+        p.evaluate("document.querySelectorAll('dialog[open]').forEach((one) => one.close()); document.querySelector('#open-widgets').click()")
+        expect(p.locator("#widget-sheet")).to_be_visible()
+        p.evaluate("(where) => { location.hash = 'open=' + where }", place)
+        expect(p.locator(tray)).to_be_visible()
+        expect(p.locator("#widget-sheet")).to_be_hidden()
+        expect(p.locator("dialog[open]")).to_have_count(1)
+    # The photo button: a page can't open the camera by itself, so it is one tap away.
+    p.evaluate("location.hash = 'open=shoot'")
+    expect(p.locator("dialog[open]")).to_have_count(0)
+    expect(p.locator("#toast button")).to_have_text("Open the camera")
+    # The Android part names the widgets that show one thing. A browser has no app to add them with.
+    p.evaluate("document.querySelector('#open-widgets').click()")
+    expect(p.locator("#more-widgets a")).to_have_count(7)
+    assert p.evaluate("[...document.querySelectorAll('#more-widgets a')].every((a) => /^us-here:\\/\\/widgets\\?add=show-(them|count|since|days|note|song|promise)$/.test(a.getAttribute('href')))")
     # Signing out empties every picture, also those that were still waiting to be drawn.
     p.evaluate("() => { document.querySelectorAll('dialog[open]').forEach((one) => one.close()); document.querySelector('#open-widgets').click(); widget.paint(); widget.clear(); }")
     p.wait_for_timeout(1500)

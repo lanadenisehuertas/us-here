@@ -146,6 +146,10 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .how a{font-weight:800}
 .set-up{display:grid;gap:10px;margin-top:16px}
 .set-up .quiet{margin:4px}
+/* Widgets that show one thing: short names that wrap, each one tap. */
+.more-widgets{display:flex;flex-wrap:wrap;gap:8px}
+.more-widgets[hidden]{display:none}
+.more-widgets a{display:grid;place-items:center;min-height:44px;padding:8px 16px;border-radius:22px;background:var(--field);color:var(--ink);font-weight:700;text-decoration:none}
 .app-tile{display:flex;align-items:center;gap:18px;margin:4px 0 20px}
 .app-tile img{flex:none;border-radius:22px;box-shadow:0 12px 22px -14px #2a114099}
 .app-tile p{margin:0;min-width:0}

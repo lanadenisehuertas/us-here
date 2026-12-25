@@ -16,7 +16,7 @@ grant usage on schema public,auth,storage to authenticated,anon; grant select,in
 create publication supabase_realtime;
 -- As on Supabase: everything new in public starts out open to the API roles, and each file has to close it again.
 create role supabase_auth_admin; alter default privileges in schema public grant all on tables to anon,authenticated,service_role; alter default privileges in schema public grant all on functions to anon,authenticated,service_role;`);
-for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4','notices-4','notices-5']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
+for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4','notices-4','notices-5','widget-5']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
 console.log('migrations ok');
 await db.exec(`insert into auth.users values('${A}'),('${B}'),('${C}'); insert into gallery_members values('${A}'),('${B}');`);
 const day=(await db.query(`select (now() at time zone 'Asia/Manila')::date::text d`)).rows[0].d;
@@ -334,6 +334,14 @@ await as(B,`select save_widget_look('days-since','dark','none','x','soft')`);r=a
 await as(A,`select save_widget_look('promise-drawn','dark','none','x','soft')`);r=await as(A,`select widget_snapshot() s`);ok('a promise next to the two of you',typeof r[0]?.s.promise==='string'&&r[0].s.drawn==='aGVsbG8=',r);
 await as(A,`select save_widget_look('since','dark','none','x','soft')`);r=await as(A,`select widget_snapshot() s`);ok('the days together on their own',r[0]?.s.since==='2025-08-06',r);
 for(const odd of ['note-note','note-huge','pair-note-song','-note','note-','']){r=await as(B,`select save_widget_look('${odd}','dark','date','x','soft')`);ok('no such combination: '+odd,/check/.test(r),r);}
+// widget-5: other widgets on the phone ask for what they show, on top of what this person picked.
+await as(B,`select save_widget_look('pair','dark','date','x','soft')`);r=await as(B,`select widget_snapshot_with('note-song') s`);
+ok('a second widget gets its note and song',r[0]?.s.look.layout==='pair'&&r[0].s.note==='Your jacket is here'&&r[0].s.song?.title==='A tune by Someone'&&r[0].s.month===null&&r[0].s.promise===null,r);
+r=await as(B,`select widget_snapshot_with('days-since-promise') s`);ok('and the month, the days together and a promise',/^[kbmtn]+$/.test(r[0]?.s.month)&&r[0].s.since==='2025-08-06'&&typeof r[0].s.promise==='string'&&r[0].s.note===null,r);
+r=await as(B,`select widget_snapshot_with(null) s`);ok('nothing asked, nothing extra',r[0]?.s.note===null&&r[0].s.song===null&&r[0].s.day===day,r);
+r=await as(B,`select widget_snapshot_with('drop table asks; note') s`);ok('odd words match nothing',r[0]?.s.note===null&&r[0].s.month===null,r);
+r=await as(A,`select widget_snapshot_with('note') s`);ok('never my own note back here either',r[0]?.s.note===null,r);
+r=await as(C,`select widget_snapshot_with('note')`);ok('outsider refused the second widget too',/Invite required/.test(r),r);
 r=await as(C,`select widget_snapshot()`);ok('outsider still refused',/Invite required/.test(r),r);
 await db.exec('reset role');r=await db.query(`insert into gallery_members values('${C}')`).then(()=>[],e=>'ERR '+e.message);ok('a third person is refused',/two people/.test(r),r);
 r=await db.query(`insert into gallery_members values('${A}'),('${B}') on conflict do nothing`).then(()=>[],e=>'ERR '+e.message);ok('adding the same two again is fine',Array.isArray(r),r);

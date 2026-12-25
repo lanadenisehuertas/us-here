@@ -59,6 +59,8 @@ const native = (() => {
   }
   return {
     here: Boolean(shell),
+    // 1.7 and later: widgets that each show one thing, and the camera straight from the photo button.
+    ownWidgets: Boolean(shell && typeof shell.version === "function"),
     save,
     takeShare,
     push,

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A widget that shows one thing of its own, whatever the app picked. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:description="@string/shows_days_about" android:initialLayout="@layout/widget" android:previewLayout="@layout/widget_preview"
+    android:minWidth="110dp" android:minHeight="110dp" android:minResizeWidth="100dp" android:minResizeHeight="100dp" android:targetCellWidth="2" android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0" android:widgetCategory="home_screen" />

@@ -61,6 +61,34 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pair_widget" />
         </receiver>
+        <receiver android:name=".PairWidget$Them" android:exported="false" android:label="@string/shows_them">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shows_them" />
+        </receiver>
+        <receiver android:name=".PairWidget$Count" android:exported="false" android:label="@string/shows_count">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shows_count" />
+        </receiver>
+        <receiver android:name=".PairWidget$Since" android:exported="false" android:label="@string/shows_since">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shows_since" />
+        </receiver>
+        <receiver android:name=".PairWidget$Month" android:exported="false" android:label="@string/shows_days">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shows_days" />
+        </receiver>
+        <receiver android:name=".PairWidget$Note" android:exported="false" android:label="@string/shows_note">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shows_note" />
+        </receiver>
+        <receiver android:name=".PairWidget$Song" android:exported="false" android:label="@string/shows_song">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shows_song" />
+        </receiver>
+        <receiver android:name=".PairWidget$Promise" android:exported="false" android:label="@string/shows_promise">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/shows_promise" />
+        </receiver>
         <receiver android:name=".ButtonWidget$Photo" android:exported="false" android:label="@string/do_photo">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/button_photo" />

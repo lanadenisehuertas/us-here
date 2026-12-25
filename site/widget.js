@@ -256,8 +256,11 @@ function createWidget(client, { people, data, settings, go }) {
   if (insideAndroidApp) byId("widget-buttons-how").textContent = "Tap one to put it on your home screen.";
   byId("set-up-widgets").hidden = !insideAndroidApp;
   byId("get-first").hidden = insideAndroidApp;
-  byId("get-widgets").hidden = (insideAndroidApp && !oldAndroidApp) || window.US_HERE?.androidApp !== true;
-  if (oldAndroidApp) byId("get-widgets").textContent = "Update the app";
+  // An app from before 1.7 can't add the widgets that show one thing, so it offers the update instead.
+  const stale = insideAndroidApp && !native.ownWidgets;
+  byId("more-widgets").hidden = byId("more-widgets-name").hidden = stale;
+  byId("get-widgets").hidden = (insideAndroidApp && !stale) || window.US_HERE?.androidApp !== true;
+  if (stale) byId("get-widgets").textContent = "Update the app";
   trays.prepare(group);
   byId("open-widgets").onclick = () => {
     if (!owner) return;

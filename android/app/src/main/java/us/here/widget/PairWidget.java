@@ -10,11 +10,26 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.RemoteViews;
 import java.util.List;
+import java.util.Map;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** The widget itself. It only ever shows what Store holds, and asks RefreshJob for anything newer. */
-public final class PairWidget extends AppWidgetProvider {
+public class PairWidget extends AppWidgetProvider {
     static final String NEW_DAY = "us.here.widget.NEW_DAY";
+
+    /** Widgets that show one thing of their own, whatever the app picked. A phone can hold any number of each. */
+    public static final class Them extends PairWidget {}
+    public static final class Count extends PairWidget {}
+    public static final class Since extends PairWidget {}
+    public static final class Month extends PairWidget {}
+    public static final class Note extends PairWidget {}
+    public static final class Song extends PairWidget {}
+    public static final class Promise extends PairWidget {}
+    static final List<Class<? extends PairWidget>> ALL = List.of(PairWidget.class, Them.class, Count.class, Since.class, Month.class, Note.class, Song.class, Promise.class);
+    static final Map<Class<? extends PairWidget>, String> OWN = Map.of(Them.class, "them", Count.class, "count", Since.class, "since", Month.class, "days", Note.class, "note", Song.class, "song", Promise.class, "promise");
+    /** These need something the snapshot only holds when it was asked for. Without it they show what the app picked. */
+    private static final List<String> ASKED = List.of("since", "days", "note", "song", "promise");
 
     @Override public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
@@ -29,6 +44,8 @@ public final class PairWidget extends AppWidgetProvider {
     }
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) { show(context); }
     @Override public void onDisabled(Context context) {
+        // The last one of this kind went. Another kind may still need the refreshes.
+        if (placed(context)) return;
         RefreshJob.stop(context);
         context.getSystemService(AlarmManager.class).cancel(midnight(context));
     }
@@ -42,35 +59,56 @@ public final class PairWidget extends AppWidgetProvider {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager != null && new Store(context).signedIn() && manager.getInstalledProvidersForPackage(context.getPackageName(), null).stream().anyMatch(kind -> manager.getAppWidgetIds(kind.provider).length > 0)) RefreshJob.soon(context, wait);
     }
+    static boolean placed(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        return ALL.stream().anyMatch(kind -> manager.getAppWidgetIds(new ComponentName(context, kind)).length > 0);
+    }
+    /** What the phone's own widgets show beyond what the app picked, like "note-song", for the snapshot to bring along. */
+    static String alsoShown(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        return String.join("-", OWN.entrySet().stream().filter(kind -> manager.getAppWidgetIds(new ComponentName(context, kind.getKey())).length > 0).map(Map.Entry::getValue).sorted().toList());
+    }
     static void show(Context context) {
         ButtonWidget.show(context);
+        if (!placed(context)) return;
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        int[] ids = manager.getAppWidgetIds(new ComponentName(context, PairWidget.class));
-        if (ids.length == 0) return;
         Store store = new Store(context);
         Painter painter = new Painter(context);
-        for (int id : ids) {
+        for (Class<? extends PairWidget> kind : ALL) for (int id : manager.getAppWidgetIds(new ComponentName(context, kind))) {
             int[] size = ButtonWidget.size(context, manager.getAppWidgetOptions(id), 320, 220);
-            manager.updateAppWidget(id, build(context, store, painter, size[0], size[1]));
+            manager.updateAppWidget(id, build(context, store, painter, size[0], size[1], OWN.get(kind)));
         }
         // Midnight in Manila ends the day. A few minutes late is fine, so this needs no special permission.
         long nextDay = Store.today().plusDays(1).atStartOfDay(Store.ZONE).toInstant().toEpochMilli() + 5000;
         context.getSystemService(AlarmManager.class).set(AlarmManager.RTC, nextDay, midnight(context));
     }
-    static RemoteViews build(Context context, Store store, Painter painter, int width, int height) {
-        JSONObject snapshot = store.snapshot();
+    static RemoteViews build(Context context, Store store, Painter painter, int width, int height) { return build(context, store, painter, width, height, null); }
+    static RemoteViews build(Context context, Store store, Painter painter, int width, int height, String own) {
+        JSONObject snapshot = showing(store.snapshot(), own);
         boolean signedIn = store.signedIn();
         List<String> kinds = Painter.shows(snapshot);
         boolean two = signedIn && kinds.size() > 1;
         RemoteViews views = new RemoteViews(context.getPackageName(), !two ? R.layout.widget : Painter.beside(width, height, snapshot) ? R.layout.widget_beside : R.layout.widget_over);
         views.setInt(android.R.id.background, "setBackgroundResource", Painter.seeThrough(snapshot) ? R.drawable.clear : R.drawable.ground);
-        views.setImageViewBitmap(R.id.picture, painter.draw(width, height, store));
+        views.setImageViewBitmap(R.id.picture, painter.draw(width, height, snapshot, signedIn, store.photo("mine"), store.photo("theirs")));
         views.setContentDescription(R.id.today, Painter.todayWords(snapshot, signedIn));
         views.setContentDescription(R.id.ahead, Painter.aheadWords(snapshot, signedIn));
         // A tap opens what the widget shows.
         views.setOnClickPendingIntent(R.id.today, open(context, signedIn, place(kinds.get(0))));
         views.setOnClickPendingIntent(R.id.ahead, open(context, signedIn, two ? place(kinds.get(1)) : "ahead"));
         return views;
+    }
+    /** The snapshot as one widget sees it: its own thing in place of the app's pick, once the snapshot holds what that needs. */
+    static JSONObject showing(JSONObject snapshot, String own) {
+        if (own == null || (ASKED.contains(own) && !List.of(snapshot.optString("asked").split("-")).contains(own))) return snapshot;
+        try {
+            JSONObject copy = new JSONObject(snapshot.toString());
+            JSONObject look = copy.optJSONObject("look");
+            copy.put("look", (look == null ? new JSONObject() : look).put("layout", own));
+            return copy;
+        } catch (JSONException odd) {
+            return snapshot;
+        }
     }
     private static String place(String kind) { return kind.equals("note") || kind.equals("song") ? kind : kind.equals("count") ? "ahead" : "today"; }
     private static PendingIntent open(Context context, boolean signedIn, String place) {

@@ -832,6 +832,7 @@
         <button id="copy-iphone" type="button" class="primary">Copy the widget</button>
         <a id="open-scriptable" class="primary" href="scriptable:///add" hidden>Open Scriptable</a>
         <p id="copy-message" class="feedback" role="status"></p>
+        <p class="quiet">More than one? Add another, tap <b>Edit Widget</b> and type one word in <b>Parameter</b>: them, countdown, together, month, letter, record or promise.</p>
         <p class="quiet">iPhones choose when a widget refreshes, often every 15 to 60 minutes. For a button that does it at once, run the script and tap <b>Add a refresh button</b>.</p>
         <p class="quiet">A tap on it opens Safari. iPhones don’t let a widget open a home screen app, so sign in there once, too.</p>
       </div>
@@ -839,6 +840,10 @@
         <div id="set-up-widgets" class="set-up" hidden>
           <a class="primary" href="us-here://widgets?add=pair">Add this widget</a>
           <a class="wide" href="us-here://widgets?add=buttons">Add all five buttons</a>
+          <p id="more-widgets-name" class="quiet">Or one that shows one thing. Add as many as you like.</p>
+          <div id="more-widgets" class="more-widgets" role="group" aria-labelledby="more-widgets-name">
+            <a href="us-here://widgets?add=show-them">Their photo</a><a href="us-here://widgets?add=show-count">Next date</a><a href="us-here://widgets?add=show-since">Days together</a><a href="us-here://widgets?add=show-days">This month</a><a href="us-here://widgets?add=show-note">Their note</a><a href="us-here://widgets?add=show-song">The song</a><a href="us-here://widgets?add=show-promise">A promise</a>
+          </div>
           <p class="quiet">The first time, sign in once more. Widgets keep their own sign-in.</p>
         </div>
         <a id="get-widgets" class="primary" href="./us-here.apk" download="us-here.apk" hidden>Download for Android</a>

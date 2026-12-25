@@ -61,3 +61,4 @@ No live database, hosted URL, physical device or native widget was tested in thi
 28. Take three photos in a row on one phone. Check the other one shows the newest with a 3 on it, and that keeping the day keeps all of them. Say yes to the location question outdoors and compare the pin with where you stood.
 29. On a disposable project, delete one account and leave the memories, then come back with a new code. Delete it again and erase everything. The other phone should say so both times and keep working.
 30. Resumable large uploads and automatic backups are outside this build.
+31. On the Nothing Phone, leave a tray open, go home and tap each of the five buttons: each lands on its own thing, and Photo opens the camera, then asks to send it. Add two photo widgets and two that show one thing, and resize them. Run widget-5.sql first, or those show what the app picked. On the iPhone, give two widgets of one size the words month and letter in Parameter.

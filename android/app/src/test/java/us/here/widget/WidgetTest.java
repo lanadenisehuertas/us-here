@@ -94,7 +94,9 @@ public class WidgetTest {
             asked.add(path + " " + new String(body, StandardCharsets.UTF_8));
             during.run();
             Object[] reply = {404, "{}"};
-            synchronized (replies) { for (var each : replies.entrySet()) if (path.startsWith(each.getKey())) reply = each.getValue(); }
+            // The longest address that fits answers, so one ending in _with can answer apart from the one without.
+            String best = "";
+            synchronized (replies) { for (var each : replies.entrySet()) if (path.startsWith(each.getKey()) && each.getKey().length() > best.length()) { best = each.getKey(); reply = each.getValue(); } }
             byte[] out = reply[1] instanceof byte[] bytes ? bytes : reply[1].toString().getBytes(StandardCharsets.UTF_8);
             OutputStream to = socket.getOutputStream();
             to.write(("HTTP/1.1 " + reply[0] + " x\r\nContent-Length: " + out.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
@@ -378,6 +380,43 @@ public class WidgetTest {
         ShadowLooper.idleMainLooper();
         assertEquals("Hold your home screen, tap Widgets and find Us, Here.", ((TextView) plain.findViewById(R.id.message)).getText().toString());
         assertEquals(0, placed(home, ButtonWidget.Ask.class));
+    }
+    @Test public void aPhoneHoldsSeveralWidgetsEachShowingItsOwnThing() throws Exception {
+        AppWidgetManager home = AppWidgetManager.getInstance(context);
+        Shadows.shadowOf(home).setRequestPinAppWidgetSupported(true);
+        backend.signIn("a@example.com", "secret-word");
+        // Two of the same, and more than one of a kind that shows one thing.
+        for (String name : new String[] {"pair", "pair", "show-note", "show-note", "show-days"}) {
+            Robolectric.buildActivity(MainActivity.class, asking("us-here://widgets?add=" + name)).setup();
+            ShadowLooper.idleMainLooper();
+        }
+        assertEquals(2, placed(home, PairWidget.class));
+        assertEquals(2, placed(home, PairWidget.Note.class));
+        assertEquals(1, placed(home, PairWidget.Month.class));
+        assertEquals("days-note", PairWidget.alsoShown(context));
+        asked.clear();
+        assertEquals(Backend.Result.FRESH, backend.refresh());
+        assertTrue(asked.toString(), asked.contains("/rest/v1/rpc/widget_snapshot_with {\"p_also\":\"days-note\"}"));
+        assertFalse(asked.toString(), asked.stream().anyMatch(line -> line.startsWith("/rest/v1/rpc/widget_snapshot ")));
+        JSONObject held = store.snapshot();
+        assertEquals("note", Painter.shows(PairWidget.showing(held, "note")).get(0));
+        assertEquals("days", Painter.shows(PairWidget.showing(held, "days")).get(0));
+        assertEquals("pair", Painter.shows(PairWidget.showing(held, null)).get(0));
+        // Them and the count need nothing more, so they show at once.
+        assertEquals("them", Painter.shows(PairWidget.showing(held, "them")).get(0));
+        // Every one of them draws, at every size.
+        PairWidget.show(context);
+        for (Class<? extends PairWidget> kind : PairWidget.ALL)
+            for (int[] size : new int[][] {{110, 110}, {328, 160}, {328, 360}})
+                assertNotNull(PairWidget.build(context, store, new Painter(context), size[0], size[1], PairWidget.OWN.get(kind)).apply(context, null));
+        // A project without widget-5.sql: the plain snapshot, and those widgets show what the app picked instead of an empty note.
+        replies.put("/rest/v1/rpc/widget_snapshot_with", new Object[] {404, "{\"code\":\"PGRST202\"}"});
+        asked.clear();
+        assertEquals(Backend.Result.FRESH, backend.refresh());
+        assertTrue(asked.toString(), asked.stream().anyMatch(line -> line.startsWith("/rest/v1/rpc/widget_snapshot ")));
+        assertEquals("pair", Painter.shows(PairWidget.showing(store.snapshot(), "note")).get(0));
+        // The site's other names still only open the page.
+        for (String name : new String[] {"show-", "show-pair", "show-drawn", "shows-note"}) assertNull(name, MainActivity.wantedBy(asking("us-here://widgets?add=" + name)));
     }
     private Intent asking(String link) { return new Intent(Intent.ACTION_VIEW, Uri.parse(link)); }
     private int placed(AppWidgetManager home, Class<?> widget) { return home.getAppWidgetIds(new ComponentName(context, widget)).length; }
