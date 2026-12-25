@@ -513,6 +513,20 @@ def plans(browser):
     p.fill('#plan-form [name="link"]', "https://www.google.com/maps/place/Sample+Park/@14.5,121.1,17z/data=!3m1!3d14.51!4d121.11")
     expect(p.locator('#plan-form [name="place"]')).to_have_value("Sample Park")
     assert p.evaluate("pinTool.value()") == [14.51, 121.11]
+    # When Photon is down, typing offers one tap that asks the backup, and the next search doesn't wait for Photon again.
+    p.route("https://photon.komoot.io/**", lambda route: route.abort())
+    p.route("https://nominatim.openstreetmap.org/**", lambda route: route.fulfill(json=[{"name": "Night Market", "display_name": "Night Market, Sample Street, Sample City, Land", "lat": "14.55", "lon": "121.03"}]))
+    p.fill('#plan-form [name="place"]', "Night market")
+    again = p.locator("#plan-form .found-again")
+    expect(again).to_contain_text("Night market")
+    again.click()
+    expect(p.locator("#plan-form .found-row").first).to_contain_text("Sample Street")
+    p.locator("#plan-form .found-row").first.click()
+    assert p.evaluate("pinTool.value()") == [14.55, 121.03]
+    p.fill('#plan-form [name="place"]', "Night bar")
+    expect(again).to_be_visible(timeout=2000)
+    p.press('#plan-form [name="place"]', "Enter")
+    expect(p.locator("#plan-form .found-row").first).to_contain_text("Night Market")
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     it.end()
 
