@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Script } from "node:vm";
 
 const site = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "site");
 const page = readFileSync(join(site, "index.html"), "utf8");
@@ -35,5 +36,15 @@ test("no script calls a function that isn't there", () => {
       lost.push(file + ": " + name);
     }
   }
+  assert.deepEqual([...new Set(lost)], []);
+});
+// The scripts share one page. A const of the same name in two of them stops the second one, and the app never starts.
+test("no two scripts give a thing the same name", () => {
+  assert.doesNotThrow(() => new Script(files.map((file) => readFileSync(join(site, file), "utf8")).join("\n;\n")));
+});
+test("every icon the page asks for is drawn", () => {
+  const art = readFileSync(join(site, "art.js"), "utf8"), drawn = art.slice(art.indexOf("const paths = {"), art.indexOf("const navGlyphs"));
+  const lost = [...page.matchAll(/data-icon="([\w-]+)"/g)].map(([, name]) => name).filter((name) => !new RegExp("(^|[\\s{,])[\"']?" + name + "[\"']?:").test(drawn));
+  assert.ok(drawn.length > 1000);
   assert.deepEqual([...new Set(lost)], []);
 });

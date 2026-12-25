@@ -36,6 +36,7 @@ window.supabase = { createClient: () => {
         db.member_profiles.push({ user_id: session.user.id, name: "", color: "#f78b64", hair: "tuft" });
         return { data: "in", error: null };
       });
+      if (name === "save_notice_device" || name === "drop_notice_device") return later(() => ({ data: null, error: null }));
       if (name === "pair_code_open") return later(() => ({ data: params.p_code === window.standin.code && members.size < 2, error: null }));
       if (name === "erase_mine") return later(() => {
         const me = session.user.id;

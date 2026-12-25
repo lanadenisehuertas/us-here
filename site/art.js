@@ -25,6 +25,9 @@ const paths = {
   grow:'<path d="M14 4h6v6M10 20H4v-6M20 4l-6.500 6.500M4 20l6.500-6.500"/>',
   shrink:'<path d="M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6"/>',
   smile:'<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500q3.500 3.500 7 0M9 9.500h.01M15 9.500h.01"/>',
+  gallery:'<rect x="3" y="3" width="5" height="5" rx="1.200"/><rect x="9.500" y="3" width="5" height="5" rx="1.200"/><rect x="16" y="3" width="5" height="5" rx="1.200"/><rect x="3" y="9.500" width="5" height="5" rx="1.200"/><rect x="9.500" y="9.500" width="5" height="5" rx="1.200"/><rect x="16" y="9.500" width="5" height="5" rx="1.200"/><rect x="3" y="16" width="5" height="5" rx="1.200"/><rect x="9.500" y="16" width="5" height="5" rx="1.200"/><rect x="16" y="16" width="5" height="5" rx="1.200"/>',
+  video:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.200v5.600l4.800-2.800Z"/>',
+  addPhoto:'<path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7"/><path d="m3.500 17.500 4.500-4.500 3.500 3.500 2.500-2.500 4.500 4.500"/><path d="M18.500 2.500v7M15 6h7"/>',
   grid:'<rect x="3.500" y="3.500" width="7" height="7" rx="2"/><rect x="13.500" y="3.500" width="7" height="7" rx="2"/><rect x="3.500" y="13.500" width="17" height="7" rx="2"/>',
   person:'<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500a7.500 7.500 0 0 1 15 0"/>',
   note:'<path d="M5 3.500h14a2 2 0 0 1 2 2V14l-6.500 6.500H5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z"/><path d="M21 14h-4.500a2 2 0 0 0-2 2v4.500M7.500 8.500h9M7.500 12.500h5"/>',
@@ -46,7 +49,8 @@ const paths = {
   leave:'<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/>',
   lock:'<rect x="5" y="11" width="14" height="9.500" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   bell:'<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15Z"/><path d="M10 21.500h4"/>',
-  map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/>'
+  map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  half:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/>'
 };
 // Navigation glyphs are filled shapes built from the same circles as the characters.
 const navGlyphs = {
@@ -111,13 +115,13 @@ function shades(color) {
     const shade = fromLch(Math.max(.16, light - by), full, lean(hue, by * 112));
     if (contrast(shade, words) >= Math.min(4.6, contrast(color, words))) { deep = shade; break; }
   }
-  // In Dots white words stand on the dark end of a body, so it goes darker until they read.
+  // In the dark white words stand on the dark end of a body, so it goes darker until they read.
   const under = (shade) => { for (let left = 24; left && contrast(shade, "#ffffff") < 4.8; left -= 1) shade = mixColor(shade, "#000000", .04); return shade; };
   const ember = fromLch(Math.min(.52, Math.max(.2, light * .7)), Math.min(.2, full), lean(hue, 13)), dusk = under(fromLch(Math.min(.4, Math.max(.13, light * .5)), Math.min(.16, full), lean(hue, 16)));
   return {
     lit: fromLch(Math.min(.97, light + .055), strength * .86, lean(hue, -7)),
     deep,
-    // On the black of Dots the bodies glow like embers instead of going brown.
+    // In the dark the bodies glow like embers instead of going brown.
     ember, dusk,
     low: under(mixColor(dusk, ember, .45))
   };
@@ -142,14 +146,21 @@ const arc = (from, to) => ((to - from) % 360 + 540) % 360 - 180;
 const turn = (hue, toward, by) => hue + Math.max(-by, Math.min(by, arc(hue, toward)));
 // What someone holds up is on their own paper: the sheet, the buttons on it, and a stronger ground for pictures and words of theirs.
 // How light each one is stays the same for every color, so quiet words and the red of a warning can be read on all of them.
-function tones(color) {
-  const [light, strength, hue] = toLch(color), part = (at, share, most) => fromLch(at, Math.min(most, strength * share), hue);
+// A dark orange is brown and a dark yellow is mud. In the dark warm colors lean to wine instead, and green and everything after it stays.
+const byNight = (hue) => hue < 112 ? hue * 24 / 112 : hue < 145 ? 24 + (hue - 112) * 121 / 33 : hue;
+// In the dark the paper is a deep shade of the same person, and what they press stands a step above it.
+function tones(color, dark = false) {
+  const [light, strength, hue] = toLch(color), part = (at, share, most, toward = hue) => fromLch(at, Math.min(most, strength * share), toward);
   // A light color would drown on a tile like that. It gets a paler one, and yellow gets amber, because dark yellow is mud.
   const amber = hue > 70 && hue < 115 ? hue - 20 : hue;
   const tile = light > .82 ? fromLch(.75, Math.min(.14, strength), amber) : light > .76 ? part(.91, .6, .08) : part(.84, .7, .105);
-  return { sheet: part(.95, .3, .036), key: part(.89, .55, .075), tile };
+  return dark ? { sheet: part(.25, .3, .04, byNight(hue)), key: part(.36, .4, .06, byNight(hue)), tile } : { sheet: part(.95, .3, .036), key: part(.89, .55, .075), tile };
 }
-function scenery(them, me, hour) {
+/* With the lights out it is the same place: every part keeps its hue and its order, only far down, so the two people are what glows.
+   The hour still shows. It leans the hues the same way and lets the evening sky hold a little more light. */
+const nights = { page: [.165, .032], sky: [.205, .05], far: [.34, .08], mid: [.275, .068], low: [.235, .042], land: [.215, .034], deep: [.165, .028], tree: [.52, .06], lane: [.4, .045], "lane-edge": [.27, .035], floor: [.235, .034] };
+const glow = { day: .02, dawn: .014, dusk: .01, night: 0 };
+function scenery(them, me, hour, dark = false) {
   const plan = hours[hour], a = toLch(them), b = toLch(me);
   // Black, white and gray have no hue of their own, so they borrow the hour's. A faint color gives a faint sky, and yellow only looks clean when it is light and strong.
   const part = ([light, strength], [, own, hue], by = 0) => {
@@ -159,6 +170,14 @@ function scenery(them, me, hour) {
   // Two colors close together still need a sky that isn't the ground.
   const near = arc(a[2], b[2]), close = a[1] >= .03 && b[1] >= .03 && Math.abs(near) < 40 ? (40 - Math.abs(near)) / 2 * (near < 0 ? -1 : 1) : 0;
   const tint = a[1] < .03 ? 300 : a[2], tinge = Math.min(1, .3 + a[1] * 8);
+  if (dark) {
+    const world = {}, paper = (light, strength) => fromLch(light, strength * tinge, byNight(tint));
+    for (const name in nights) {
+      const theirs = ["page", "sky", "far", "mid"].includes(name), [, own, hue] = theirs ? a : b, at = own < .03 ? plan.toward : turn(hue, plan.toward, plan.by) + (theirs ? -close : close), [light, strength] = nights[name];
+      world[name] = fromLch(light + (theirs ? glow[hour] : 0), strength * Math.min(1, .3 + own * 8), byNight((at + 360) % 360));
+    }
+    return { ...world, ink: paper(.965, .012), muted: paper(.83, .028), sunlight: paper(.9, .03), card: paper(.25, .03), field: paper(.31, .032), bar: paper(.31, .032), key: paper(.36, .04), dock: paper(.25, .03), wall: paper(.285, .035), line: paper(.48, .035), dark: "#000000" };
+  }
   const world = { ink: fromLch(.245, .085 * tinge, tint), muted: fromLch(hour === "day" || hour === "dawn" ? .415 : .365, .062 * tinge, tint) };
   for (const name of ["page", "sky", "far", "mid"]) world[name] = part(plan[name], a, -close);
   for (const name of ["low", "land", "deep", "tree"]) world[name] = part(plan[name], b, close);
@@ -166,12 +185,12 @@ function scenery(them, me, hour) {
   for (const name of ["page", "sky", "low", "land"]) for (let left = 20; left && contrast(world[name], world.muted) < 4.8; left -= 1) world[name] = mixColor(world[name], "#ffffff", .06);
   return { ...world, sunlight: plan.sunlight, field: fromLch(.966, .011 * tinge, tint), line: fromLch(.885, .024 * tinge, tint), dark: fromLch(.22, .1 * tinge, tint) };
 }
-const sceneryRules = (them, me) => Object.keys(hours).map((hour) => ":root:not([data-theme=nothing])[data-hour=" + hour + "]{" +
-  Object.entries(scenery(them, me, hour)).map(([name, color]) => "--" + name + ":" + color).join(";") + "}").join("\n") +
-  [["them", them], ["me", me]].map(([who, color]) => {
-    const { sheet, key, tile } = tones(color);
-    return "\n:root:not([data-theme=nothing]){--" + who + "-sheet:" + sheet + ";--" + who + "-key:" + key + "}\n:root{--" + who + "-tile:" + tile + "}";
-  }).join("");
+// Dots has a ground of its own, black or white, so these are for the two plain looks.
+const sceneryRules = (them, me) => [false, true].map((dark) => {
+  const look = ":root" + (dark ? "[data-dark]" : ":not([data-dark])"), list = (colors) => "{" + Object.entries(colors).map(([name, color]) => "--" + name + ":" + color).join(";") + "}";
+  const papers = Object.fromEntries([["them", them], ["me", me]].flatMap(([who, color]) => { const { sheet, key } = tones(color, dark); return [[who + "-sheet", sheet], [who + "-key", key]]; }));
+  return Object.keys(hours).map((hour) => look + ":not([data-dots])[data-hour=" + hour + "]" + list(scenery(them, me, hour, dark))).join("\n") + "\n" + look + list(papers);
+}).join("\n") + "\n:root" + "{--them-tile:" + tones(them).tile + ";--me-tile:" + tones(me).tile + "}";
 
 // Both may pick the same color. One of the two is then drawn a shade away from it, so faces, days and buttons still say who is who.
 // The ids decide which one, so both phones agree.
@@ -192,7 +211,9 @@ function shown(color, dark) {
 }
 // The color as it is really drawn: it shows against the cards and words read on it.
 const fit = (color, dark) => readable(shown(color, dark));
-function pairColors(them, me, dark = document.documentElement.dataset.theme === "nothing") {
+// The look of the page is two switches on it: data-dark for the lights, data-dots for the dot matrix.
+const isDark = () => "dark" in document.documentElement.dataset;
+function pairColors(them, me, dark = isDark()) {
   const colors = { them: fit(them.chosen ?? them.color, dark), me: fit(me.chosen ?? me.color, dark) };
   if (tooClose(colors.them, colors.me)) {
     const moved = String(them.id ?? "") > String(me.id ?? "") ? "them" : "me";

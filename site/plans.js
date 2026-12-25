@@ -1,7 +1,7 @@
 "use strict";
 // Dates ahead: ideas without a day, plans with one, and turning a plan into a kept date.
 // today() is the pair's day. pin moves the shared map picker into this form. openAlbum shows a kept date.
-function createPlanBook(client, { people, remove, changed, today, pin, openAlbum, refreshDates, shrink }) {
+function createPlanBook(client, { people, remove, changed, notify, today, pin, openAlbum, refreshDates, shrink }) {
   const byId = (id) => document.getElementById(id);
   const form = byId("plan-form"), editor = byId("plan-editor"), sheet = byId("plan-sheet"), message = byId("plan-error"), save = byId("save-plan");
   const fields = form.elements;
@@ -304,7 +304,8 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
   }
 
   /* Reading a post or a picture. It starts by itself, fills only what is empty, and nothing is saved until they save it. */
-  const status = byId("read-status"), more = byId("read-more"), again = byId("read-link"), pictures = byId("read-images"), readers = [again, byId("read-pasted"), pictures];
+  const status = byId("read-status"), more = byId("read-more"), again = byId("read-link"), pictures = byId("read-images"), videos = byId("read-videos");
+  const readers = [again, byId("read-pasted"), pictures, videos];
   const readable = /^(tiktok|instagram|facebook|youtube)$/;
   let reading = 0, readLink = "", soonRead = 0;
   const problems = {
@@ -317,8 +318,13 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     setup: "Couldn’t find a day, place or price in that. Fill it in by hand.",
     pictures: "Reading the words in pictures isn’t switched on yet. Paste the caption instead.",
     credit: "The link reader is out of credit. Fill it in by hand.",
-    busy: "The link reader is busy. Try again in a minute."
+    busy: "The link reader is busy. Try again in a minute.",
+    video: "Watching videos isn’t switched on yet. Add a screenshot of it instead.",
+    "video-type": "That kind of video can’t be read. Try one saved as MP4 or MOV.",
+    big: "That video is too long to read. Pick one under about two minutes, or add a screenshot."
   };
+  // With a video reader, a post that hides its words can still be read from the video itself.
+  const saveFirst = "That post hides its caption. Save the video to your phone and pick it under A video, or paste the caption.";
   function offerReader(typed) {
     const link = readPlanLink(fields.link.value), kind = link?.kind ?? "";
     clearTimeout(soonRead);
@@ -344,7 +350,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     clearTimeout(soonRead);
     readLink = "";
     filled.clear();
-    byId("read-caption").value = pictures.value = "";
+    byId("read-caption").value = pictures.value = videos.value = "";
     status.textContent = "";
     byId("reader").classList.remove("reading");
     for (const control of readers) control.disabled = false;
@@ -389,6 +395,12 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
   }
   async function read(what) {
     const caption = what === "caption" ? byId("read-caption").value.trim() : "", files = what === "pictures" ? [...pictures.files] : [];
+    const film = what === "video" ? videos.files[0] : null;
+    if (film && film.size > 45e6) {
+      videos.value = "";
+      status.textContent = problems.big;
+      return;
+    }
     if (what === "caption" && !caption) {
       status.textContent = "Paste the caption first.";
       return void byId("read-caption").focus();
@@ -401,13 +413,17 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     for (const control of readers) control.disabled = true;
     again.hidden = true;
     byId("reader").classList.add("reading");
-    status.textContent = what === "pictures" ? files.length > 1 ? "Reading your pictures…" : "Reading your picture…" : what === "link" ? "Reading the " + (readPlanLink(fields.link.value)?.kind === "maps" ? "map link…" : "post…") : "Reading…";
+    status.textContent = film ? "Watching your video. It can take up to a minute…" : what === "pictures" ? files.length > 1 ? "Reading your pictures…" : "Reading your picture…" : what === "link" ? "Reading the " + (readPlanLink(fields.link.value)?.kind === "maps" ? "map link…" : "post…") : "Reading…";
     let result;
     try {
       const link = readPlanLink(fields.link.value);
       const images = files.length ? await Promise.all(files.map(encode)).catch(() => null) : [];
       if (!images) result = { problem: "images" };
-      else if (what === "link" && link?.kind === "maps") {
+      else if (film) {
+        // The video goes as it is. It is read once and deleted, and nothing of it is kept.
+        const { data, error } = await client.functions.invoke("read-link", { body: film, headers: { "Content-Type": film.type || "video/mp4" } });
+        result = error ? { problem: error.context?.status === 413 ? "big" : error.context?.status === 404 ? "video" : "busy" } : data;
+      } else if (what === "link" && link?.kind === "maps") {
         const map = await pin.openLink(link.url);
         result = map ? { map } : { problem: "map" };
       } else {
@@ -421,13 +437,20 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
     if (current !== reading) return;
     for (const control of readers) control.disabled = false;
     byId("reader").classList.remove("reading");
-    pictures.value = "";
+    pictures.value = videos.value = "";
     if (result?.map?.coords) return takeSpot(result.map.name, result.map.coords, "map link");
     if (result?.map?.name) {
       if (put("place", result.map.name)) void search.suggest(result.map.name);
       return void (status.textContent = "The name came from the map link. Pick the right spot below.");
     }
-    if (result?.draft) { more.hidden = true; return fill(result); }
+    if (result?.draft) {
+      more.hidden = true;
+      fill(result);
+      // Captions often leave the price or the place to the video itself.
+      if (result.video && result.from === "post" && result.missing?.length && /^(tiktok|instagram|facebook)$/.test(readPlanLink(fields.link.value)?.kind ?? ""))
+        status.textContent += " The video may say more: save it and pick it under A video.";
+      return;
+    }
     // When the reader couldn't, the phone reads the plain facts itself: from the post's words it sent back, or the caption pasted here.
     const guessed = guessPlan(result?.caption ?? caption, today());
     if (guessed) { more.hidden = true; return fill({ ...guessed, from: what === "link" ? "post" : "caption" }); }
@@ -438,13 +461,14 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
       if (spot) return takeSpot("", spot, "picture");
     }
     if (result?.problem === "setup" && files.length) result.problem = "pictures";
-    status.textContent = !navigator.onLine ? "No connection. Fill it in by hand, or try again when you’re online." : problems[result?.problem] ?? problems.busy;
+    status.textContent = !navigator.onLine ? "No connection. Fill it in by hand, or try again when you’re online." : result?.problem === "caption" && result.video ? saveFirst : problems[result?.problem] ?? problems.busy;
     if (["caption", "unreadable", "pictures"].includes(result?.problem)) more.hidden = false;
     else if (what === "link" && (!navigator.onLine || !["nothing", "limit", "setup", "credit", "map"].includes(result?.problem))) again.hidden = false;
   }
   again.onclick = () => void read("link");
   byId("read-pasted").onclick = () => void read("caption");
   pictures.onchange = () => { if (pictures.files.length) void read("pictures"); };
+  videos.onchange = () => { if (videos.files.length) void read("video"); };
   const search = createPlaceSearch(fields.place, { near: pin.near, pick: pin.place, openLink: pin.openLink, empty: pin.drop });
   editor.addEventListener("close", stopReading);
 
@@ -476,6 +500,7 @@ function createPlanBook(client, { people, remove, changed, today, pin, openAlbum
       const { error } = await client.from("plans").insert({ id: draftId, created_by: viewer, ...plan });
       // The first try may have been saved with only its answer lost.
       if (error && !(await client.from("plans").select("id").eq("id", draftId).maybeSingle()).data) throw error;
+      notify({ news: "plan", ref: draftId });
       return "";
     }
     const { data, error } = await client.from("plans").update(plan).eq("id", editing.id).eq("version", editing.version).select("id").maybeSingle();

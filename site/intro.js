@@ -140,7 +140,14 @@ const intro = (() => {
   addEventListener("resize", () => { if (sheet.open) track.scrollLeft = at * track.clientWidth; });
   const go = (index) => {
     clearTimeout(sliding);
-    sliding = setTimeout(() => { sliding = 0; arrive(nearest()); }, 700);
+    // A slow phone slides late. The dots and the button stay with the tap until the pages stand still, or a second tap would land on another page's button.
+    const settle = (last) => { sliding = setTimeout(() => {
+      const now = track.scrollLeft;
+      if (now !== last) return settle(now);
+      sliding = 0;
+      if (nearest() !== index) track.scrollLeft = index * track.clientWidth;
+    }, 250); };
+    settle(-1);
     arrive(index);
     track.scrollTo({ left: index * track.clientWidth, behavior: calmMotion.matches ? "auto" : "smooth" });
   };

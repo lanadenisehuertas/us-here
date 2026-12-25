@@ -127,8 +127,8 @@ function createPreview(day, member = "a", state = null) {
     pair_since: () => ({ data: db.since === undefined ? new Date(Date.parse(day) - 412 * 864e5).toISOString().slice(0, 10) : db.since }),
     save_pair_since({ p_since }) { db.since = p_since; return {}; },
     storage_used: () => ({ data: 82e6 }),
-    notice_settings: () => ({ data: [structuredClone(db.notices ??= { photo: true, evening: true, remind_hour: 19, remind_at: "19:00:00", nudge: true })] }),
-    save_notice_time({ p_photo, p_evening, p_at, p_nudge }) { db.notices = { photo: p_photo, evening: p_evening, remind_at: p_at, nudge: p_nudge }; return {}; },
+    notice_settings: () => ({ data: [structuredClone(db.notices ??= { photo: true, evening: true, remind_hour: 19, remind_at: "19:00:00", nudge: true, news: true })] }),
+    save_notice_time({ p_photo, p_evening, p_at, p_nudge, p_news = db.notices?.news ?? true }) { db.notices = { photo: p_photo, evening: p_evening, remind_at: p_at, nudge: p_nudge, news: p_news }; return {}; },
     widget_look: () => ({ data: [structuredClone(db.widget ??= { layout: "pair", ground: "dark", foot: "date", title: "us, here", style: "soft", drawn_of: null })] }),
     save_widget_look({ p_layout, p_ground, p_foot, p_title, p_style }) { Object.assign(db.widget, { layout: p_layout, ground: p_ground, foot: p_foot, title: p_title, style: p_style }); return {}; },
     save_widget_drawing({ p_drawn, p_of }) { Object.assign(db.widget, { drawn: p_drawn, drawn_of: p_of }); return {}; },
@@ -262,7 +262,9 @@ function createPreview(day, member = "a", state = null) {
         }
         await new Promise((resolve) => setTimeout(resolve, 900));
         // The preview reads nothing real. A link with "private" in it shows what happens when a post stays shut.
-        if (/private/.test(body.link ?? "")) return { data: { problem: "caption" }, error: null };
+        if (/private/.test(body.link ?? "")) return { data: { problem: "caption", video: true }, error: null };
+        if (body instanceof Blob) return { error: null, data: { from: "sample video, not from yours", several: false, missing: [], video: true,
+          draft: { title: "Ramen crawl", place: "Little Tokyo, Makati", day: "", starts: "", steps: "6:00 pm First bowl\n7:30 pm Gyoza next door", price_low: 450, price_high: null, currency: "PHP", price_for: "person", note: "" } } };
         if (readPlanLink(body.link)?.kind === "maps") return { data: { problem: "map" }, error: null };
         return { error: null, data: { from: "sample post, not from yours", several: false, missing: ["price"],
           draft: { title: "Slow cafe morning", place: "Salcedo Saturday Market", day: "", starts: "", steps: "9:00 am Breakfast at the market\nCoffee on the grass\n11:30 am Walk to the park", price_low: null, price_high: null, currency: "", price_for: "person", note: "Open from 7 am. Bring cash." } } };

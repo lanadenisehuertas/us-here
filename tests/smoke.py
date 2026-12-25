@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, days, people, plans, dress, lazy, welcome, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
+PART picks one independent part (layout, looks, days, people, plans, dress, lazy, welcome, allow, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -57,6 +57,9 @@ class Preview:
     def until(self, words, arg=None):
         until(self.page, words, arg)
 
+    def look(self):
+        return self.page.evaluate("[...['dots', 'dark'].filter((part) => part in document.documentElement.dataset)].join('-').replace(/^dots$/, 'dots-light') || 'light'")
+
     def nav(self, view):
         self.page.click('nav button[data-view="' + view + '"]')
 
@@ -93,12 +96,12 @@ class Preview:
 
 def layout(browser):
     for width, height in [(320, 640), (375, 812), (412, 870)]:
-        for theme in ["paper", "nothing"]:
-            it = Preview(browser, width, height)
-            p = it.page
+        it = Preview(browser, width, height)
+        p = it.page
+        for theme in ["light", "dark", "dots-light", "dots-dark"]:
             it.nav("style")
             p.locator('#theme label', has=p.locator('[value="' + theme + '"]')).click()
-            expect(p.locator("html")).to_have_attribute("data-theme", theme)
+            assert it.look() == theme, (it.look(), theme)
             for view in views:
                 it.nav(view)
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width, theme, view)
@@ -106,7 +109,56 @@ def layout(browser):
             it.nav("today")
             tiles = [p.locator(tile).bounding_box() for tile in ["#daily-mine", "#daily-theirs"]]
             assert tiles[0]["y"] == tiles[1]["y"] and tiles[0]["x"] < tiles[1]["x"], tiles
-            it.end()
+        it.end()
+
+
+def looks(browser):
+    """Light or dark, each plain or in dots, and the phone may choose between light and dark."""
+    it = Preview(browser, 375, 812, color_scheme="light")
+    p = it.page
+    pick = lambda name: p.locator('#theme label', has=p.locator('[value="' + name + '"]')).click()
+    chosen = lambda: p.evaluate("[document.querySelector('#theme input:checked').value, document.querySelector('#theme-match').checked, preference('theme', '')]")
+    ground = lambda: p.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--page').trim()")
+    title = lambda: p.evaluate("getComputedStyle(document.querySelector('.view-head h1')).fontFamily.split(',')[0]")
+    it.nav("style")
+    assert it.look() == "light" and chosen() == ["light", False, ""], chosen()
+    grounds = set()
+    for name in ["dark", "dots-light", "dots-dark", "light"]:
+        pick(name)
+        assert it.look() == name and chosen() == [name, False, name], chosen()
+        grounds.add(ground())
+        assert (title() == "Doto") == name.startswith("dots"), (name, title())
+    assert len(grounds) == 4, grounds
+    # With the phone: light by day and dark by night, and plain stays plain.
+    p.locator("label.row", has=p.locator("#theme-match")).click()
+    assert it.look() == "light" and chosen() == ["light", True, "auto"], chosen()
+    p.emulate_media(color_scheme="dark")
+    it.until("'dark' in document.documentElement.dataset")
+    assert it.look() == "dark" and chosen() == ["dark", True, "auto"], chosen()
+    pick("dots-dark")
+    assert chosen() == ["dots-dark", True, "auto-dots"], chosen()
+    # A tray that is open goes along.
+    it.nav("today")
+    p.click("#open-note")
+    expect(p.locator("dialog[open]")).to_be_visible()
+    before = p.evaluate("document.querySelector('dialog[open]').style.getPropertyValue('--sheet')")
+    p.emulate_media(color_scheme="light")
+    it.until("!('dark' in document.documentElement.dataset)")
+    assert it.look() == "dots-light"
+    assert p.evaluate("document.querySelector('dialog[open]').style.getPropertyValue('--sheet')") != before
+    p.keyboard.press("Escape")
+    # The other light than the phone's is a choice against it.
+    it.nav("style")
+    pick("dark")
+    assert chosen() == ["dark", False, "dark"], chosen()
+    # Phones that chose before there were four keep what they had.
+    for old, scheme, now in [("paper", "dark", "light"), ("nothing", "light", "dots-dark"), ("auto", "light", "light"), ("auto", "dark", "dark"), ("something else", "dark", "light")]:
+        p.emulate_media(color_scheme=scheme)
+        p.evaluate("(old) => localStorage.setItem('us-here-theme', old)", old)
+        p.reload()
+        it.enter()
+        assert it.look() == now, (old, scheme, it.look())
+    it.end()
 
 
 def days(browser):
@@ -163,6 +215,50 @@ def days(browser):
     expect(p.locator("#keep-open")).to_be_visible()
     it.close("#keep-sheet")
     expect(p.locator("#kept-count")).to_have_text(str(kept + 1))
+    # Every photo at once, like the phone's gallery: newest first, a month to a heading, and a tap opens it full screen.
+    p.click("#all-photos")
+    expect(p.locator("#grid-sheet")).to_be_visible()
+    tiles = p.locator("#grid-body .grid-tile")
+    expect(tiles.first).to_be_visible()
+    assert tiles.count() >= 4 and p.locator("#grid-body h3").count() >= 1, tiles.count()
+    it.until("() => document.querySelector('#grid-body .grid-tile img')?.naturalWidth > 0")
+    days_shown = tiles.evaluate_all("nodes => nodes.map((node) => node.getAttribute('aria-label'))")
+    box = tiles.first.bounding_box()
+    assert abs(box["width"] - box["height"]) < 1 and box["width"] < 110, box
+    tiles.first.click()
+    expect(p.locator("#viewer")).to_be_visible()
+    expect(p.locator("#viewer-next")).to_be_attached()
+    p.keyboard.press("ArrowRight")
+    p.keyboard.press("Escape")
+    expect(p.locator("#viewer")).to_be_hidden()
+    expect(p.locator("#grid-sheet")).to_be_visible()
+    # Choosing some, like the phone's gallery: save two, then delete one of mine and bring it back.
+    p.click("#grid-pick")
+    expect(p.locator("#grid-bar")).to_be_visible()
+    # The bar sits at the foot of the screen, and the photos fill everything above it.
+    bar, grid = p.locator("#grid-bar").bounding_box(), p.locator("#grid-body").bounding_box()
+    assert bar["height"] < 140 and abs(bar["y"] + bar["height"] - p.viewport_size["height"]) < 2 and abs(grid["y"] + grid["height"] - bar["y"]) < 2, (bar, grid)
+    expect(p.locator("#grid-save")).to_be_disabled()
+    tiles.nth(0).click()
+    tiles.nth(1).click()
+    expect(p.locator("#grid-title")).to_have_text("2 selected")
+    expect(tiles.nth(0)).to_have_attribute("aria-pressed", "true")
+    with p.expect_download():
+        p.click("#grid-save")
+    expect(p.locator("#toast")).to_contain_text("2 photos saved.")
+    expect(p.locator("#grid-bar")).to_be_hidden()
+    total = p.inner_text("#grid-count")
+    p.click("#grid-pick")
+    p.locator('#grid-body .grid-tile[aria-label$="You"]').first.click()
+    p.click("#grid-drop")
+    expect(p.locator("#confirm-sheet")).to_be_visible()
+    p.click("#confirm-yes")
+    expect(p.locator("#grid-count")).not_to_have_text(total)
+    expect(p.locator("#toast")).to_contain_text("Photo deleted.")
+    p.locator("#toast button").click()
+    expect(p.locator("#grid-count")).to_have_text(total)
+    it.close("#grid-sheet")
+    assert days_shown, days_shown
     # Dates: add, delete, undo, delete again, restore from Us.
     albums = p.locator(".album").count()
     p.click("#new-memory")
@@ -269,6 +365,9 @@ def people(browser):
     expect(p.locator("#notice-message")).to_have_text("Saved.")
     expect(p.locator("#notice-state")).to_have_text("On")
     assert p.evaluate("client.state.db.notices.evening") is False
+    p.uncheck("#notice-news")
+    expect(p.locator("#notice-message")).to_have_text("Saved.")
+    assert p.evaluate("client.state.db.notices.news") is False
     p.click("#notice-button")
     expect(p.locator("#notice-choices")).to_be_hidden()
     # Days together, set once for both phones.
@@ -338,10 +437,10 @@ def people(browser):
     expect(lasting).to_have_count(0)
     # The look survives a reload, sample content does not.
     it.nav("style")
-    p.locator('#theme label', has=p.locator('[value="nothing"]')).click()
+    p.locator('#theme label', has=p.locator('[value="dots-dark"]')).click()
     p.reload()
     it.enter()
-    expect(p.locator("html")).to_have_attribute("data-theme", "nothing")
+    assert it.look() == "dots-dark"
     it.nav("style")
     expect(p.locator("#person-them strong")).to_have_text("Them")
     it.end()
@@ -458,10 +557,28 @@ def plans(browser):
     # A closed post says so and takes a caption or a picture instead. A map link needs no reader at all.
     p.click("#paste-plan")
     p.fill('#plan-form [name="link"]', "https://www.instagram.com/reel/private1/")
-    expect(p.locator("#read-status")).to_contain_text("caption")
+    expect(p.locator("#read-status")).to_contain_text("A video")
+    # A saved video goes to the reader as it is and fills the form.
+    p.set_input_files("#read-videos", files=[{"name": "date.mp4", "mimeType": "video/mp4", "buffer": bytes(4096)}])
+    expect(p.locator('#plan-form [name="price_low"]')).to_have_value("450")
+    expect(p.locator("#read-status")).to_contain_text("sample video")
     p.fill('#plan-form [name="link"]', "https://www.google.com/maps/place/Sample+Park/@14.5,121.1,17z/data=!3m1!3d14.51!4d121.11")
     expect(p.locator('#plan-form [name="place"]')).to_have_value("Sample Park")
     assert p.evaluate("pinTool.value()") == [14.51, 121.11]
+    # When Photon is down, typing offers one tap that asks the backup, and the next search doesn't wait for Photon again.
+    p.route("https://photon.komoot.io/**", lambda route: route.abort())
+    p.route("https://nominatim.openstreetmap.org/**", lambda route: route.fulfill(json=[{"name": "Night Market", "display_name": "Night Market, Sample Street, Sample City, Land", "lat": "14.55", "lon": "121.03"}]))
+    p.fill('#plan-form [name="place"]', "Night market")
+    again = p.locator("#plan-form .found-again")
+    expect(again).to_contain_text("Night market")
+    again.click()
+    expect(p.locator("#plan-form .found-row").first).to_contain_text("Sample Street")
+    p.locator("#plan-form .found-row").first.click()
+    assert p.evaluate("pinTool.value()") == [14.55, 121.03]
+    p.fill('#plan-form [name="place"]', "Night bar")
+    expect(again).to_be_visible(timeout=2000)
+    p.press('#plan-form [name="place"]', "Enter")
+    expect(p.locator("#plan-form .found-row").first).to_contain_text("Night Market")
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     it.end()
 
@@ -601,6 +718,8 @@ def welcome(browser):
     expect(title).to_have_text("Look at them.")
     p.click("#welcome-next")
     p.click("#welcome-next")
+    expect(title).to_have_text("Hear from each other.")
+    expect(p.locator("#welcome-next")).to_have_text("Allow notifications")
     p.fill("#welcome-tools input[type=time]", "21:10")
     p.click("#welcome-next")
     expect(title).to_have_text("Now the first one.")
@@ -622,6 +741,89 @@ def welcome(browser):
     p.click("#welcome-skip")
     expect(p.locator("#welcome")).to_be_hidden()
     it.end()
+
+
+def allow(browser):
+    """Notifications belong to the phone. Someone who set everything up before is asked once on a new one, and never where they can't work."""
+    config = 'window.US_HERE = { supabaseUrl: "https://pair-test.supabase.co", supabaseKey: "sb_publishable_test", pushKey: "test", storageGb: 1, moreStorageGb: 0, pairTimeZone: "Asia/Manila" };'
+    library = "window.pairState = 'two';\n" + "\n".join((path.read_text(encoding="utf-8") for path in [root / "preview.js", root.parent / "tests" / "standin.js"]))
+    # Stands in for the Android app. "say" is what the phone answers when it is asked.
+    shell = """window.said = []; window.say = 'ready'; window.calm = 'off';
+      window.UsHereApp = { begin: () => '', part: () => false, end: () => '', drop() {}, takeShare: () => '', pushOff() { said.push('off'); calm = 'off'; }, pushSettings() { said.push('settings'); },
+        pushOn(mode) { said.push(mode); if (mode !== 'quiet' && say === 'ready') calm = 'ready'; const state = mode === 'quiet' ? calm : say; setTimeout(() => window.usHerePush(JSON.stringify({ state, reason: '', token: state === 'ready' ? 'token' : '' }))); } };"""
+
+    def project(route):
+        url = route.request.url.split("#")[0].split("?")[0]
+        known = {"config.js": config, "vendor/supabase.js": library}.get(url.replace("https://pair.test/", ""))
+        return route.fulfill(body=known, content_type="text/javascript") if known else serve(route)
+
+    def phone(before):
+        errors = []
+        context = browser.new_context(viewport={"width": 375, "height": 740}, service_workers="block")
+        context.route("https://**/*", project)
+        context.add_init_script("Object.defineProperty(navigator, 'standalone', { get: () => true }); try { localStorage.setItem('us-here-intro', 'yes') } catch {}" + before)
+        page = context.new_page()
+        page.set_default_timeout(15000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("https://pair.test/")
+        return context, page, errors
+
+    def enter(page):
+        page.evaluate("standin.db.member_profiles.forEach((row) => { row.name = row.user_id === 'a' ? 'Kai' : 'Sam' })")
+        if page.locator("#login").is_hidden():
+            page.click("#gate-swap")
+        page.fill('#login [name="email"]', "in@pair.test")
+        page.fill('#login [name="password"]', "their password")
+        page.click("#login .primary")
+        expect(page.locator("#gate")).to_be_hidden()
+
+    # Saying no to the phone's own question says so, and trying again works.
+    context, p, errors = phone(shell)
+    enter(p)
+    title = p.locator("#welcome-title")
+    expect(title).to_have_text("Hear from each other.")
+    expect(p.locator("#welcome-skip")).to_be_hidden()
+    expect(p.locator("#welcome-dots")).to_be_hidden()
+    p.evaluate("say = 'blocked'")
+    p.click("#welcome-next")
+    expect(p.locator("#welcome")).to_contain_text("Notifications stay off")
+    p.evaluate("say = 'ready'")
+    p.click("#welcome-next")
+    expect(p.locator("#welcome")).to_be_hidden()
+    assert p.evaluate("said") == ["quiet", "ask", "ask"]
+    assert p.evaluate("standin.calls.filter(([name]) => name === 'save_notice_device').map(([, sent]) => sent.p_endpoint)") == ["fcm:token"]
+    p.click('nav button[data-view="style"]')
+    expect(p.locator("#notice-state")).to_have_text("7 PM")
+    # Once per phone. Signing out turns them off, so the next one to sign in is asked again.
+    p.evaluate("client.auth.signOut()")
+    expect(p.locator("#gate")).to_be_visible()
+    enter(p)
+    p.wait_for_timeout(1200)
+    expect(p.locator("#welcome")).to_be_hidden()
+    p.evaluate("notices.leave()")
+    until(p, "() => said.includes('off')")
+    p.evaluate("client.auth.signOut()")
+    expect(p.locator("#gate")).to_be_visible()
+    enter(p)
+    expect(p.locator("#welcome")).to_be_visible()
+    expect(title).to_have_text("Hear from each other.")
+    # Not now is an answer too.
+    p.click("#welcome-tools button.plain")
+    expect(p.locator("#welcome")).to_be_hidden()
+    p.reload()
+    enter(p)
+    p.wait_for_timeout(1200)
+    expect(p.locator("#welcome")).to_be_hidden()
+    assert not errors, errors
+    context.close()
+    # The first app can't show them, and a phone that blocked them before isn't asked either.
+    for before in [shell + "delete window.UsHereApp.pushOn;", shell.replace("calm = 'off'", "calm = 'blocked'"), "delete window.PushManager;"]:
+        context, p, errors = phone(before)
+        enter(p)
+        p.wait_for_timeout(1200)
+        expect(p.locator("#welcome")).to_be_hidden()
+        assert not errors, errors
+        context.close()
 
 
 def access(browser):
@@ -801,6 +1003,15 @@ def photomap(browser):
     expect(p.locator("#places")).to_be_hidden()
     p.click("#map-all")
     expect(p.locator("#shelf-title")).to_contain_text("photos here")
+    # The photos in view, all at once like the phone's gallery.
+    p.click("#map-grid")
+    expect(p.locator("#grid-sheet")).to_be_visible()
+    expect(p.locator("#grid-body .grid-tile")).to_have_count(total)
+    p.locator("#grid-body .grid-tile").first.click()
+    expect(p.locator("#viewer")).to_be_visible()
+    expect(p.locator("#viewer-actions button").first).to_have_text("Save")
+    p.keyboard.press("Escape")
+    it.close("#grid-sheet")
     # A stack opens as a deck, turns, and leads to its day.
     stacks.first.dispatch_event("click")
     expect(p.locator("#place-sheet")).to_be_visible()
@@ -876,9 +1087,41 @@ def asks(browser):
     p.locator("#ask-kinds button").first.click()
     it.until("(many) => client.state.db.asks.length === many + 1", arg=before)
     expect(p.locator("#ask-sheet")).to_be_visible()
+    # Their own words get an emoji: guessed from the words, or typed with the phone's own emoji keys, and it leads the ask.
     p.fill("#ask-own", "Back rub")
+    expect(p.locator("#ask-emoji")).to_have_value("💆")
+    expect(p.locator("#ask-emoji-how")).to_be_hidden()
     p.keyboard.press("Enter")
-    it.until("client.state.db.asks.some((row) => row.body === 'Back rub')")
+    it.until("client.state.db.asks.some((row) => row.body === '💆 Back rub')")
+    expect(p.locator("#ask-own")).to_have_value("")
+    p.fill("#ask-own", "Tacos tonight")
+    # Nothing in these words asks for an emoji, so the field is empty. A letter doesn't fit, any emoji does, and the last one counts.
+    expect(p.locator("#ask-emoji")).to_have_value("")
+    p.click("#ask-emoji")
+    expect(p.locator("#ask-emoji-how")).to_contain_text("keyboard")
+    p.keyboard.insert_text("x")
+    expect(p.locator("#ask-emoji")).to_have_value("")
+    expect(p.locator("#ask-emoji-how")).to_contain_text("Only an emoji")
+    for typed in ["🇵🇭", "👨‍👩‍👧‍👦", "1️⃣", "👍🏽", "🌮"]:
+        p.keyboard.insert_text(typed)
+        expect(p.locator("#ask-emoji")).to_have_value(typed)
+    # New words don't take it away. Emptied, it follows the words again.
+    p.fill("#ask-own", "Tacos and a movie")
+    expect(p.locator("#ask-emoji")).to_have_value("🌮")
+    p.fill("#ask-emoji", "")
+    p.focus("#ask-own")
+    expect(p.locator("#ask-emoji")).to_have_value("🎬")
+    p.fill("#ask-emoji", "🎁")
+    p.fill("#ask-own", "Tacos tonight")
+    p.keyboard.press("Enter")
+    it.until("client.state.db.asks.some((row) => row.body === '🎁 Tacos tonight')")
+    expect(p.locator("#ask-emoji")).to_have_value("")
+    # The longest words with the longest emoji still fit what the project takes.
+    p.fill("#ask-emoji", "👩🏽‍❤️‍💋‍👨🏽")
+    p.fill("#ask-own", "a" * 68)
+    p.keyboard.press("Enter")
+    it.until("client.state.db.asks.some((row) => row.body.endsWith('aaaa') && row.body.startsWith('👩🏽‍❤️‍💋‍👨🏽 ') && [...row.body].length <= 80)")
+    expect(p.locator('#ask-list [data-ask] strong', has_text="Tacos tonight").first).to_have_text("“Tacos tonight”")
     it.end()
 
 
@@ -942,6 +1185,22 @@ def widget(browser):
     p.locator("#widget-buttons button").nth(1).click()
     expect(p.locator("#widget-sheet")).to_be_hidden()
     expect(p.locator("dialog[open]")).to_have_count(1)
+    # A button on the home screen lands on its own thing, even with a tray left open in the app. The words in it wait as a draft.
+    for place, tray in [("note", "#letter-sheet"), ("song", "#song-sheet"), ("plan", "#plan-editor"), ("asks", "#ask-sheet")]:
+        p.evaluate("document.querySelectorAll('dialog[open]').forEach((one) => one.close()); document.querySelector('#open-widgets').click()")
+        expect(p.locator("#widget-sheet")).to_be_visible()
+        p.evaluate("(where) => { location.hash = 'open=' + where }", place)
+        expect(p.locator(tray)).to_be_visible()
+        expect(p.locator("#widget-sheet")).to_be_hidden()
+        expect(p.locator("dialog[open]")).to_have_count(1)
+    # The photo button: a page can't open the camera by itself, so it is one tap away.
+    p.evaluate("location.hash = 'open=shoot'")
+    expect(p.locator("dialog[open]")).to_have_count(0)
+    expect(p.locator("#toast button")).to_have_text("Open the camera")
+    # The Android part names the widgets that show one thing. A browser has no app to add them with.
+    p.evaluate("document.querySelector('#open-widgets').click()")
+    expect(p.locator("#more-widgets a")).to_have_count(7)
+    assert p.evaluate("[...document.querySelectorAll('#more-widgets a')].every((a) => /^us-here:\\/\\/widgets\\?add=show-(them|count|since|days|note|song|promise)$/.test(a.getAttribute('href')))")
     # Signing out empties every picture, also those that were still waiting to be drawn.
     p.evaluate("() => { document.querySelectorAll('dialog[open]').forEach((one) => one.close()); document.querySelector('#open-widgets').click(); widget.paint(); widget.clear(); }")
     p.wait_for_timeout(1500)
@@ -1532,7 +1791,7 @@ def landing(browser):
         context.close()
 
 
-parts = {"layout": layout, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
+parts = {"layout": layout, "looks": looks, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "allow": allow, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")

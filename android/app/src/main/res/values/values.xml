@@ -1,16 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Us, Here</string>
+    <string name="notices">From your person</string>
+    <string name="notices_about">Photos, asks, plans and reminders. Never a photo or their own words.</string>
     <string name="widgets">Widgets</string>
     <string name="widget_name">Us, Here</string>
     <string name="widget_about">Today’s two photos and your next date.</string>
     <string name="buttons_name">Us, Here buttons</string>
+    <string name="shows_them">Their photo</string>
+    <string name="shows_them_about">Today’s photo from your person.</string>
+    <string name="shows_count">Days to our next date</string>
+    <string name="shows_count_about">The next date you planned, counted down.</string>
+    <string name="shows_since">Days together</string>
+    <string name="shows_since_about">How many days you’ve been together.</string>
+    <string name="shows_days">This month</string>
+    <string name="shows_days_about">Each day of the month, and who sent a photo.</string>
+    <string name="shows_note">Their latest note</string>
+    <string name="shows_note_about">The last note from your person.</string>
+    <string name="shows_song">The latest song</string>
+    <string name="shows_song_about">The last song one of you sent.</string>
+    <string name="shows_promise">A promise</string>
+    <string name="shows_promise_about">A promise that’s still open.</string>
     <string name="buttons_about">Photo, note, song, date and ask, one tap each.</string>
     <string name="do_photo">Take today’s photo</string>
     <string name="do_note">Send a note</string>
     <string name="do_song">Send a song</string>
     <string name="do_date">Plan a date</string>
     <string name="do_ask">Ask for something</string>
+    <!-- The site asks the app whether the phone is light or dark, and the app says what its theme says. values-night has the other answer. -->
+    <bool name="by_day">true</bool>
     <color name="app">#8636CE</color>
     <color name="ground_soft">#F1E6FA</color>
     <color name="ground">#0C0B0D</color>
@@ -21,6 +39,7 @@
         <item name="android:windowBackground">@color/app</item>
         <item name="android:statusBarColor">@color/app</item>
         <item name="android:navigationBarColor">@color/app</item>
+        <item name="android:isLightTheme" tools:targetApi="29">@bool/by_day</item>
     </style>
     <style name="Dots" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>

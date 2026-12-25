@@ -358,7 +358,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
       stops: route.map(({ at, items: some }) => ({ at, name: named(some) || range(some), when: named(some) ? range(some) : many(some.length, "photo"), who: some.at(-1).who, photos: spread(some).map((item) => item.path) })),
       title: { lines: year ? ["Our year", year] : ["Everywhere", "we’ve been"], when: year ? many(list.length, "photo") : range(list) },
       totals: { big: many(places, "place") + ", " + many(list.length, "photo"), small: (km >= 1 ? Math.round(km).toLocaleString("en-US") + " km" : Math.round(far) + " m") + " from first to latest" },
-      people: people(), dark: document.documentElement.dataset.theme === "nothing", tiles, credit,
+      people: people(), look: mapLook(), tiles, credit,
       load: async (path) => { const { data } = await bucket().download(path); if (!data) throw new Error("photo"); return data; }
     };
   }
@@ -714,7 +714,7 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     byId("map-place-count").textContent = loose.length > 99 ? "99+" : loose.length;
     byId("map-empty").hidden = items.length > 0 || Boolean(placer);
     byId("map-empty-place").hidden = !loose.length;
-    shelf.hidden = !items.length;
+    shelf.hidden = byId("map-grid").hidden = !items.length;
     drawYears();
     if (!map || story || placer) return;
     if (!framed && items.length) { framed = true; frame(); restack(true); } else restack();
@@ -722,6 +722,17 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
   }
   byId("map-empty-place").onclick = () => { byId("map-empty").hidden = true; startPlacer([...loose]); };
   byId("map-all").onclick = () => { feel.play("fly"); frame(shown(), true); };
+  // The photos in view as one grid, like the phone's own gallery. With none in view, all of them.
+  byId("map-grid").onclick = () => {
+    const inside = map?.getBounds(), here = shown().filter((item) => !inside || inside.contains(item.at)), all = here.length ? here : shown();
+    photoGrid.show({
+      title: here.length && here.length < shown().length ? "Photos here" : "Photos on the map", address: link,
+      items: [...all].sort((a, b) => b.day.localeCompare(a.day)).map((item) => ({
+        path: item.path, day: item.day, name: item.who === "me" ? "You" : people().them.name || "Them", own: item.who === "me", title: item.title === say(item.day) ? "" : item.title,
+        photo: item.memory ? item.id : null, shot: item.memory ? null : item.path
+      }))
+    });
+  };
   byId("map-in").onclick = () => map?.zoomIn();
   byId("map-out").onclick = () => map?.zoomOut();
 

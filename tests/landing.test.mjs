@@ -23,6 +23,11 @@ test("the staged page has every file it names and nothing from outside", () => {
     }
     assert.equal(page.match(/https:\/\/pair\.example\/#peek/g).length, 3);
     assert.equal(page.match(/https:\/\/pair\.example\/us-here\.apk/g).length, 2);
+    // A tab icon at the root, and a link preview whose picture has its whole address once the page's own address is known.
+    for (const file of ["favicon.ico", "share.jpg"]) assert.ok(existsSync(join(out, file)), file);
+    assert.match(page, /property="og:image" content="\.\/share\.jpg"/);
+    stageLanding(out, "https://pair.example/", "https://about.example/");
+    assert.match(readFileSync(join(out, "index.html"), "utf8"), /property="og:image" content="https:\/\/about\.example\/share\.jpg"/);
     for (const sound of ["boop", "ping"]) assert.ok(existsSync(join(out, "app", "sounds", sound + ".mp3")), sound);
     assert.doesNotMatch(page.match(/Content-Security-Policy" content="([^"]+)"/)[1], /https?:|unsafe-eval/);
     // Staging again empties its own folder first.

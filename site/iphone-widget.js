@@ -1,7 +1,7 @@
 // Us, Here on an iPhone home screen. It runs inside the free app Scriptable.
 // It signs in on its own, asks for one small snapshot, and keeps the session in the iPhone's keychain. Photos stay off until you turn them on here.
 const HOME = "__SITE__", BASE = "__URL__", KEY = "__KEY__", ZONE = "__ZONE__";
-const SESSION = "us-here-session", PHOTOS = "us-here-photos", LAST = "us-here-last", WALL = "us-here-wall", SIZES = "us-here-sizes";
+const SESSION = "us-here-session", PHOTOS = "us-here-photos", LAST = "us-here-last", WALL = "us-here-wall", SIZES = "us-here-sizes", BUTTON = "us-here-button";
 
 const wide = (text, size, bold) => [...String(text)].reduce((sum, letter) => sum + (/[iljI.,:;'’!| ]/.test(letter) ? .3 : /[mwMW]/.test(letter) ? .9 : /[A-Z0-9]/.test(letter) ? .66 : .55), 0) * size * (bold ? 1.06 : 1);
 // iPhones never let a widget look behind itself. A see-through one paints a blurry copy of your wallpaper first, taken from the spot where it sits.
@@ -75,7 +75,7 @@ function makePen(width, height, wall = null) {
 }
 
 const read = (key) => Keychain.contains(key) ? Keychain.get(key) : null;
-function forget() { for (const key of [SESSION, PHOTOS, LAST, WALL, SIZES]) if (Keychain.contains(key)) Keychain.remove(key); }
+function forget() { for (const key of [SESSION, PHOTOS, LAST, WALL, SIZES, BUTTON]) if (Keychain.contains(key)) Keychain.remove(key); }
 async function ask(path, { token, body, method = "POST" } = {}) {
   const request = new Request(BASE + path);
   request.method = method;
@@ -105,12 +105,17 @@ async function token() {
   throw new Error("offline");
 }
 const today = () => { const part = new DateFormatter(); part.locale = "en_US_POSIX"; part.dateFormat = "yyyy-MM-dd"; return new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date()) || part.string(new Date()); };
-async function load() {
+async function load(also = "") {
   let data = null;
   try {
     const access = await token();
     if (!access) return null;
-    const reply = await ask("/rest/v1/rpc/widget_snapshot", { token: access, body: {} });
+    let reply = also ? await ask("/rest/v1/rpc/widget_snapshot_with", { token: access, body: { p_also: also } }) : null;
+    // A project without widget-5.sql doesn't know that one yet. Then this widget shows what the app picked, which it has the data for.
+    if (!reply || reply.status === 404) {
+      also = "";
+      reply = await ask("/rest/v1/rpc/widget_snapshot", { token: access, body: {} });
+    }
     if (reply.body?.message === "Invite required") { forget(); return null; }
     if (reply.status !== 200) throw new Error("offline");
     data = reply.body;
@@ -118,7 +123,7 @@ async function load() {
     // Kept for the times there's no connection. Never a photo or its address.
     Keychain.set(LAST, JSON.stringify({ ...rest, mine: Boolean(mine), theirs: Boolean(theirs) }));
     data.photos = {};
-    if (read(PHOTOS) === "yes" && ["pair", "them", "count", "since"].some((kind) => (data.look?.layout ?? "pair").split("-").includes(kind))) for (const who of ["mine", "theirs"]) {
+    if (read(PHOTOS) === "yes" && ["pair", "them", "count", "since"].some((kind) => (also || data.look?.layout || "pair").split("-").includes(kind))) for (const who of ["mine", "theirs"]) {
       if (!data[who] || !/^[0-9a-f-]{36}\/daily\/\d{4}-\d\d-\d\d\/[0-9a-f-]{36}\.jpg$/.test(data[who])) continue;
       try {
         const request = new Request(BASE + "/storage/v1/object/authenticated/date-photos/" + data[who]);
@@ -132,10 +137,17 @@ async function load() {
     if (!data) throw new Error("offline");
     if (data.day !== today()) data.mine = data.theirs = false;
   }
-  data.look = { layout: "pair", ground: "dark", foot: "date", title: "us, here", style: "soft", ...data.look };
+  data.look = { layout: "pair", ground: "dark", foot: "date", title: "us, here", style: "soft", ...data.look, ...(also ? { layout: also } : {}) };
   data.today = today();
   data.date = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric" }).format(new Date());
   return data;
+}
+// iOS hands out some 40 to 70 refreshes a day and picks the moment itself. So they are asked for when something is likely to change:
+// often while a photo is still missing, rarely at night, and right after midnight, when the new day starts empty.
+function again(data) {
+  const now = new Date(), [hour, minute] = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  const wait = !data ? 10 : hour < 6 ? 60 : data.mine && data.theirs ? 30 : 15, midnight = 1441 - hour * 60 - minute;
+  return new Date(now.getTime() + Math.min(wait, midnight) * 60000);
 }
 function sizeOf(family) {
   // Widget sizes in points by screen width, from Apple's own table. Anything unknown uses a close match.
@@ -149,11 +161,15 @@ function note(text) {
   line.font = Font.semiboldRoundedSystemFont(15);
   line.textColor = new Color("#f8f4f6");
   widget.url = URLScheme.forRunningScript();
+  // Without this a widget that once had no connection could keep saying so for hours.
+  widget.refreshAfterDate = again(null);
   return widget;
 }
 // A web address for one place in the app. iPhones open it in Safari, so sign in there once, too.
 const place = (name) => HOME + "#open=" + name;
 const wants = { photo: "photo", picture: "photo", pic: "photo", camera: "photo", note: "note", song: "song", music: "song", date: "date", plan: "date", ask: "ask", hug: "ask", buttons: "buttons", all: "buttons" };
+// A widget that shows one thing of its own, whatever the app picked. These words win over the buttons' words.
+const things = { them: "them", both: "pair", countdown: "count", together: "since", month: "days", letter: "note", record: "song", promise: "promise" };
 const signs = { photo: "camera.fill", note: "note.text", song: "music.note", date: "calendar.badge.plus", ask: "heart.fill" };
 // One-tap widgets need no connection. They only borrow the colors from last time.
 function makeButtons(family, kind, spot) {
@@ -213,6 +229,7 @@ async function makeLock(family, kind) {
   if (/^https:/.test(HOME)) widget.url = HOME;
   let data = null;
   try { data = await load(); } catch {}
+  widget.refreshAfterDate = again(data);
   if (!data) { widget.addText("us, here"); return widget; }
   const { count: [number, words] } = widgetWords(data), line = (text, font) => { const added = widget.addText(text); added.font = font; added.lineLimit = 1; added.minimumScaleFactor = .6; return added; };
   if (family === "accessoryInline") widget.addText(number + " " + words);
@@ -222,17 +239,16 @@ async function makeLock(family, kind) {
     line(data.theirs ? (data.their_name || "They") + (data.their_name ? " is in" : "’re in") : "Waiting on " + (data.their_name || "them"), Font.semiboldRoundedSystemFont(14));
     line(data.mine ? "Yours is in" : "Your turn", Font.semiboldRoundedSystemFont(14));
   }
-  widget.refreshAfterDate = new Date(Date.now() + 30 * 60000);
   return widget;
 }
 async function make(family, wanted) {
-  // The menu keeps one choice for each size. A parameter on the widget itself wins, for two of the same size: "photo", "bottom right", "note top left".
-  const said = String(wanted || chosen()[family] || "").toLowerCase().split(/[\s,]+/), kind = said.map((word) => wants[word]).find(Boolean);
+  // The menu keeps one choice for each size. A parameter on the widget itself wins, for two of the same size: "photo", "month", "bottom right", "note top left".
+  const said = String(wanted || chosen()[family] || "").toLowerCase().split(/[\s,]+/), shown = said.map((word) => things[word]).find(Boolean), kind = shown ? null : said.map((word) => wants[word]).find(Boolean);
   const spot = { row: said.includes("bottom") ? 2 : said.includes("middle") ? 1 : 0, right: said.includes("right") };
   if (/^accessory/.test(family)) return makeLock(family, kind);
   if (kind) return makeButtons(family, kind, spot);
   let data;
-  try { data = await load(); } catch { return note("No connection. It tries again on its own."); }
+  try { data = await load(shown); } catch { return note("No connection. It tries again on its own."); }
   if (!data) return note("Tap to sign in.");
   const [width, height] = sizeOf(family), wall = behind(family, spot), [solid, how] = String(data.look.ground).split("-"), widget = new ListWidget();
   // Without a picture of the wallpaper nothing can shine through. It stays solid then and says what is missing.
@@ -242,8 +258,15 @@ async function make(family, wanted) {
   widget.backgroundImage = pen.paper.getImage();
   widget.setPadding(0, 0, 0, 0);
   if (data.hint) widget.url = URLScheme.forRunningScript(); else if (/^https:/.test(HOME)) widget.url = HOME;
-  // iOS decides the real moment. Twice an hour is what it usually allows.
-  widget.refreshAfterDate = new Date(Date.now() + 30 * 60000);
+  widget.refreshAfterDate = again(data);
+  // A tap on this always refreshes, whatever iOS has left for the day. It needs iOS 17 and a newer Scriptable.
+  if (read(BUTTON) === "yes" && widget.addRefreshButton) {
+    widget.setPadding(0, 0, 10, 12);
+    widget.addSpacer();
+    const corner = widget.addStack();
+    corner.addSpacer();
+    corner.addRefreshButton("↻");
+  }
   return widget;
 }
 async function signIn() {
@@ -279,7 +302,7 @@ async function pick(title, message, answers, way = "Back") {
   box.addCancelAction(way);
   return box.presentAlert();
 }
-const shows = [["Our widget", ""], ["Photo button", "photo"], ["Note button", "note"], ["Song button", "song"], ["Date button", "date"], ["Ask button", "ask"], ["All five buttons", "buttons"]];
+const shows = [["Our widget", ""], ["Their photo", "them"], ["Countdown to our next date", "countdown"], ["Days together", "together"], ["This month", "month"], ["Their latest note", "letter"], ["The latest song", "record"], ["A promise", "promise"], ["Photo button", "photo"], ["Note button", "note"], ["Song button", "song"], ["Date button", "date"], ["Ask button", "ask"], ["All five buttons", "buttons"]];
 const families = ["small", "medium", "large"], present = { small: "presentSmall", medium: "presentMedium", large: "presentLarge" };
 const chosen = () => JSON.parse(read(SIZES) ?? "{}");
 // What each size shows, picked from a list instead of typed on the widget.
@@ -287,7 +310,7 @@ async function setSize() {
   const size = await pick("Which size?", "", ["Small", "Wide", "Large"]);
   if (size < 0) return;
   const family = families[size], offered = shows.filter(([, kind]) => kind !== "buttons" || family !== "small");
-  const show = await pick("What does it show?", family === "small" ? "For two small ones that differ, hold one, tap Edit Widget and type photo, note, song, date or ask in Parameter." : "", offered.map(([name]) => name));
+  const show = await pick("What does it show?", "For two of this size that differ, hold one, tap Edit Widget and type one word in Parameter: them, countdown, together, month, letter, record, promise, photo, note, song, date or ask.", offered.map(([name]) => name));
   if (show < 0) return;
   const words = [offered[show][1]];
   // Only a see-through one has to know where it sits.
@@ -365,6 +388,8 @@ async function menu() {
     box.addAction("See it");
     box.addAction(shown ? "Hide photos" : "Show photos");
     box.addAction("See-through: set your wallpaper");
+    const button = read(BUTTON) === "yes";
+    box.addAction(button ? "Remove the refresh button" : "Add a refresh button");
     box.addDestructiveAction("Sign out and clear");
     box.addCancelAction("Done");
     const tapped = await box.presentAlert();
@@ -376,6 +401,11 @@ async function menu() {
     else if (tapped === 2) Keychain.set(PHOTOS, shown ? "no" : "yes");
     else if (tapped === 3) await setWall();
     else if (tapped === 4) {
+      if (!button && !new ListWidget().addRefreshButton) { await say("Update Scriptable first", "The refresh button needs the newest Scriptable from the App Store, and iOS 17 or later."); continue; }
+      Keychain.set(BUTTON, button ? "no" : "yes");
+      await say(button ? "Removed" : "Added", "Your widget changes at its next refresh.");
+    }
+    else if (tapped === 5) {
       const session = JSON.parse(read(SESSION) ?? "null");
       forget();
       if (session) await ask("/auth/v1/logout?scope=local", { token: session.access }).catch(() => {});

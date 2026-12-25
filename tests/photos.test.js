@@ -88,16 +88,18 @@ test("see-through widgets stay readable on any wallpaper", () => {
 });
 test("the iPhone script makes every widget, with and without a connection", async () => {
   // A stand-in for Scriptable: it answers any call and remembers the links and words it was given.
-  const run = async (family, wanted, saved, reply) => {
-    const seen = { urls: [], words: [], images: 0 }, held = new Map(Object.entries(saved ?? {}));
+  const run = async (family, wanted, saved, reply, at) => {
+    const seen = { urls: [], words: [], images: 0, asked: [] }, held = new Map(Object.entries(saved ?? {}));
     const thing = () => new Proxy(function () {}, {
-      get: (_, key) => key === Symbol.toPrimitive ? () => 0 : key === "then" ? undefined : key === "addText" ? (text) => (seen.words.push(text), thing()) : key === "drawTextInRect" ? (text) => { seen.words.push(text); } : key === "getImage" ? () => (seen.images += 1, thing()) : thing(),
-      set: (_, key, value) => { if (key === "url") seen.urls.push(value); return true; }, apply: () => thing(), construct: () => thing()
+      get: (_, key) => key === Symbol.toPrimitive ? () => 0 : key === "then" ? undefined : key === "addRefreshButton" ? () => { seen.button = true; } : key === "addText" ? (text) => (seen.words.push(text), thing()) : key === "drawTextInRect" ? (text) => { seen.words.push(text); } : key === "getImage" ? () => (seen.images += 1, thing()) : thing(),
+      set: (_, key, value) => { if (key === "url") seen.urls.push(value); if (key === "refreshAfterDate") seen.next = value; return true; }, apply: () => thing(), construct: () => thing()
     });
     const context = vm.createContext({
+      ...(at ? { Date: class extends Date { constructor(...given) { super(...(given.length ? given : [at])); } static now() { return at; } } } : {}),
       console, JSON, Intl, Promise, config: { runsInApp: false, runsInWidget: !/^accessory/.test(family), runsInAccessoryWidget: /^accessory/.test(family), widgetFamily: family }, args: { widgetParameter: wanted },
       Keychain: { contains: (key) => held.has(key), get: (key) => held.get(key), set: (key, value) => held.set(key, value), remove: (key) => held.delete(key) },
-      Request: class { constructor(url) { this.url = url; this.response = { statusCode: reply ? 200 : 500 }; } async loadString() { if (!reply) throw new Error("offline"); return JSON.stringify(reply); } async loadImage() { return thing(); } },
+      // A project from before widget-5.sql answers 404 for the snapshot with more in it.
+      Request: class { constructor(url) { this.url = url; this.response = { statusCode: !reply ? 500 : reply.older && /_with$/.test(url) ? 404 : 200 }; } async loadString() { seen.asked.push(this.url.replace("https://db.test", "") + " " + (this.body ?? "")); if (!reply) throw new Error("offline"); return JSON.stringify(reply); } async loadImage() { return thing(); } },
       Script: { setWidget() { seen.set = true; }, complete() {} },
       ...Object.fromEntries(["ListWidget", "DrawContext", "Size", "Rect", "Point", "Path", "Color", "Font", "Image", "Data", "SFSymbol", "Device", "DateFormatter", "Alert", "LinearGradient", "Safari", "Pasteboard", "URLScheme"].map((name) => [name, thing()]))
     });
@@ -117,6 +119,15 @@ test("the iPhone script makes every widget, with and without a connection", asyn
   assert.deepEqual((await run("medium", "buttons", session, reply)).urls, ["shoot", "note", "song", "plan", "asks"].map((name) => "https://app.test/#open=" + name));
   assert.deepEqual((await run("small", "Note", {}, null)).urls, ["https://app.test/#open=note"]);
   assert.ok((await run("medium", "", session, reply)).words.includes("Hello you"));
+  // When it asks for the next refresh: soon while a photo is missing, later once both are in, and right after midnight. Never "whenever", not even offline.
+  const until = { "us-here-session": JSON.stringify({ access: "a", refresh: "b", until: 9e15 }) }, clock = (time) => Date.parse("2027-01-04T" + time + ":00+08:00");
+  const wait = async (time, answer, kept = until, family = "medium") => ((await run(family, "", kept, answer, clock(time))).next - clock(time)) / 60000;
+  const both = { ...reply, mine: "m", theirs: "t" };
+  assert.deepEqual([await wait("14:00", reply), await wait("14:00", both), await wait("03:00", reply), await wait("23:52", both), await wait("14:00", reply, until, "accessoryRectangular")], [15, 30, 60, 9, 15]);
+  assert.deepEqual([await wait("14:00", null), await wait("14:00", null, {}), await wait("23:59", null)], [10, 10, 2]);
+  // The refresh button is only there for whoever added it.
+  assert.ok((await run("medium", "", { ...session, "us-here-button": "yes" }, reply)).button);
+  assert.ok(!(await run("medium", "", session, reply)).button);
   // See-through, with and without the blurry wallpaper, wherever it sits.
   const wall = { "us-here-wall": JSON.stringify({ colors: "6fa8f5".repeat(24 * 52), picture: "AAAA" }) }, clear = { ...reply, look: { ...reply.look, layout: "pair", ground: "mine-clear" } };
   for (const family of ["small", "medium", "large"]) for (const word of ["top", "bottom right", "photo middle", "buttons bottom"]) {
@@ -133,6 +144,22 @@ test("the iPhone script makes every widget, with and without a connection", asyn
   assert.deepEqual((await run("small", "ask", sizes, reply)).urls, ["https://app.test/#open=asks"]);
   assert.equal((await run("medium", "", sizes, reply)).urls.length, 5);
   assert.ok((await run("large", "", sizes, reply)).words.includes("Hello you"));
+  // Several widgets of one size: a word on each one picks what it shows, and the project sends what that needs.
+  const plain = { ...reply, look: { ...reply.look, layout: "pair" } }, asked = (seen) => seen.asked.filter((line) => line.startsWith("/rest/"));
+  for (const [word, also] of [["month", "days"], ["Letter", "note"], ["countdown", "count"], ["together", "since"], ["record", "song"], ["promise", "promise"], ["them", "them"], ["both", "pair"]]) {
+    for (const family of ["small", "medium", "large"]) assert.deepEqual(asked(await run(family, word, session, plain)), ['/rest/v1/rpc/widget_snapshot_with {"p_also":"' + also + '"}'], word);
+  }
+  assert.ok((await run("medium", "letter", session, plain)).words.includes("Hello you"));
+  assert.ok(!(await run("medium", "", session, plain)).words.includes("Hello you"));
+  assert.deepEqual(asked(await run("small", "", { ...session, "us-here-sizes": JSON.stringify({ small: "month" }) }, plain)), ['/rest/v1/rpc/widget_snapshot_with {"p_also":"days"}']);
+  // "their photo" is the photo of them, not the photo button.
+  assert.deepEqual((await run("small", "them photo", session, plain)).urls, ["https://app.test/"]);
+  // Without widget-5.sql it shows what the app picked, never an empty note.
+  const older = await run("medium", "letter", session, { ...plain, older: true });
+  assert.deepEqual(asked(older), ['/rest/v1/rpc/widget_snapshot_with {"p_also":"note"}', "/rest/v1/rpc/widget_snapshot {}"]);
+  assert.ok(!older.words.some((words) => /No note/.test(words)));
+  // Offline it still draws, from what it kept.
+  await run("medium", "month", session, null);
 });
 test("the second store takes originals, and the first one steps in", async () => {
   const context = vm.createContext({ console: { warn() {} }, fetch: async () => ({ ok: context.up, blob: async () => "photo" }) });

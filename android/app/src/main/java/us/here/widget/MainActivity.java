@@ -11,7 +11,6 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.Toast;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -90,6 +89,13 @@ public final class MainActivity extends Activity {
             case "song" -> ButtonWidget.Song.class;
             case "date" -> ButtonWidget.Date.class;
             case "ask" -> ButtonWidget.Ask.class;
+            case "show-them" -> PairWidget.Them.class;
+            case "show-count" -> PairWidget.Count.class;
+            case "show-since" -> PairWidget.Since.class;
+            case "show-days" -> PairWidget.Month.class;
+            case "show-note" -> PairWidget.Note.class;
+            case "show-song" -> PairWidget.Song.class;
+            case "show-promise" -> PairWidget.Promise.class;
             default -> null;
         };
     }
@@ -107,13 +113,7 @@ public final class MainActivity extends Activity {
     private void pin(String name) {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
         ComponentName widget = new ComponentName(this, widgetFor(name));
-        // One is enough. A second tap only says where the first one is.
-        if (manager.getAppWidgetIds(widget).length > 0) {
-            String where = "It’s already on your Home screen.";
-            Toast.makeText(this, where, Toast.LENGTH_SHORT).show();
-            say(where);
-            return;
-        }
+        // Any number of each: a small one on one page and a big one on the next, say. Android asks before it adds one.
         boolean asked = manager.isRequestPinAppWidgetSupported() && manager.requestPinAppWidget(widget, null, null);
         if (!asked) say("Hold your home screen, tap Widgets and find Us, Here.");
     }

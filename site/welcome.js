@@ -27,7 +27,7 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
   const byId = (id) => document.getElementById(id);
   const sheet = byId("welcome"), stage = byId("welcome-stage"), tools = byId("welcome-tools"), message = byId("welcome-message"), next = byId("welcome-next"), back = byId("welcome-back");
   const iphone = /iPhone|iPad/.test(navigator.userAgent);
-  let steps = [], at = 0, me = null, hour = "19:00", busy = false, parade = 0, turn = 0;
+  let steps = [], at = 0, me = null, hour = "19:00", busy = false, parade = 0, turn = 0, asked = false;
   const node = (tag, text, className) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: className ?? "" });
   const theirName = () => people().them.name || "them";
   const themNow = () => people().them, dressed = () => Boolean(themNow().look);
@@ -118,7 +118,7 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
       }
     },
     remind: {
-      title: "When should we poke you?", text: "One reminder a day, only if you haven’t sent a photo.", next: "Remind me",
+      title: "Hear from each other.", text: "When their photo is in, when they ask or nudge you, and once a day if you forget yours:", next: "Allow notifications",
       build() {
         const row = node("div", "", "hours");
         row.setAttribute("role", "group");
@@ -143,7 +143,7 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
         }
         other.onchange = () => { if (/^\d\d:\d\d/.test(other.value)) choose(other.value.slice(0, 5) > "23:50" ? "23:50" : other.value.slice(0, 5)); else other.value = hour; };
         label.append(other);
-        const later = node("button", "No reminders", "wide plain");
+        const later = node("button", "Not now", "wide plain");
         later.type = "button";
         later.onclick = () => step(1);
         tools.append(row, label, later);
@@ -239,8 +239,11 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
     next.textContent = say(screen.next);
     back.textContent = screen.finish ?? "Back";
     back.hidden = !at;
-    byId("welcome-skip").hidden = Boolean(screen.finish);
+    // One question on its own has its "Not now", so it needs neither Skip nor dots.
+    byId("welcome-skip").hidden = Boolean(screen.finish) || steps.length === 1;
+    if (name === "remind") asked = true;
     const dots = byId("welcome-dots");
+    dots.hidden = steps.length === 1;
     dots.setAttribute("aria-label", "Step " + (at + 1) + " of " + steps.length);
     dots.replaceChildren(...steps.map((_, index) => node("i", "", (index <= at ? "on" : "") + (index === at ? " here" : ""))));
     figures();
@@ -261,7 +264,7 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
   function finish(then) {
     stopParade();
     document.documentElement.classList.remove("welcoming");
-    done();
+    done(asked);
     const leaving = play(sheet, [{ transform: "none" }, { transform: "translateY(100%)" }], { duration: 320, easing: "cubic-bezier(.5,0,.8,.4)" });
     leaving.onfinish = () => { sheet.close(); leaving.cancel(); };
     then?.();
@@ -283,19 +286,22 @@ function createWelcome({ people, save, colors, dress, shoot, notices, preview, d
   };
   back.onclick = () => steps[at] === "photo" ? finish() : step(-1);
   byId("welcome-skip").onclick = () => finish();
-  sheet.addEventListener("cancel", (event) => { event.preventDefault(); if (at) step(-1); });
+  sheet.addEventListener("cancel", (event) => { event.preventDefault(); if (at) step(-1); else if (steps.length === 1) finish(); });
   sheet.addEventListener("close", () => { stopParade(); document.documentElement.classList.remove("welcoming"); });
 
   return {
     get open() { return sheet.open; },
-    start() {
+    // only: one step on its own, for someone who set everything up before.
+    start(only) {
       const { id, name, chosen, color } = people().me;
       me = { id, name, color: chosen ?? color, hair: people().me.hair };
       // On an iPhone the home-screen app is a separate place that signs in on its own, so the rest waits until they're in it.
       steps = installedApp() ? ["hello", "me", "them", "remind", "photo"] : iphone && !preview ? ["hello", "install"] : ["hello", "me", "them", "install", "remind", "photo"];
       // The pages before signing in already said what this is. Dressing someone waits until they're here.
-      steps = steps.map((name) => name === "them" && alone() ? "link" : name).filter((name) => (name !== "remind" || notices.ready) && (name !== "hello" || !introduced()));
+      steps = steps.map((name) => name === "them" && alone() ? "link" : name).filter((name) => (name !== "remind" || notices.able) && (name !== "hello" || !introduced()));
+      if (only) steps = [only];
       at = 0;
+      asked = false;
       sheet.showModal();
       document.documentElement.classList.add("welcoming");
       show();

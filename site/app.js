@@ -61,19 +61,35 @@ function action(text, run, className) {
 }
 
 /* Look and time of day */
+// Four looks: light or dark, each plain or in dots. "Match my phone" leaves light or dark to the phone and keeps the rest.
 const darkPhone = matchMedia("(prefers-color-scheme: dark)");
-const themeChoices = [...document.querySelectorAll('#theme [name="theme"]')];
+const themeChoices = [...document.querySelectorAll('#theme [name="theme"]')], themeMatch = $("theme-match");
+const themeParts = (name) => ({ dots: name.includes("dots"), dark: name.includes("dark"), match: name.startsWith("auto") });
+// Phones that chose before there were four still say "paper" and "nothing".
+const theme = themeParts({ paper: "light", nothing: "dots-dark" }[preference("theme", "light")] ?? preference("theme", "light"));
 function applyTheme() {
-  const choice = themeChoices.find((input) => input.checked).value;
-  document.documentElement.dataset.theme = choice === "auto" ? (darkPhone.matches ? "nothing" : "paper") : choice;
+  const dark = theme.match ? darkPhone.matches : theme.dark, name = (theme.dots ? "dots-" : "") + (dark ? "dark" : "light");
+  document.documentElement.toggleAttribute("data-dark", dark);
+  document.documentElement.toggleAttribute("data-dots", theme.dots);
+  for (const input of themeChoices) input.checked = input.value === name;
+  themeMatch.checked = theme.match;
 }
-const savedTheme = preference("theme", "paper");
-themeChoices.forEach((input) => {
-  input.checked = input.value === (["auto", "paper", "nothing"].includes(savedTheme) ? savedTheme : "paper");
-  input.onchange = () => { remember("theme", input.value); applyTheme(); applyPeople(); repaintMaps(); };
-});
-darkPhone.addEventListener("change", () => { applyTheme(); applyPeople(); repaintMaps(); });
+function changeTheme() {
+  remember("theme", theme.match ? theme.dots ? "auto-dots" : "auto" : (theme.dots ? "dots-" : "") + (theme.dark ? "dark" : "light"));
+  redrawTheme();
+}
+function redrawTheme() { applyTheme(); applyPeople(); trays.repaint(); repaintMaps(); }
+for (const input of themeChoices) input.onchange = () => {
+  const { dots, dark } = themeParts(input.value);
+  // The other light than the phone's is a choice against it.
+  Object.assign(theme, { dots, dark, match: theme.match && dark === darkPhone.matches });
+  changeTheme();
+};
+themeMatch.onchange = () => { theme.match = themeMatch.checked; theme.dark = darkPhone.matches; changeTheme(); };
+darkPhone.addEventListener("change", () => { if (theme.match) redrawTheme(); });
 applyTheme();
+// Which of its three sets of colors a map wears.
+const mapLook = () => isDark() ? "dark" : theme.dots ? "dots" : "paper";
 
 const pairZone = settings?.pairTimeZone || "Asia/Manila";
 const pairClock = new Intl.DateTimeFormat("en", { timeZone: pairZone, hour: "numeric", hourCycle: "h23" });
@@ -327,6 +343,7 @@ async function saveLook(look, said, undo) {
   const { error } = await client.rpc("dress_partner", { p_look: look });
   if (user !== owner) return;
   if (error) throw new Error("Couldn’t save. Check your connection and try again.");
+  notices.tell({ news: "look", ref: "look" });
   people.them = { ...people.them, look: readLook(look) };
   applyPeople();
   if (dresser.sheet.open) trays.close(dresser.sheet);
@@ -722,11 +739,13 @@ function openNote(text, save) {
 const notePhoto = (photo) => openNote(photo.note, async (text) => {
   const { error } = await client.rpc("note_photo", { p_id: photo.id, p_note: text });
   if (error) throw error;
+  if (text) notices.tell({ news: "note", ref: photo.preview_path ?? photo.original_path });
   await Promise.all([loadMemories(), refreshToday()]);
 });
 const noteShot = (photo, after) => openNote(photo.note, async (words) => {
   const { error } = await client.rpc("note_shot", { p_path: photo.photo_path, p_note: words });
   if (error) throw error;
+  if (words) notices.tell({ news: "note", ref: photo.photo_path });
   photo.note = words;
   after?.(words);
   await Promise.all([refreshToday(), savedDay(shotDay(photo)) ? loadMemories() : null, view === "gallery" ? calendar.refresh() : null]);
@@ -818,6 +837,59 @@ async function topShot(photo) {
   toast.show("On top now.");
   await Promise.all([refreshToday(), view === "gallery" ? calendar.refresh() : null]);
 }
+// Every photo they have, newest first, like the phone's own gallery: each day's photos with the ones taken before them, and every date's album.
+// Kept days are copies of daily photos, so they are left out. Supabase answers 1,000 rows at a time.
+async function readEvery(table, fields) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await client.from(table).select(fields).is("removed_at", null).order("day", { ascending: false }).range(rows.length, rows.length + 999).then((result) => result, (failure) => ({ error: failure }));
+    if (error || !data) return null;
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
+}
+async function showAllPhotos() {
+  const owner = user, button = $("all-photos");
+  button.disabled = true;
+  const [daily, shots] = await Promise.all([readEvery("daily_photos", "day, user_id, photo_path, note"), readEvery("day_shots", "day, user_id, photo_path, note, taken_at")]);
+  button.disabled = false;
+  if (user !== owner || !user) return;
+  if (!daily) return toast.show("Couldn’t load the photos. Try again.");
+  const shot = (row, at) => ({ path: row.photo_path, shot: row.photo_path, day: row.day, name: nameOf(whoSent(row.user_id)), own: row.user_id === user.id, note: row.note, at });
+  const items = [
+    ...daily.map((row) => shot(row, "~")), ...(shots ?? []).map((row) => shot(row, row.taken_at ?? "")),
+    ...memories.filter((memory) => !memory.pair_day && memory.date).flatMap((memory) => orderedPhotos(memory).filter((photo) => photo.preview_path)
+      .map((photo) => ({ path: photo.preview_path, photo: photo.id, day: memory.date, name: nameOf(whoSent(photo.uploaded_by)), own: photo.uploaded_by === user.id, title: memory.title, note: photo.note, at: photo.created_at })))
+  ].sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
+  photoGrid.show({ title: "All photos", items, address: signedUrl, empty: "No photos yet. Today’s photo starts it.", again: showAllPhotos });
+}
+$("all-photos").onclick = () => void showAllPhotos();
+photoGrid.setup({
+  // The whole photo, for saving: an album keeps its original, a day's photo is the file itself.
+  async file(item) {
+    const kept = item.photo ? memories.flatMap((memory) => memory.photos ?? []).find((photo) => photo.id === item.photo) : null;
+    const path = kept?.original_path ?? item.shot ?? item.path;
+    const { data, error } = await originals.download(path).then((result) => result, (failure) => ({ error: failure }));
+    if (error || !data) return null;
+    const name = kept?.filename ?? "us-here-" + item.day + "-" + path.split("/").pop();
+    return new File([data], name, { type: photoTypes[name.split(".").pop().toLowerCase()] ?? data.type });
+  },
+  // Only their own photos come here. Undo brings them back.
+  remove(items, after) {
+    remove({
+      from: null, title: items.length === 1 ? "Delete your photo?" : "Delete " + items.length + " of your photos?", said: items.length === 1 ? "Photo deleted." : items.length + " photos deleted.",
+      text: (items.length === 1 ? "It goes" : "They go") + " away on both phones.",
+      async call(removed) {
+        for (const item of items) {
+          const { error } = await (item.photo ? client.rpc("set_removed", { p_kind: "photo", p_id: item.photo, p_removed: removed }) : client.rpc("set_shot_removed", { p_path: item.shot, p_removed: removed }));
+          if (error) return { error };
+        }
+        return {};
+      },
+      done: async () => { await Promise.all([loadMemories(), refreshToday(), view === "gallery" ? calendar.refresh() : null]); after(); }
+    });
+  }
+});
 const daySheet = $("day-sheet");
 async function openDay(day, mine, theirs) {
   if ([mine, theirs].some((photo) => photo && !photo.more)) {
@@ -923,7 +995,7 @@ function baseMap(id) {
   // The main map has its own buttons, and its credit line stays clear of the shelf.
   if (main) map.attributionControl.setPosition("topleft").setPrefix("");
   else L.control.zoom({ position: "topright" }).addTo(map);
-  const tiles = new (tileKind ??= L.TileLayer.extend({ createTile: journey.tile }))(tileAddress, { maxZoom: 19, attribution: tileCredit, dark: () => document.documentElement.dataset.theme === "nothing" }).addTo(map);
+  const tiles = new (tileKind ??= L.TileLayer.extend({ createTile: journey.tile }))(tileAddress, { maxZoom: 19, attribution: tileCredit, look: mapLook }).addTo(map);
   painted.add(tiles);
   map.on("unload", () => painted.delete(tiles));
   return map;
@@ -1179,6 +1251,11 @@ async function nudge(quiet = false) {
   return words;
 }
 // Opened from a reminder: your own character hops above the button, and one tap opens the camera.
+// A widget's photo button. A page can't open the camera by itself, so it is one tap away. The Android app opens the camera itself.
+function takeToday() {
+  callForPhoto();
+  toast.show("Today’s photo", "Open the camera", () => $("daily-camera").click());
+}
 function callForPhoto() {
   setTimeout(() => {
     if (!user || view !== "today" || day.mine) return;
@@ -1531,7 +1608,7 @@ async function postDailyPhoto(file, draft, fresh = false, spot = null, still = f
       if (current.data?.photo_path !== path) throw new Error("Couldn’t confirm it was sent.");
     }
     if (user?.id !== viewer) return;
-    notices.posted();
+    notices.posted(path);
     if (preference("map-mine", "") === "yes") void placeShot(file, path, draft.spot);
     await landed;
     if (user?.id !== viewer) return;
@@ -1797,6 +1874,7 @@ $("music-form").addEventListener("submit", async (event) => {
     }
     if (user?.id !== viewer) return;
     retrySong = null;
+    notices.tell({ news: "song", ref: id });
     $("music-form").reset();
     clearFinds();
     $("music-message").textContent = "";
@@ -1879,11 +1957,14 @@ window.addEventListener("hashchange", () => {
   pendingShare = hash;
   if (user) { switchView("today"); receiveShare(); }
 });
-// Opened from a notification. Anything half written stays where it is.
+// Opened from a notification or a widget's button. It asked for one thing, so an open tray gives way: what was typed in it waits as a draft.
+// The first-run screens stay, and so does a tray that is still saving.
 function openNotice(place) {
-  if (document.querySelector("dialog[open]")) return;
-  switchView(["ahead", "plan"].includes(place) ? "gallery" : "today");
-  if (place === "shoot") callForPhoto();
+  if (document.querySelector("#welcome[open], #intro[open]")) return;
+  if (saving || postingMusic) return void toast.show("Still saving. Try again in a moment.");
+  for (const open of document.querySelectorAll("dialog[open]")) open.close();
+  switchView(["ahead", "plan", "days"].includes(place) ? "gallery" : place === "promises" ? "promises" : place === "us" ? "style" : "today");
+  if (place === "shoot") takeToday();
   if (place === "ahead" || place === "plan") showDays("ahead");
   if (place === "ask") asks.show();
   // The one-tap widgets and the icon's own menu land right on the thing they name.
@@ -1891,6 +1972,7 @@ function openNotice(place) {
   if (place === "note") asks.note();
   if (place === "song") openSong(false);
   if (place === "plan") $("new-plan").click();
+  if (place === "question" && !$("open-question").hidden) $("open-question").click();
 }
 function receiveShare() {
   // The Android app hands over shared words itself. They go the same way as a shared link.
@@ -2242,6 +2324,7 @@ editorForm.addEventListener("submit", async (event) => {
       }
     }
     if(user!==owner)return;
+    if (failures.length < files.length) notices.tell({ news: "album", ref: id });
     editorDraft.done();
     trays.swap(editor);
     try {
@@ -2510,7 +2593,7 @@ async function useSession(session) {
   }
   await named;
   setTimeout(comfort.watch, 4000);
-  if (user?.id === session.user.id && !choosingPassword) greet();
+  if (user?.id === session.user.id && !choosingPassword) void greet();
 }
 // Once per phone. Anything already open, like a shared link, goes first and the welcome waits for the next visit.
 // What the app does, once per phone, before anyone signs in.
@@ -2531,11 +2614,14 @@ let choosingPassword = false;
 // Someone who set things up before, in the browser, on another phone or before reinstalling, has a name or kept days in the project.
 // A new phone or a new app starts with empty storage, so the account decides, and the welcome never comes back for them.
 const settledIn = () => !previewing && Boolean(people.me.name || people.me.lookAt || memories.length);
-function greet() {
+// Notifications belong to the phone, not to the account, so a phone that skips the welcome is still asked about them, once.
+async function greet() {
   if (user && people.me.id && settledIn()) remember(welcomeKey(), "yes");
-  if (!user || !people.me.id || preference(welcomeKey(), "") || document.querySelector("dialog[open]")) return;
+  if (!user || !people.me.id || document.querySelector("dialog[open]")) return;
+  const id = user.id, known = preference(welcomeKey(), "");
+  if (known && (!await notices.unasked() || user?.id !== id || document.querySelector("dialog[open]"))) return;
   switchView("today");
-  welcome.start();
+  welcome.start(known ? "remind" : "");
 }
 $("see-welcome").onclick = () => welcome.start();
 
@@ -2693,10 +2779,11 @@ async function start(demo = false) {
   }
   bucket = client.storage.from("date-photos");
   originals = createFarStore(client, bucket, { on: !previewing && settings?.moreStorageGb > 0 });
-  promiseBook = createPromiseBook(client, { people: () => people, remove, changed: () => void refreshToday() });
-  planBook = createPlanBook(client, { people: () => people, remove, changed: () => void refreshToday(), today: coupleDay, pin: pinTool, openAlbum, refreshDates: loadMemories, shrink: (file) => jpegPreview(file, false, 1500) });
+  promiseBook = createPromiseBook(client, { people: () => people, remove, changed: () => void refreshToday(), notify: (body) => notices.tell(body) });
+  planBook = createPlanBook(client, { people: () => people, remove, changed: () => void refreshToday(), notify: (body) => notices.tell(body), today: coupleDay, pin: pinTool, openAlbum, refreshDates: loadMemories, shrink: (file) => jpegPreview(file, false, 1500) });
   backup = createBackup(client, originals, { limit: (settings?.storageGb || 1) * 1e9, more: previewing ? 0 : (settings?.moreStorageGb || 0) * 1e9, today: coupleDay, memories: fetchMemories, answers: () => questions.all(), person: (id) => (id === user?.id ? people.me.name || "You" : people.them.name || "Them") });
-  notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice });
+  notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice,
+    asked: (now) => now === undefined ? preference("notices-asked", "") === "yes" : remember("notices-asked", now ? "yes" : "") });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
   // Once a day, the first Android app says that the new one is out: it saves straight to the gallery and needs no Chrome.
   if (!previewing && oldAndroidApp && preference("app-update", "") !== coupleDay()) setTimeout(() => {
@@ -2704,7 +2791,7 @@ async function start(demo = false) {
     remember("app-update", coupleDay());
     toast.show("The Android app has a new version.", "Get it", () => { location.href = "./us-here.apk"; });
   }, 6000);
-  questions = createQuestions(client, { people: () => people, today: coupleDay, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
+  questions = createQuestions(client, { people: () => people, today: coupleDay, notify: (body) => notices.tell(body), seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
   asks = createAsks(client, {
     people: () => people, notify: (body) => notices.tell(body), view: () => view, seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); },
     photo: { missing: () => notices.ready && !day.theirs && preference("nudged", "") !== renderedDay, nudge: () => nudge(true) }
@@ -2736,7 +2823,7 @@ async function start(demo = false) {
   welcome = createWelcome({
     alone: isAlone, invite: () => link.invite(), introduced: () => preference("intro", "") === "yes",
     people: () => people, notices, preview: previewing, save: (person) => saveProfile("me", person), colors: (color, pick) => colorChoices(color, pick, "welcome-color"),
-    dress: () => openDress(), shoot: () => $("daily-camera").click(), done: () => remember(welcomeKey(), "yes")
+    dress: () => openDress(), shoot: () => $("daily-camera").click(), done: (asked) => { remember(welcomeKey(), "yes"); if (asked) remember("notices-asked", "yes"); }
   });
   imageObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {

@@ -93,7 +93,7 @@ if (typeof document !== "undefined") window.createMatches = ({ people, items, se
   function card(item, side) {
     const person = people()[side], node = element("div", "", "match-card"), said = element("div", "", "match-said");
     node.style.setProperty("--c", person.color);
-    if (item.type === "ask") { said.innerHTML = askArt(item.kind); said.append(element("b", askKinds[item.kind]?.word ?? "")); }
+    if (item.type === "ask") { said.innerHTML = askArt(item.kind, item.body); said.append(element("b", askKinds[item.kind]?.word ?? "")); }
     else said.append(element("b", item.type === "song" ? item.title || "This song" : item.text));
     said.classList.toggle("long", said.textContent.length > 46);
     const holder = element("div", "", "match-holder");

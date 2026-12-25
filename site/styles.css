@@ -33,18 +33,26 @@
   --lane:color-mix(in srgb,var(--land) 42%,#fff);--lane-edge:color-mix(in srgb,var(--land) 45%,var(--tree));
   --wall:color-mix(in srgb,var(--page) 62%,#fff);--floor:color-mix(in srgb,var(--land) 58%,#fff);--rug:color-mix(in srgb,var(--them) 26%,#fff)
 }
-[data-theme=nothing]{
+[data-dark]{
   color-scheme:dark;--page:#0c0b0d;--ink:#f8f4f6;--muted:#c6bfc8;--card:#1e1b20;--field:#2d2930;--line:#5a535f;
   --bar:#2d2930;--on-bar:#f8f4f6;--danger:#ff9a8f;--key:#37323b;--dock:#1e1b20;
   --day-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c6bfc8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5.5' width='16' height='14.5' rx='4'/%3E%3Cpath d='M4 10.5h16M8.500 3.500v4M15.500 3.500v4'/%3E%3C/svg%3E");--time-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c6bfc8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.500'/%3E%3Cpath d='M12 7.500V12l3 2'/%3E%3C/svg%3E");--more-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c6bfc8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
   --on-dock:#d8d1da;
   --chosen:var(--ink);--on-chosen:#0c0b0d;
   /* A shadow can't show on black, so the edges carry the light instead. */
-  --veil:#1e1b20a8;--glass:#2d2930b8;--glass-strong:#26222aeb;--float:inset 0 0 0 1px #ffffff38;--lift:inset 0 0 0 1px #ffffff33;--raise:inset 0 0 0 1px #ffffff26;--pressed:inset 0 0 0 1px #ffffff80;--sunk:inset 0 0 0 1px #ffffff24;
+  --veil:color-mix(in srgb,var(--card) 66%,#0000);--glass:color-mix(in srgb,var(--bar) 72%,#0000);--glass-strong:color-mix(in srgb,var(--card) 92%,#0000);--float:inset 0 0 0 1px #ffffff38;--lift:inset 0 0 0 1px #ffffff33;--raise:inset 0 0 0 1px #ffffff26;--pressed:inset 0 0 0 1px #ffffff80;--sunk:inset 0 0 0 1px #ffffff24;
   --them-body:var(--them-ember);--me-body:var(--me-ember);
   --sky:#0c0b0d;--low:#1d1722;--land:#17151a;--sunlight:#f8f4f6;--deep:#111013;--far:color-mix(in srgb,var(--them) 46%,#0c0b0d);--mid:color-mix(in srgb,var(--them) 26%,#131116);
   --tree:#6b6373;--dark:#000;--lane:#3f3a45;--lane-edge:#26222a;--wall:#26222a;--floor:#1e1b20;--rug:color-mix(in srgb,var(--them) 34%,var(--floor))
 }
+/* Dots by day: white paper, black ink and gray print. Only the two people, the ridges and the rug have a color. */
+[data-dots]:not([data-dark]){
+  --page:#f4f3f5;--ink:#17141a;--muted:#57515d;--card:#fff;--field:#e9e7eb;--line:#cdc9d0;--sky:#f4f3f5;--low:#eeecef;--land:#e9e7ea;--deep:#dcd9df;--tree:#8d8694;--sunlight:#d5d1d9;--dark:#17141a;
+  --far:color-mix(in srgb,var(--them) 26%,#f4f3f5);--mid:color-mix(in srgb,var(--them) 44%,#eceaee);--lane:#fff;--lane-edge:#b3adb8;--wall:#e4e1e6;--floor:#efedf0;--rug:color-mix(in srgb,var(--them) 24%,var(--floor))
+}
+[data-dots]{--grain:#17141a2b}
+[data-dots][data-dark]{--grain:#ffffff17}
+[data-dots] .body-them{--speck:var(--them-deep)}[data-dots] .body-me{--speck:var(--me-deep)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body,figure,h1,h2,h3,p,ul{margin:0}
@@ -138,6 +146,10 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .how a{font-weight:800}
 .set-up{display:grid;gap:10px;margin-top:16px}
 .set-up .quiet{margin:4px}
+/* Widgets that show one thing: short names that wrap, each one tap. */
+.more-widgets{display:flex;flex-wrap:wrap;gap:8px}
+.more-widgets[hidden]{display:none}
+.more-widgets a{display:grid;place-items:center;min-height:44px;padding:8px 16px;border-radius:22px;background:var(--field);color:var(--ink);font-weight:700;text-decoration:none}
 .app-tile{display:flex;align-items:center;gap:18px;margin:4px 0 20px}
 .app-tile img{flex:none;border-radius:22px;box-shadow:0 12px 22px -14px #2a114099}
 .app-tile p{margin:0;min-width:0}
@@ -170,12 +182,12 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 [data-hour=night] .disc .moon{display:block}
 [data-hour=night] .disc .sun{display:none}
 .stars{fill:#fff;display:none}
-[data-hour=night] .stars,[data-theme=nothing] .stars{display:block}
-[data-theme=nothing] .disc{fill:#cfc6d6}
-[data-theme=nothing] .halo{opacity:.07}
+[data-hour=night] .stars,[data-dark] .stars{display:block}
+[data-dark] .disc{fill:#cfc6d6}
+[data-dark] .halo{opacity:.07}
 #paper .cloud{position:absolute;fill:#fff;opacity:.42;will-change:transform;animation:drift 46s ease-in-out infinite alternate}
 #paper .cloud+.cloud{animation:drift 34s ease-in-out infinite alternate-reverse}
-[data-theme=nothing] #paper .cloud{opacity:.07}
+[data-dark] #paper .cloud{opacity:.07}
 @keyframes drift{from{transform:translateX(-26px)}to{transform:translateX(44px)}}
 #scene,#arms{position:absolute;inset:0;pointer-events:none}
 #scene{z-index:-1}
@@ -186,8 +198,8 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 /* The light is in the sky between the two of them, so each is brightest on the side that faces the other. One fold passes slowly across, over one that stays. */
 .body{overflow:clip}
 .body-them{--sheet:var(--them-body);--lit:var(--them-lit);--low-lit:var(--them-deep);background:linear-gradient(var(--low-lit) 34%,var(--sheet) 82%,var(--lit));box-shadow:0 26px 60px -30px #1f0a3a40}
-[data-theme=nothing] .body-them{--lit:var(--them-ember);--low-lit:var(--them-dusk)}
-[data-theme=nothing] .body-me{--lit:var(--me-ember);--low-lit:var(--me-low)}
+[data-dark] .body-them{--lit:var(--them-ember);--low-lit:var(--them-dusk)}
+[data-dark] .body-me{--lit:var(--me-ember);--low-lit:var(--me-low)}
 .body-me{--sheet:var(--me-body);--lit:var(--me-lit);--low-lit:var(--me-deep);background:linear-gradient(var(--lit),var(--sheet) 14%,var(--low-lit) 62%);box-shadow:0 -26px 60px -30px #1f0a3a2e}
 .body:before,.body:after{content:"";position:absolute;inset:54px -20px;border-radius:50%;background:color-mix(in srgb,var(--low-lit) 34%,#0000)}
 .body:before{will-change:transform;animation:fold 19s ease-in-out infinite alternate}
@@ -205,26 +217,27 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .face:not(.worn) .lid{fill:var(--lid);stroke:var(--limb);stroke-width:5}
 .arm{fill:none;stroke:var(--limb);stroke-width:9;stroke-linecap:round}
 .hand{stroke:var(--limb)}
-[data-theme=nothing] .limbs-them,[data-theme=nothing] .body-them+.face{--limb:color-mix(in srgb,var(--them) 64%,#fff)}
-[data-theme=nothing] :is(.limbs-me,.print-arms),[data-theme=nothing] .body-me+.face{--limb:color-mix(in srgb,var(--me) 86%,#fff)}
-/* On the dark look each body is drawn as a dot matrix, like the glyphs on a Nothing home screen. */
-[data-theme=nothing] .body:after{inset:0;animation:none;background:radial-gradient(circle,var(--c) 34%,#0000 37%) 0 0/var(--dot,9px) var(--dot,9px);opacity:.55}
+[data-dark] .limbs-them,[data-dark] .body-them+.face{--limb:color-mix(in srgb,var(--them) 64%,#fff)}
+[data-dark] :is(.limbs-me,.print-arms),[data-dark] .body-me+.face{--limb:color-mix(in srgb,var(--me) 86%,#fff)}
+/* In Dots each body is drawn as a dot matrix, like the glyphs on a Nothing home screen. On white the dots are print: a deeper shade of the same ink. */
+[data-dots] .body:after{inset:0;transform:none;animation:none;background:radial-gradient(circle,var(--speck) 34%,#0000 37%) 0 0/var(--dot,9px) var(--dot,9px);opacity:.5}
+[data-dots][data-dark] .body:after{--speck:var(--c);opacity:.55}
 
 /* Header */
 .brand{display:flex;justify-content:space-between;align-items:center;padding:12px 20px 0;color:var(--on-them)}
 .brand a{font-weight:800;font-size:1.32rem;letter-spacing:-.045em;text-decoration:none;min-height:44px;display:flex;align-items:center}
 .brand span{font-weight:700}
 [data-view]:not([data-view=today]) .brand{color:var(--ink)}
-[data-theme=nothing] .brand,[data-theme=nothing] .stage h1{color:var(--ink)}
+[data-dark] .brand,[data-dark] .stage h1{color:var(--ink)}
 #demo-note,#day-ends,#offline-note{margin:0 20px;font-size:.8rem;font-weight:500;color:var(--on-them)}
 .shell[data-view]:not([data-view=today]) #demo-note,.shell[data-view]:not([data-view=today]) #day-ends,.shell[data-view]:not([data-view=today]) #offline-note{color:var(--muted)}
-[data-theme=nothing] #demo-note,[data-theme=nothing] #day-ends,[data-theme=nothing] #offline-note{color:var(--muted)}
+[data-dark] #demo-note,[data-dark] #day-ends,[data-dark] #offline-note{color:var(--muted)}
 #app-message{margin-inline:20px}
 .view{--pad:18px;padding:4px var(--pad) calc(118px + var(--bottom))}
 .view-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
 .view-head h1{overflow-wrap:normal}
 .view-head:has(.add) h1:not(:has(small)){font-size:clamp(1.6rem,8.6vw,2.2rem)}
-[data-theme=nothing] .view-head:has(.add) h1:not(:has(small)){font-size:clamp(1.5rem,7.6vw,2rem)}
+[data-dots] .view-head:has(.add) h1:not(:has(small)){font-size:clamp(1.5rem,7.6vw,2rem)}
 .view-head p{margin-top:3px;color:var(--muted);font-weight:700;font-size:.9rem}
 .view-head h1:has(small){display:flex;align-items:center;gap:12px}
 .view-head h1 small{width:min-content;font-size:1.32rem;line-height:.95;letter-spacing:-.03em}
@@ -247,13 +260,14 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .dark{fill:var(--dark);opacity:.2}.far .dark{opacity:.09}
 .mid .tree{fill:color-mix(in srgb,var(--tree) 52%,var(--mid))}
 .under{fill:#1f104a;opacity:.2}
-[data-theme=nothing] .under{fill:#000;opacity:.6}
-[data-theme=nothing] .near .tree{fill:#4a4451}
+[data-dark] .under{fill:#000;opacity:.6}
+[data-dark] .near .tree{fill:#4a4451}
 .mist{position:absolute;left:-30%;bottom:-30px;width:160%;height:120px;background:radial-gradient(closest-side,color-mix(in srgb,var(--low) 88%,#fff),#0000);opacity:.75;will-change:transform;animation:drift 38s ease-in-out infinite alternate}
-[data-theme=nothing] .mist{opacity:.35}
+[data-dark] .mist{opacity:.35}
 .land{position:relative;margin:0 calc(var(--pad)*-1) calc((118px + var(--bottom))*-1);padding:52px var(--pad) calc(118px + var(--bottom));min-height:60dvh;background:linear-gradient(color-mix(in srgb,var(--land) 78%,#fff),var(--land) 90px,var(--deep) 900px);border-radius:50% 50% 0 0/36px 36px 0 0;box-shadow:inset 0 1.5px 0 #ffffff80,0 -18px 36px -26px #2a114047}
-[data-theme=nothing] .land,[data-theme=nothing] .soil{background:radial-gradient(circle,#ffffff17 1.1px,#0000 1.5px) 0 0/10px 10px,var(--land)}
-[data-theme=nothing] .land{box-shadow:inset 0 1.5px 0 #ffffff4d}
+[data-dark] .land,[data-dark] .soil{background:linear-gradient(var(--land),var(--deep) 900px)}
+[data-dots] .land,[data-dots] .soil{background:radial-gradient(circle,var(--grain) 1.1px,#0000 1.5px) 0 0/10px 10px,var(--land)}
+[data-dark] .land{box-shadow:inset 0 1.5px 0 #ffffff4d}
 
 .add{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:50px;padding:9px 20px 9px 15px;border-radius:99px;background:var(--me);color:var(--on-me);font-weight:800;font-size:1rem}
 .add .icon{width:22px;height:22px;stroke-width:3}
@@ -314,10 +328,10 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 /* Something of theirs is waiting here: they look over the edge of it, the way they hold up a tray. */
 .do:is([data-state=asked],[data-state=new]):before{content:"";position:absolute;left:50%;top:-15px;width:46px;height:40px;margin-left:-23px;border-radius:50% 50% 0 0/23px 23px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 32'%3E%3Cg fill='%23ffeadd'%3E%3Cellipse cx='16' cy='16' rx='13' ry='15'/%3E%3Cellipse cx='44' cy='16' rx='13' ry='15'/%3E%3C/g%3E%3Cg fill='%232a1140'%3E%3Cellipse cx='18' cy='20' rx='5.500' ry='7'/%3E%3Cellipse cx='42' cy='20' rx='5.500' ry='7'/%3E%3C/g%3E%3C/svg%3E") center 3px/30px 16px no-repeat,var(--them)}
 .do:is([data-state=asked],[data-state=new])>i:not(.record){background:#fffaf4}
-[data-theme=nothing] .quick .do:not(#open-song)>i{background:#2d2930;color:var(--ink);box-shadow:var(--lift)}
-[data-theme=nothing] .do{color:var(--ink)}
-[data-theme=nothing] .bold{background:var(--me);color:var(--on-me)}
-[data-theme=nothing] .square:not(#_),[data-theme=nothing] [data-pair=mine] #take-daily,[data-theme=nothing] [data-pair=both] #take-daily{background:var(--field);color:var(--ink)}
+[data-dark] .quick .do:not(#open-song)>i{background:var(--bar);color:var(--ink);box-shadow:var(--lift)}
+[data-dark] .do{color:var(--ink)}
+[data-dark] .bold{background:var(--me);color:var(--on-me)}
+[data-dark] .square:not(#_),[data-dark] [data-pair=mine] #take-daily,[data-dark] [data-pair=both] #take-daily{background:var(--field);color:var(--ink)}
 
 /* Records */
 .record{position:relative;display:block;border-radius:50%;background:#17101f}
@@ -380,14 +394,14 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 
 /* Navigation */
 nav{position:fixed;z-index:20;left:50%;bottom:calc(10px + max(0px,var(--bottom) - 14px));width:min(calc(100% - 24px),420px);transform:translateX(-50%);display:grid;grid-template-columns:repeat(5,1fr);background:var(--veil);-webkit-backdrop-filter:var(--mist);backdrop-filter:var(--mist);color:var(--ink);border-radius:99px;padding:6px;box-shadow:inset 0 1px 0 #ffffffd9,inset 0 0 0 1px #ffffff59,0 12px 32px -14px #2a114059}
-[data-theme=nothing] nav{box-shadow:var(--float)}
-@supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){:root{--veil:#fffffff0}[data-theme=nothing]{--veil:#26222af5}}
+[data-dark] nav{box-shadow:var(--float)}
+@supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){:root{--veil:#fffffff0}[data-dark]{--veil:color-mix(in srgb,var(--card) 96%,#0000)}}
 /* What scrolls under the bar only fades a little. The blur turns it into color, and the veil is just white enough for the labels on anything, even black. */
 .view:not(#map-view):after{content:"";position:fixed;z-index:19;left:50%;bottom:0;width:min(100%,470px);height:calc(96px + var(--bottom));transform:translateX(-50%);pointer-events:none;background:linear-gradient(#0000,color-mix(in srgb,var(--under) 45%,#0000) 70%,color-mix(in srgb,var(--under) 88%,#0000))}
 [data-view=today] #today-view:after,[data-view=gate] .view:after{display:none}
 .shell{--under:color-mix(in srgb,var(--floor) 88%,#fff)}
 [data-view=promises]{--under:var(--deep)}[data-view=gallery]{--under:var(--land)}
-[data-theme=nothing] .shell{--under:var(--floor)}[data-theme=nothing] [data-view=promises],[data-theme=nothing] [data-view=gallery]{--under:var(--land)}
+[data-dark] .shell{--under:var(--floor)}[data-dark] [data-view=promises],[data-dark] [data-view=gallery]{--under:var(--land)}
 nav{touch-action:none;user-select:none;-webkit-user-select:none}
 nav button{position:relative;background:none;box-shadow:none!important;min-height:56px;padding:6px 0;display:grid;justify-items:center;align-content:center;gap:3px;font-size:.8rem;transition:color .2s,transform .14s var(--out)}
 .glyph{width:23px;height:23px;transition:transform .28s var(--out)}
@@ -462,7 +476,7 @@ nav [aria-pressed=true] .glyph{transform:translateY(-1px) scale(1.08)}
 .month-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 10px;font-size:.9rem;font-weight:700}
 .month-key span{display:inline-flex;align-items:center;gap:6px}
 .month-key svg{width:19px;height:20px;overflow:visible}
-.days-switch,.promise-filter,#theme{background:var(--glass);box-shadow:var(--lift)}
+.days-switch,.promise-filter{background:var(--glass);box-shadow:var(--lift)}
 .days-switch{margin-top:10px}
 .days-switch button{display:block}
 .plan-list{display:grid;gap:10px;margin-top:14px}
@@ -501,8 +515,10 @@ nav [aria-pressed=true] .glyph{transform:translateY(-1px) scale(1.08)}
 .pin-line button{flex:none;white-space:nowrap;background:none;box-shadow:none;padding-inline:6px;text-decoration:underline;text-underline-offset:3px;font-size:.9rem}
 #reader{margin:0 0 18px}
 /* Two ways to have the form filled in, small, because typing three fields is just as good. */
-.fill-from{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fill-lead{margin:0 0 8px;color:var(--muted);font-size:.9rem}
+.fill-from{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .fill-from>*{min-width:0;padding-inline:8px;white-space:nowrap}
+@media(max-width:350px){.fill-from{gap:6px}.fill-from>*{padding-inline:3px;gap:5px}}
 #paste-plan{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:8px 10px;font-weight:700}
 #paste-plan i{display:flex}
 #paste-plan .icon{width:22px;height:22px}
@@ -567,15 +583,15 @@ nav [aria-pressed=true] .glyph{transform:translateY(-1px) scale(1.08)}
 .lane-top{stroke:var(--lane)}
 .roadside{position:absolute;width:52px;margin-left:-26px;overflow:visible}
 .day{position:absolute;translate:-50% -24px;box-shadow:none!important;background:none;padding:0;width:56px;min-height:72px;border-radius:16px;display:grid;justify-items:center;align-content:start;font-size:.8rem;font-weight:700;line-height:1.2;gap:2px;color:#2a1140}
-[data-theme=nothing] .day{color:var(--ink)}
+[data-dark] .day{color:var(--ink)}
 .day:disabled{opacity:1}
 .day>svg:first-child{width:46px;height:50px;border-radius:50%;overflow:visible}
 .day>span{padding:0 7px;border-radius:8px}
 .flag{position:absolute;left:37px;top:-13px;width:24px;height:30px}
 .pole{stroke:#2a1140;stroke-width:2.2;stroke-linecap:round;fill:none}
 .cloth{fill:#2a1140}
-[data-theme=nothing] .pole{stroke:var(--ink)}
-[data-theme=nothing] .cloth{fill:var(--ink)}
+[data-dark] .pole{stroke:var(--ink)}
+[data-dark] .cloth{fill:var(--ink)}
 .day-base{fill:color-mix(in srgb,var(--lane) 70%,var(--land));stroke:color-mix(in srgb,var(--lane-edge) 60%,#0000);stroke-width:1.5}
 .day.now{z-index:1}
 .day.now>svg:first-child{scale:1.2;translate:0 -4px}
@@ -633,8 +649,8 @@ p.photo-note.empty{display:none}
 .pin-icon{display:grid;place-items:center;background:var(--me);color:var(--on-me);border:3px solid #fff;border-radius:50%}
 .tile>*{display:block;width:100%;height:100%}
 .tile.raw img{filter:saturate(.7) hue-rotate(-10deg) brightness(1.03)}
-[data-theme=nothing] .tile.raw img{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.92) saturate(.4)}
-[data-theme=nothing] .leaflet-container :is(a,button,.leaflet-popup-content){color:#2a1140}
+[data-dark] .tile.raw img{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.92) saturate(.4)}
+[data-dark] .leaflet-container :is(a,button,.leaflet-popup-content){color:#2a1140}
 
 /* Our map. Prints stand on it, further ones smaller, and the shelf in front shows what is in view. */
 [data-view=map] #workspace{height:calc(100dvh - var(--top))}
@@ -643,7 +659,8 @@ p.photo-note.empty{display:none}
 #map-view{flex:1;min-height:0;padding:0}
 #atlas-sheet{--lean:0deg;--drift:0px;position:relative;height:100%;overflow:hidden;border-radius:28px 28px 0 0}
 #map{position:absolute;inset:0;z-index:0;background:#a4d6f8;font-family:inherit}
-[data-theme=nothing] #map{background:#261c4a}
+[data-dark] #map{background:#261c4a}
+[data-dots]:not([data-dark]) #map{background:#d0d3db}
 [data-view=map] #scene{z-index:1}
 [data-map-busy] #scene,[data-map-busy] #arms{opacity:0}
 [data-map-busy] nav{display:none}
@@ -744,7 +761,7 @@ p.photo-note.empty{display:none}
 #story-save[hidden]{display:none}
 #story-steps{flex:1;display:flex;gap:4px}
 #story-steps i{position:relative;flex:1;height:8px;border-radius:9px;background:#1b0b2940;overflow:hidden}
-:is([data-theme=nothing] #story-steps,.filming #story-steps) i{background:#ffffff3d}
+:is([data-dark] #story-steps,.filming #story-steps) i{background:#ffffff3d}
 #story-steps i:after{content:"";position:absolute;inset:0;border-radius:9px;background:var(--me);transform-origin:0 50%;transform:scaleX(var(--part,0))}
 #story-steps .on:after{transform:none}
 #story-card{position:relative;z-index:1;display:grid;justify-items:center;padding:0 18px calc(26px + var(--bottom))}
@@ -769,15 +786,15 @@ p.photo-note.empty{display:none}
 .many>.bed{width:calc(100% - 26px)}
 .garden .grass{pointer-events:none}
 .garden .plant{cursor:pointer}
-[data-theme=nothing] .brow{background:var(--land);box-shadow:inset 0 1.5px 0 #ffffff4d}
-[data-theme=nothing] .garden{background:var(--land)}
+[data-dark] .brow{background:var(--land);box-shadow:inset 0 1.5px 0 #ffffff4d}
+[data-dark] .garden{background:var(--land)}
 .garden svg{position:absolute;inset:auto 0 0;width:100%;height:120px;overflow:visible;transform-origin:50% 100%;will-change:transform;animation:sway 6.5s ease-in-out infinite alternate}
 .garden .grass{fill:color-mix(in srgb,var(--land) 74%,var(--tree));animation-duration:5.2s;animation-direction:alternate-reverse}
 .garden .front{fill:color-mix(in srgb,var(--land) 52%,var(--tree));bottom:-9px;animation-duration:4.4s}
 @keyframes sway{from{transform:skewX(-1.6deg)}to{transform:skewX(1.8deg)}}
 .stalk{fill:none;stroke:var(--tree);stroke-width:2.6;stroke-linecap:round}
-[data-theme=nothing] .garden :is(.tree){fill:#b9b0c0}
-[data-theme=nothing] .garden .stalk,[data-theme=nothing] .garden .stem{stroke:#b9b0c0}
+[data-dark] .garden :is(.tree){fill:#b9b0c0}
+[data-dark] .garden .stalk,[data-dark] .garden .stem{stroke:#b9b0c0}
 .soil{background:linear-gradient(var(--land),var(--deep) 900px);padding:14px var(--pad) calc(118px + var(--bottom));min-height:50dvh}
 .promise-filter button{display:block}
 .promise-filter small{font-size:.86em;opacity:.75}
@@ -817,9 +834,9 @@ p.photo-note.empty{display:none}
 .outside{position:absolute;inset:0 0 34%;background:linear-gradient(#0000,var(--low))}
 .outside .ridge{height:200px}.outside .ridge.far{height:250px}.outside .ridge.near{height:130px}
 .wall{fill:var(--wall)}.wall-shade{fill:#1f104a;opacity:.1}.rail{fill:color-mix(in srgb,var(--wall) 60%,#fff)}.floor{fill:var(--floor)}
-[data-theme=nothing] .rail{fill:#5a535f}
+[data-dark] .rail{fill:var(--line)}
 .wire{fill:none;stroke:#2a114099;stroke-width:1.6}
-[data-theme=nothing] .wire{stroke:#ffffff80}
+[data-dark] .wire{stroke:#ffffff80}
 .bulb{fill:#fff3c4}.glow{fill:#ffd873;opacity:.34}
 
 .people{--figure:clamp(214px,35dvh,290px);position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -861,7 +878,7 @@ p.photo-note.empty{display:none}
 #widget-sheet :is(#phone-iphone,#phone-android)>.quiet{margin:14px 4px 0}
 /* Settings are words and icons straight on the floor. A heading and some air do the grouping. */
 .home{position:relative;margin:0 calc(var(--pad)*-1) calc((118px + var(--bottom))*-1);padding:14px 22px calc(128px + var(--bottom));background:linear-gradient(var(--floor),color-mix(in srgb,var(--floor) 84%,#fff) 140px)}
-[data-theme=nothing] .home{background:var(--floor)}
+[data-dark] .home{background:var(--floor)}
 .home h2{margin:30px 0 6px;font-size:1rem;font-weight:700;letter-spacing:-.01em}
 .home h2:first-child{margin-top:8px}
 .row{display:flex;align-items:center;gap:16px;width:100%;min-height:58px;margin:0;padding:8px 0;background:none;box-shadow:none!important;border-radius:22px;text-align:left;font-size:1.12rem;font-weight:700;line-height:1.3;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
@@ -884,7 +901,19 @@ button.row:active{transform:none;opacity:.6}
 #logout{color:var(--danger)}
 .group[open]>summary~*{animation:unfold .16s ease-out backwards}
 @keyframes unfold{from{opacity:0}}
-#theme{margin:10px 0 0}
+/* Each look is a small screen with the two of them in it, painted the way the real one is. */
+.looks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 6px}
+.looks label{position:relative;display:grid;justify-items:center;align-content:start;gap:7px;padding:0;cursor:pointer}
+.looks input{position:absolute;opacity:0;width:1px;height:1px;min-height:1px;padding:0}
+.looks i{--up:var(--them);--down:var(--me);--room:color-mix(in srgb,var(--them) 15%,#fff);position:relative;display:block;width:100%;aspect-ratio:4/5;border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 22%,#0000);transition:transform .14s var(--out);background:radial-gradient(circle at 42% 27%,#fffaf4 5%,#0000 6%),radial-gradient(circle at 58% 27%,#fffaf4 5%,#0000 6%),radial-gradient(circle at 42% 79%,#fffaf4 5%,#0000 6%),radial-gradient(circle at 58% 79%,#fffaf4 5%,#0000 6%),radial-gradient(circle at 50% 0,var(--up) 40%,#0000 41%),radial-gradient(circle at 50% 104%,var(--down) 40%,#0000 41%),var(--room)}
+.looks :is([value=dark],[value=dots-dark])+i{--up:var(--them-ember);--down:var(--me-ember)}
+.looks [value=dark]+i{--room:color-mix(in srgb,var(--them) 16%,#100c14)}.looks [value=dots-light]+i{--room:#f4f3f5}.looks [value=dots-dark]+i{--room:#0c0b0d}
+.looks [value^=dots]+i:after{content:"";position:absolute;inset:0;background:radial-gradient(circle,#17141a4d 1.2px,#0000 1.6px) 0 0/6px 6px}.looks [value=dots-dark]+i:after{background-image:radial-gradient(circle,#ffffff4d 1.2px,#0000 1.6px)}
+.looks span{padding:3px 9px 4px;border-radius:99px;font-size:.8rem;font-weight:700;line-height:1.3;white-space:nowrap}
+.looks input:checked+i{box-shadow:0 0 0 3px var(--ink)}
+.looks input:checked~span{background:var(--chosen);color:var(--on-chosen)}
+.looks input:focus-visible+i{outline:3px solid var(--ink);outline-offset:5px}
+.looks label:active i{transform:scale(.97)}
 .widget-stage{display:grid;place-items:center;min-height:190px;padding:18px 10px;border-radius:36px;background:linear-gradient(150deg,color-mix(in srgb,var(--them) 32%,#fff),color-mix(in srgb,var(--me) 38%,#fff))}
 /* The widget stays in view while you change it. */
 @media(min-height:640px){
@@ -897,7 +926,8 @@ button.row:active{transform:none;opacity:.6}
 #widget-sheet{--wallpaper:radial-gradient(60% 46% at 78% 26%,#ffe08a 38%,#0000 40%),radial-gradient(90% 60% at 18% 112%,#2f8f83 60%,#0000 61%),radial-gradient(90% 56% at 88% 116%,#f2796b 60%,#0000 61%),linear-gradient(#6fa8f5,#f7c6d8)}
 #widget-sheet[data-clear] :is(.widget-stage,.widget-styles canvas,.widget-layouts canvas,.widget-grounds i,.widget-buttons canvas){background:var(--wallpaper)}
 .widget-sets [data-clear] canvas{background:var(--wallpaper)}
-[data-theme=nothing] #widget-sheet:not([data-clear]) .widget-stage{background:radial-gradient(circle,#ffffff1f 1.100px,#0000 1.500px) 0 0/11px 11px,var(--field)}
+[data-dark] #widget-sheet:not([data-clear]) .widget-stage{background:linear-gradient(150deg,color-mix(in srgb,var(--them) 30%,var(--field)),color-mix(in srgb,var(--me) 30%,var(--field)))}
+[data-dots] #widget-sheet:not([data-clear]) .widget-stage{background:radial-gradient(circle,var(--grain) 1.100px,#0000 1.500px) 0 0/11px 11px,var(--field)}
 #widget-view{display:block;width:100%;max-width:338px;aspect-ratio:338/158;border-radius:28px;box-shadow:0 16px 30px -20px #2a114066}
 #widget-view.small{width:158px;aspect-ratio:1}
 #widget-size{margin-top:10px}
@@ -923,12 +953,12 @@ button.row:active{transform:none;opacity:.6}
 .widget-feet{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 22px}
 .widget-feet button{flex:1 1 auto}
 :is(.widget-sets,.widget-styles,.widget-layouts,.widget-grounds,.widget-feet) [aria-pressed=true]{background:var(--chosen);color:var(--on-chosen)}
-[data-theme=nothing] .stage h1:not(#_),[data-theme=nothing] .view-head h1:not(#_),[data-theme=nothing] #chip-number{font-family:Doto,Gabarito,monospace;font-weight:900;letter-spacing:-.02em;-webkit-text-stroke:.03em currentColor}
-[data-theme=nothing] .stage h1{font-size:clamp(1.9rem,9.2vw,2.4rem);line-height:1.06}
+[data-dots] .stage h1:not(#_),[data-dots] .view-head h1:not(#_),[data-dots] #chip-number{font-family:Doto,Gabarito,monospace;font-weight:900;letter-spacing:-.02em;-webkit-text-stroke:.03em currentColor}
+[data-dots] .stage h1{font-size:clamp(1.9rem,9.2vw,2.4rem);line-height:1.06}
 #storage-meter{height:8px;margin:2px 0 8px 46px;border-radius:99px;overflow:hidden;background:var(--glass)}
 #storage-meter i{display:block;height:100%;min-width:8px;border-radius:99px;background:var(--me)}
 #backup-message:empty,#day-ends:empty{display:none}
-.check{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:16px;margin:10px 0 4px;min-height:48px;line-height:1.2;cursor:pointer}
+.check{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:16px;margin:10px 0 4px;min-height:48px;line-height:1.35;cursor:pointer}
 :is(.check,.row) input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:58px;min-height:34px;height:34px;margin:0;padding:0;border-radius:99px;background:color-mix(in srgb,var(--ink) 34%,var(--card));cursor:pointer;transition:background-color .18s}
 :is(.check,.row) input:before{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #2a114040;transition:transform .2s var(--out)}
 :is(.check,.row) input:checked{background:var(--me)}
@@ -953,7 +983,10 @@ button.row:active{transform:none;opacity:.6}
 dialog{border:0;padding:0;color:inherit;background:none}
 /* The sheet is the paper of whoever holds it up. Fields are white, buttons a stronger shade, so writing and pressing never look the same. */
 .tray{--sheet:var(--me-sheet);--card:var(--sheet);--field:#fff;--line:color-mix(in srgb,var(--ink) 24%,var(--sheet))}
-[data-theme=nothing] .tray{--card:#1e1b20;--field:#100e12;--key:#37323b!important;--line:#5a535f}
+[data-dark] .tray{--field:color-mix(in srgb,var(--sheet) 58%,#000);--line:color-mix(in srgb,var(--ink) 34%,var(--sheet))}
+/* Dots is black and white, so its trays are plain paper. */
+[data-dots] .tray{--card:#fbfafb;--field:#edebee;--key:#e0dde2!important;--line:#c9c4cd}
+[data-dots][data-dark] .tray{--card:#1e1b20;--field:#100e12;--key:#37323b!important;--line:#5a535f}
 .tray-head .round{background:none;box-shadow:none}
 .tray-head .close:last-child{margin-right:-11px}
 .tray{position:fixed;inset:auto 0 var(--keyboard);width:100%;max-width:470px;max-height:none;margin:0 auto;overflow:visible}
@@ -966,7 +999,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 .tray-head:before{content:"";position:absolute;top:11px;left:50%;width:42px;height:5px;border-radius:9px;margin-left:-21px;background:var(--line)}
 .holder{position:absolute;z-index:0;left:50%;bottom:calc(100% - 13px);width:216px;transform:translateX(-50%);pointer-events:none;line-height:0}
 .holder svg{width:100%;overflow:visible}
-[data-theme=nothing] .holder svg>g:last-child{stroke:color-mix(in srgb,var(--c) 68%,#fff)}
+[data-dark] .holder svg>g:last-child{stroke:color-mix(in srgb,var(--c) 68%,#fff)}
 .tray-body>p{margin-bottom:12px}
 #confirm-text{font-size:1.12rem}
 #confirm-yes{background:var(--danger);color:var(--card)}
@@ -1014,7 +1047,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 .swatch-grid::-webkit-scrollbar{display:none}
 .color-pick button,.swatch-grid button,.any-color{position:relative;width:44px;min-height:44px;height:44px;padding:5px;margin:0;background:none;border-radius:50%;box-shadow:none}
 .color-pick button:before,.swatch-grid button:before,.any-color:before{content:"";display:block;width:34px;height:34px;border-radius:50%;background:var(--tone);box-shadow:inset 0 0 0 1.5px #0000001f}
-[data-theme=nothing] #dress-colors :is(button,label):before{box-shadow:inset 0 0 0 1.5px #ffffff4d}
+[data-dark] #dress-colors :is(button,label):before{box-shadow:inset 0 0 0 1.5px #ffffff4d}
 #dress-colors [aria-pressed=true]:after,.any-color.picked:after{content:"";position:absolute;inset:2px;border-radius:50%;border:3px solid var(--ink)}
 .any-color:before{background:conic-gradient(#f66,#fc5,#6c8,#5af,#a5f,#f66)}
 .any-color.picked:before{background:radial-gradient(circle,var(--tone) 48%,#0000 50%),conic-gradient(#f66,#fc5,#6c8,#5af,#a5f,#f66)}
@@ -1106,7 +1139,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 #toast span{padding-right:12px}
 #toast.up{transform:translate(-50%,0);opacity:1;visibility:visible;transition:transform .28s var(--out),opacity .15s}
 #toast button{background:var(--me);color:var(--on-me);min-height:44px}
-[data-theme=nothing] #toast{box-shadow:inset 0 0 0 1px #ffffff47}
+[data-dark] #toast{box-shadow:inset 0 0 0 1px #ffffff47}
 .seed{position:absolute;z-index:15;display:grid;place-items:center;pointer-events:none;will-change:transform}
 .seed>*{grid-area:1/1}
 .seed .promise-card{position:relative;top:0;width:100%;height:100%;margin:0;box-shadow:none;will-change:transform,opacity}
@@ -1126,7 +1159,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 #shared-note{text-align:center;font-weight:500}
 
 /* Welcome */
-#welcome{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;overflow:hidden;border-radius:28px 28px 0 0;background:var(--c1);color:var(--ink);transition:background-color .5s;--c1:var(--them);--c2:color-mix(in srgb,var(--c1) 88%,#fff);--c3:color-mix(in srgb,var(--c1) 76%,#fff);--ground:var(--me)}
+#welcome{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;overflow:hidden;overflow:clip;border-radius:28px 28px 0 0;background:var(--c1);color:var(--ink);transition:background-color .5s;--c1:var(--them);--c2:color-mix(in srgb,var(--c1) 88%,#fff);--c3:color-mix(in srgb,var(--c1) 76%,#fff);--ground:var(--me)}
 #welcome[open]{display:flex;flex-direction:column}
 /* The app rests while it is covered. */
 .welcoming .shell{visibility:hidden}
@@ -1221,6 +1254,37 @@ dialog{border:0;padding:0;color:inherit;background:none}
 /* Photo viewer */
 #viewer{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0a0410;color:#fff;overflow:hidden}
 #viewer::backdrop{background:none}
+/* Every photo at once, small and square, like the phone's own gallery. */
+#grid-sheet{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page);color:var(--ink);overflow:hidden}
+#grid-sheet::backdrop{background:none}
+#grid-sheet[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+/* Each part keeps its own row, so a hidden empty note never moves the bar into the photos' row. */
+.grid-top{grid-row:1}#grid-empty{grid-row:2}.grid-body{grid-row:3}.grid-bar{grid-row:4}
+.grid-top{position:relative;display:flex;align-items:baseline;gap:10px;min-height:calc(var(--top) + 68px);padding:calc(var(--top) + 24px) 72px 10px 20px}
+.grid-pick{align-self:center;min-height:40px;margin:-4px 0 -4px auto;padding:6px 16px;background:var(--card);color:var(--ink);box-shadow:none;font-size:.9rem}
+.grid-top h2{font-size:1.32rem;letter-spacing:-.02em}
+#grid-count{color:var(--muted);font-variant-numeric:tabular-nums}
+.grid-top .close{position:absolute;right:14px;bottom:8px;background:var(--card);color:var(--ink)}
+#grid-empty{margin:24px 20px}
+.grid-body{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;align-content:start;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(var(--bottom) + 28px)}
+@media(min-width:600px){.grid-body{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
+.grid-body h3{grid-column:1/-1;margin:0;padding:18px 20px 8px;font-size:1rem}
+.grid-body .page-end{grid-column:1/-1;height:1px}
+.grid-tile{position:relative;aspect-ratio:1;background:var(--field);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.grid-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none}
+.grid-tile:active img{opacity:.72}
+.grid-tile:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+/* A chosen photo is a little dimmer and has a check, like the phone's own gallery. */
+.grid-tile[data-chosen] img{opacity:.72}
+.grid-tile[data-chosen]:after{content:"";position:absolute;right:6px;bottom:6px;width:24px;height:24px;border-radius:50%;background:var(--me);box-shadow:0 0 0 2px #fff}
+.grid-tile[data-chosen]:before{content:"";position:absolute;z-index:1;right:15px;bottom:12px;width:6px;height:11px;border:solid var(--on-me);border-width:0 2.5px 2.5px 0;rotate:45deg}
+.grid-bar{display:flex;align-items:center;gap:10px;padding:12px 16px calc(var(--bottom) + 12px);background:var(--card);box-shadow:0 -12px 24px -20px #2a114080}
+.grid-bar[hidden]{display:none}
+#grid-said{flex:1;margin:0;color:var(--muted);font-size:.9rem;line-height:1.3}
+.grid-bar button{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding-inline:14px 18px;box-shadow:none}
+.grid-bar .icon{width:20px;height:20px}
+.see-all{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px 8px 12px;background:var(--glass);color:var(--ink);box-shadow:none;font-size:.9rem}
+.see-all .icon{width:18px;height:18px}
 #viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .viewer-top{position:relative;z-index:1;display:flex;align-items:baseline;gap:10px;min-height:calc(var(--top) + 68px);padding:calc(var(--top) + 24px) 76px 10px 22px;font-size:1.32rem;letter-spacing:-.02em}
 .viewer-top .close{position:absolute;right:14px;bottom:10px;background:#ffffff24;color:#fff}
@@ -1253,7 +1317,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 .ask-tile{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:96px;padding:10px 4px 12px;border-radius:28px;color:var(--ink);font-size:.9rem;line-height:1.1;font-weight:700}
 .ask-tile svg{width:44px;height:44px;flex:none}
 .ask-tile{position:relative}
-[data-theme=nothing] .ask-tile{background:var(--me-tile);color:#2a1140}
+[data-dark] .ask-tile{background:var(--me-tile);color:#2a1140}
 .ask-tile:after{content:"Sent";position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;background:var(--me);color:var(--on-me);font-size:1.12rem;font-weight:800;opacity:0;visibility:hidden;transform:scale(.92);transition:opacity .18s,transform .24s var(--out),visibility 0s .2s}
 .ask-tile[data-sent]:after{opacity:1;visibility:visible;transform:none;transition:opacity .18s,transform .24s var(--out)}
 #ask-time-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 0;padding:4px 6px 4px 16px;border-radius:28px;background:var(--field)}
@@ -1263,6 +1327,14 @@ dialog{border:0;padding:0;color:inherit;background:none}
 #ask-sheet h3{margin:16px 0 8px}
 #ask-photo{margin-bottom:0}
 #ask-form{margin-top:16px}
+#ask-form>label{display:block}
+/* The emoji beside their own words: a field for one emoji, with a face in it while it is empty. */
+.emoji-pick{position:relative;flex:none;width:54px}
+.with-button .emoji-pick input{width:100%;height:100%;padding:0;text-align:center;font-size:1.32rem}
+.emoji-pick i{position:absolute;inset:0;display:none;place-items:center;pointer-events:none;color:var(--muted)}
+.emoji-pick input:placeholder-shown+i{display:grid}
+.emoji-pick input:focus+i{opacity:.45}
+.emoji-pick .icon{width:24px;height:24px}
 #ask-list i{width:44px;height:44px;flex:none;padding:6px;border-radius:16px}
 #answer-art{display:block;width:100%;height:clamp(150px,26dvh,210px);padding:18px;border-radius:28px;box-shadow:none;overflow:hidden}
 #answer-own{margin:14px 2px 0;font-size:1.32rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
@@ -1289,11 +1361,11 @@ dialog{border:0;padding:0;color:inherit;background:none}
 #answer-art.letter-art{height:auto;min-height:150px;display:grid;place-items:center;padding:28px 24px;font-size:1.6rem;font-weight:800;line-height:1.22;letter-spacing:-.015em;color:var(--on-them);white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}
 /* Without blur, what is behind would show through sharp, so the glass gets thick enough to read on. */
 /* Less see-through, for whoever asked for that. The bar stays frosted, only much whiter. Windows says this too when its transparency effects are off. */
-@media(prefers-reduced-transparency:reduce){:root{--veil:#ffffffbd;--glass:#fff;--glass-strong:#fff;--frost:none}[data-theme=nothing]{--veil:#1e1b20d1;--glass:#2d2930;--glass-strong:#26222a}}
-@media(prefers-contrast:more){:root{--veil:#fff;--glass:#fff;--glass-strong:#fff;--muted:#3d2d50}[data-theme=nothing]{--veil:#141216;--glass:#1e1b20;--glass-strong:#141216;--muted:#efe9f1}nav{box-shadow:0 0 0 2px var(--ink)}}
+@media(prefers-reduced-transparency:reduce){:root{--veil:#ffffffbd;--glass:#fff;--glass-strong:#fff;--frost:none}[data-dark]{--veil:color-mix(in srgb,var(--card) 82%,#0000);--glass:var(--bar);--glass-strong:var(--card)}}
+@media(prefers-contrast:more){:root{--veil:#fff;--glass:#fff;--glass-strong:#fff;--muted:#3d2d50}[data-dark]{--veil:#141216;--glass:#1e1b20;--glass-strong:#141216;--muted:#efe9f1}nav{box-shadow:0 0 0 2px var(--ink)}}
 
 /* Before signing in: what this is, page by page. Each page is one color of sky over one hill, with real parts of the app in between. */
-#intro{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;padding:0;border:0;overflow:hidden;border-radius:28px 28px 0 0;color:var(--ink);background:var(--sky);transition:background-color .45s;--sky:#d7bbff;--on-sky:#2a1140;--hill:#f78b64;--on-hill:#2a1140}
+#intro{position:fixed;inset:var(--top) 0 0;width:100%;height:calc(100dvh - var(--top));max-width:470px;max-height:none;margin:0 auto;padding:0;border:0;overflow:hidden;overflow:clip;border-radius:28px 28px 0 0;color:var(--ink);background:var(--sky);transition:background-color .45s;--sky:#d7bbff;--on-sky:#2a1140;--hill:#f78b64;--on-hill:#2a1140}
 #intro[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 #intro::backdrop{background:#000}
 #intro[data-page=keep]{--sky:#ffb79d;--on-sky:#2a1140;--hill:#8636ce;--on-hill:#fff}
@@ -1394,10 +1466,10 @@ dialog{border:0;padding:0;color:inherit;background:none}
 [data-away] .who{background:var(--glass);color:var(--ink);box-shadow:none;opacity:1}
 
 /* In Dots the bodies are embers, much darker than the color itself, so words on them follow the ember. */
-[data-theme=nothing] .shell:is([data-view=today],[data-view=gate]) .brand:not(#_),[data-theme=nothing] .shell:is([data-view=today],[data-view=gate]) #demo-note,[data-theme=nothing] .shell:is([data-view=today],[data-view=gate]) #day-ends,[data-theme=nothing] .shell:is([data-view=today],[data-view=gate]) #offline-note,[data-theme=nothing] .shell:is([data-view=today],[data-view=gate]) #today-view h1{color:#fff}
-[data-theme=nothing] .do{color:#fff}
+[data-dark] .shell:is([data-view=today],[data-view=gate]) .brand:not(#_),[data-dark] .shell:is([data-view=today],[data-view=gate]) #demo-note,[data-dark] .shell:is([data-view=today],[data-view=gate]) #day-ends,[data-dark] .shell:is([data-view=today],[data-view=gate]) #offline-note,[data-dark] .shell:is([data-view=today],[data-view=gate]) #today-view h1{color:#fff}
+[data-dark] .do{color:#fff}
 /* The glow keeps to the edge where the two meet, so words always stand on the dark end. */
-[data-theme=nothing] .body-them{background:linear-gradient(var(--low-lit) 66%,var(--sheet) 94%,var(--lit))}
-[data-theme=nothing] .body-me{background:linear-gradient(var(--lit),var(--sheet) 7%,var(--low-lit) 27%)}
-[data-theme=nothing] .body-them:after{-webkit-mask:linear-gradient(#0006 55%,#000 88%);mask:linear-gradient(#0006 55%,#000 88%)}
-[data-theme=nothing] .body-me:after{-webkit-mask:linear-gradient(#000 8%,#0006 27%);mask:linear-gradient(#000 8%,#0006 27%)}
+[data-dark] .body-them{background:linear-gradient(var(--low-lit) 66%,var(--sheet) 94%,var(--lit))}
+[data-dark] .body-me{background:linear-gradient(var(--lit),var(--sheet) 7%,var(--low-lit) 27%)}
+[data-dark] .body-them:after{-webkit-mask:linear-gradient(#0006 55%,#000 88%);mask:linear-gradient(#0006 55%,#000 88%)}
+[data-dark] .body-me:after{-webkit-mask:linear-gradient(#000 8%,#0006 27%);mask:linear-gradient(#000 8%,#0006 27%)}

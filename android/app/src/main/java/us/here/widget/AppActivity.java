@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
 import android.view.WindowInsets;
@@ -22,6 +23,8 @@ import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -42,6 +45,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
 import org.json.JSONObject;
 
 /**
@@ -50,7 +55,7 @@ import org.json.JSONObject;
  * open here: every other link goes to the phone's browser or the app it belongs to, and us-here:// goes to the widgets page.
  */
 public final class AppActivity extends Activity {
-    static final int PICK = 1, PLACE = 2, WRITE = 3;
+    static final int PICK = 1, PLACE = 2, WRITE = 3, PUSH = 4, SHOOT = 5;
     /** A shared photo larger than this is left out: it would not fit through the page's bridge in one piece. */
     static final int MOST_SHARED = 25 * 1024 * 1024;
 
@@ -79,7 +84,10 @@ public final class AppActivity extends Activity {
         prepare(web);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         Uri asked = getIntent().getData();
-        if (!take(getIntent())) web.loadUrl(ours(asked) ? asked.toString() : BuildConfig.SITE_URL);
+        // Android may have closed the app while the camera was open. The photo still comes back to this new one.
+        if (state != null) shot = state.getParcelable("shot");
+        boolean camera = ours(asked) && "open=shoot".equals(asked.getFragment());
+        if (!take(getIntent()) && (state != null || !shoot(asked))) web.loadUrl(ours(asked) && !(camera && state != null) ? asked.toString() : BuildConfig.SITE_URL);
         // A new look or a new photo should be on the home screen by the time someone gets back there.
         PairWidget.freshen(this, 90_000);
     }
@@ -120,6 +128,19 @@ public final class AppActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 trusted = ours(Uri.parse(url));
             }
+            // The very first start with no connection has nothing saved yet. Later starts open from what the site keeps on the phone.
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame() && ours(request.getUrl())) offline(view);
+            }
+            // A phone short on memory can stop the page's own process. Without this the whole app would close; now it opens the page again.
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != web) return true;
+                ((android.view.ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                web = null;
+                if (!isFinishing()) recreate();
+                return true;
+            }
         });
         view.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -148,6 +169,14 @@ public final class AppActivity extends Activity {
             Toast.makeText(this, "Use Save inside the app to keep this.", Toast.LENGTH_SHORT).show());
     }
 
+    /** A plain page of the app's own, in the site's colors, with one way out: trying again. The bridge stays shut here. */
+    private void offline(WebView view) {
+        String page = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;min-height:100vh;display:grid;place-content:center;gap:20px;"
+            + "padding:32px;background:#8636CE;color:#fff;font:600 20px/1.35 sans-serif;text-align:center'><p style='margin:0'>No connection yet.<br>Us, Here opens once you're online.</p>"
+            + "<a href='us-here://again' style='justify-self:center;padding:14px 26px;border-radius:999px;background:#fff;color:#2b1240;text-decoration:none'>Try again</a></body>";
+        view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
+    }
+
     /** What happens to an address the page wants to open. True means this app handled it and the web view stays put. */
     boolean route(Uri link, boolean main) {
         if (link == null) return true;
@@ -155,6 +184,10 @@ public final class AppActivity extends Activity {
         if (ours(link)) return false;
         if ("blob".equals(scheme) || "data".equals(scheme) || "about".equals(scheme)) return main;
         if (!main) return true;
+        if ("us-here".equals(scheme) && "again".equals(link.getHost())) {
+            web.loadUrl(BuildConfig.SITE_URL);
+            return true;
+        }
         if ("us-here".equals(scheme)) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, link, this, MainActivity.class)); } catch (ActivityNotFoundException none) { Log.w("UsHere", "No widgets page"); }
             return true;
@@ -181,20 +214,60 @@ public final class AppActivity extends Activity {
         if (old != null) for (File file : old) if (file.lastModified() < System.currentTimeMillis() - 86_400_000L && !file.delete()) Log.w("UsHere", "An old photo stayed");
         shot = CameraFiles.forFile(this, new File(folder, "photo-" + System.currentTimeMillis() + ".jpg"));
         Intent take = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, shot);
+        // The page asks for the front camera for the photo of the day. Camera apps read one of these names, if any.
+        take.putExtra("android.intent.extras.CAMERA_FACING", 1).putExtra("android.intent.extras.LENS_FACING_FRONT", 1).putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
         take.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         take.setClipData(ClipData.newRawUri("photo", shot));
         return take;
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (shot != null) state.putParcelable("shot", shot);
+    }
+
+    /** The photo button on a widget opens the camera straight away. A page can't do that without a tap of its own. */
+    boolean shoot(Uri asked) {
+        if (!ours(asked) || !"open=shoot".equals(asked.getFragment()) || picking != null) return false;
+        try {
+            startActivityForResult(camera(), SHOOT);
+            return true;
+        } catch (ActivityNotFoundException | IllegalArgumentException none) {
+            // No camera app: the page offers its own camera button instead.
+            shot = null;
+            return false;
+        }
+    }
+    /** The photo just taken waits like a shared one, and the page asks to send it as today's. */
+    private void shot(int result) {
+        Uri taken = shot;
+        shot = null;
+        boolean blank = web.getUrl() == null;
+        if (result != RESULT_OK || taken == null || new File(new File(getCacheDir(), "camera"), taken.getLastPathSegment()).length() == 0) {
+            if (blank) web.loadUrl(BuildConfig.SITE_URL);
+            return;
+        }
+        Backend.LINE.execute(() -> {
+            String held = readShared(taken, "image/jpeg");
+            runOnUiThread(() -> {
+                if (isDestroyed() || web == null) return;
+                shared = held;
+                web.loadUrl(BuildConfig.SITE_URL + "?shared=" + System.currentTimeMillis() + "#share=" + (held == null ? "unsupported" : "photo"));
+            });
+        });
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SHOOT) { shot(result); return; }
         if (request != PICK || picking == null) return;
         ValueCallback<Uri[]> callback = picking;
         picking = null;
         Uri taken = shot;
         shot = null;
         if (result != RESULT_OK) { callback.onReceiveValue(null); return; }
-        if (taken != null) { callback.onReceiveValue(new Uri[] { taken }); return; }
+        // Some camera apps answer yes and write nothing. Then there is no photo, not an empty one.
+        if (taken != null) { callback.onReceiveValue(new File(new File(getCacheDir(), "camera"), taken.getLastPathSegment()).length() > 0 ? new Uri[] { taken } : null); return; }
         List<Uri> chosen = new ArrayList<>();
         if (data != null && data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) chosen.add(data.getClipData().getItemAt(i).getUri());
         else if (data != null && data.getData() != null) chosen.add(data.getData());
@@ -203,6 +276,12 @@ public final class AppActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == PUSH) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) pushToken(true);
+            // Asked twice and refused, the phone stops showing the question. Then only its settings can allow them.
+            else pushReply("blocked", shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ? "" : "settings", null);
+            return;
+        }
         if (request != PLACE || placing == null) return;
         boolean yes = false;
         for (int result : results) yes |= result == PackageManager.PERMISSION_GRANTED;
@@ -211,11 +290,55 @@ public final class AppActivity extends Activity {
     }
     private boolean allowed(String permission) { return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED; }
 
+    /**
+     * Notifications. "quiet" only reports how things are, "ask" asks the phone for permission first. The answer goes to
+     * window.usHerePush: ready with a token, off, blocked, or none with a reason (setup: this copy has no Firebase settings, token: no answer from Google).
+     */
+    private void pushStart(boolean ask) {
+        if (FirebaseApp.getApps(this).isEmpty()) { pushReply("none", "setup", null); return; }
+        if (!ask && !FirebaseMessaging.getInstance().isAutoInitEnabled()) { pushReply("off", "", null); return; }
+        PushService.channel(this);
+        if (Build.VERSION.SDK_INT >= 33 && !allowed(Manifest.permission.POST_NOTIFICATIONS)) {
+            if (ask) requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, PUSH);
+            else pushReply("blocked", "", null);
+            return;
+        }
+        pushToken(ask);
+    }
+    private void pushToken(boolean ask) {
+        if (!PushService.shown(this)) { pushReply("blocked", "settings", null); return; }
+        FirebaseMessaging messaging = FirebaseMessaging.getInstance();
+        if (ask) messaging.setAutoInitEnabled(true);
+        messaging.getToken().addOnCompleteListener(done -> {
+            String token = done.isSuccessful() ? done.getResult() : null;
+            if (token == null || token.isEmpty()) Log.w("UsHere", "No notification token", done.getException());
+            pushReply(token == null || token.isEmpty() ? "none" : "ready", token == null || token.isEmpty() ? "token" : "", token);
+        });
+    }
+    private void pushReply(String state, String reason, String token) {
+        // Only the site's own page hears the token.
+        if (web == null || !trusted) return;
+        try {
+            JSONObject said = new JSONObject().put("state", state).put("reason", reason);
+            if (token != null) said.put("token", token);
+            web.evaluateJavascript("window.usHerePush&&window.usHerePush(" + JSONObject.quote(said.toString()) + ")", null);
+        } catch (Exception failed) { Log.w("UsHere", "Couldn't answer the page"); }
+    }
+    private void noticeSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (ActivityNotFoundException none) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        }
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (web == null) return;
         if (take(intent)) return;
         Uri asked = intent.getData();
+        if (shoot(asked)) return;
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && ours(asked)) web.loadUrl(asked.toString());
     }
 
@@ -228,7 +351,7 @@ public final class AppActivity extends Activity {
             Backend.LINE.execute(() -> {
                 String held = readShared(stream, type);
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
+                    if (isDestroyed() || web == null) return;
                     shared = held;
                     web.loadUrl(BuildConfig.SITE_URL + "?shared=" + System.currentTimeMillis() + "#share=" + (held == null ? "unsupported" : "photo"));
                 });
@@ -259,19 +382,19 @@ public final class AppActivity extends Activity {
     }
 
     private void back() {
-        if (web.canGoBack()) web.goBack();
+        if (web != null && web.canGoBack()) web.goBack();
         else moveTaskToBack(true);
     }
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() { back(); }
 
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onPause() { if (web != null) web.onPause(); super.onPause(); }
     @Override protected void onStop() { super.onStop(); PairWidget.freshen(getApplicationContext(), 2000); }
     @Override protected void onDestroy() {
         for (Saving saving : savings.values()) saving.drop();
         savings.clear();
-        web.destroy();
+        if (web != null) web.destroy();
         super.onDestroy();
     }
 
@@ -378,12 +501,25 @@ public final class AppActivity extends Activity {
             Saving saving = savings.remove(token);
             if (saving != null) saving.drop();
         }
+        @JavascriptInterface public void pushOn(String mode) {
+            if (trusted) runOnUiThread(() -> pushStart("ask".equals(mode)));
+        }
+        @JavascriptInterface public void pushOff() {
+            if (!trusted || FirebaseApp.getApps(AppActivity.this).isEmpty()) return;
+            FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+            FirebaseMessaging.getInstance().deleteToken();
+        }
+        @JavascriptInterface public void pushSettings() {
+            if (trusted) runOnUiThread(AppActivity.this::noticeSettings);
+        }
         @JavascriptInterface public String takeShare() {
             if (!trusted) return "";
             String held = shared;
             shared = null;
             return held == null ? "" : held;
         }
+        /** Which app this is, so the site offers only what it can do. */
+        @JavascriptInterface public String version() { return trusted ? BuildConfig.VERSION_NAME : ""; }
         @JavascriptInterface public void share(String text) {
             if (!trusted) return;
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);

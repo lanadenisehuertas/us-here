@@ -1,8 +1,10 @@
 "use strict";
 // Finding a place by its name, for "Where" in both date forms. Only what is typed there goes out, with a rough area of about 10 km so near places come first.
-// Typing asks Photon, a free search over OpenStreetMap. Nominatim doesn't allow a search on every letter, so it is only the backup for the search key.
+// Typing asks Photon, a free search over OpenStreetMap. Nominatim doesn't allow a search on every letter, so it is only the backup for the search key or a tap.
 const placeFinder = (() => {
   const kept = new Map();
+  // When Photon doesn't answer, it rests for five minutes, so nobody waits for it on every letter.
+  let resting = 0;
   const reach = ([a, b], [c, d]) => Math.hypot(a - c, (b - d) * Math.cos(a * Math.PI / 180)) * 111;
   const join = (...parts) => [...new Set(parts.map((part) => String(part ?? "").trim()).filter(Boolean))].join(", ");
   async function ask(url) {
@@ -26,8 +28,16 @@ const placeFinder = (() => {
     async find(text, spot, pressed = false) {
       const near = spot.map((value) => Math.round(value * 10) / 10), key = text.toLowerCase() + near;
       if (kept.has(key)) return kept.get(key);
-      const found = (await photon(text, near).catch((problem) => { if (pressed) return nominatim(text); throw problem; }))
-        .filter(({ name, coords }) => name && coords.every(Number.isFinite));
+      let found;
+      try {
+        if (Date.now() < resting) throw new Error("Place search resting");
+        found = await photon(text, near);
+      } catch (problem) {
+        if (Date.now() >= resting) resting = Date.now() + 300000;
+        if (!pressed) throw problem;
+        found = await nominatim(text);
+      }
+      found = found.filter(({ name, coords }) => name && coords.every(Number.isFinite));
       // Near ones first, and the same shop on both sides of a street once.
       const seen = new Set(), rows = [...found.filter(({ coords }) => reach(near, coords) < 120), ...found.filter(({ coords }) => reach(near, coords) >= 120)]
         .filter(({ name, area }) => !seen.has(name + area) && seen.add(name + area)).slice(0, 5);
@@ -68,6 +78,16 @@ function createPlaceSearch(input, { near, pick, openLink, empty }) {
     } catch { rows = null; }
     clearTimeout(slow);
     if (mine !== ticket || !input.isConnected || !input.closest("dialog").open) return;
+    if (!rows && !pressed) {
+      // The quick search is down. The backup is asked once, with a tap or the search key.
+      const again = action("", () => { settled = text; void look(text, { pressed: true, lead }); }, "found-row found-again"), words = element("span");
+      again.innerHTML = icon("search");
+      words.append(element("strong", "Search for “" + text + "”"), element("small", "Or pick it on the map"));
+      again.append(words);
+      list.replaceChildren(again);
+      list.hidden = false;
+      return;
+    }
     if (!rows) return tell("The search isn’t answering. Keep the name as it is, or pick it on the map.");
     if (!rows.length) return tell("Nothing by that name. Try fewer words, or pick it on the map.");
     list.replaceChildren(...(lead ? [element("p", lead, "found-note")] : []), ...rows.map((row) => {
@@ -88,7 +108,7 @@ function createPlaceSearch(input, { near, pick, openLink, empty }) {
     if (found?.coords) return choose({ name: found.name || "Pinned place", city: "", coords: found.coords });
     if (!found?.name) return tell("Couldn’t open that map link. Type the name instead.");
     input.value = found.name.slice(0, 120);
-    void look(found.name, { lead: "Which one is it?" });
+    void look(found.name, { pressed: true, lead: "Which one is it?" });
   }
   input.addEventListener("input", () => {
     const text = input.value.trim();
@@ -100,11 +120,11 @@ function createPlaceSearch(input, { near, pick, openLink, empty }) {
     timer = setTimeout(look, 350, text);
   });
   input.addEventListener("keydown", (event) => {
-    const text = input.value.trim(), rows = [...list.querySelectorAll("button")];
+    const text = input.value.trim(), rows = [...list.querySelectorAll("button")], answers = rows.filter((row) => !row.classList.contains("found-again"));
     if (event.key === "ArrowDown" && rows.length) { event.preventDefault(); rows[0].focus(); }
     else if (event.key === "Escape" && !list.hidden) { event.preventDefault(); event.stopPropagation(); hide(); }
     // The search key looks first. With the answer on screen, or the place settled, it goes on to the form.
-    else if (event.key === "Enter" && list.hidden && text.length > 2 && text !== settled) { event.preventDefault(); settled = text; void look(text, { pressed: true }); }
+    else if (event.key === "Enter" && (list.hidden || !answers.length) && text.length > 2 && text !== settled) { event.preventDefault(); settled = text; void look(text, { pressed: true }); }
   });
   list.addEventListener("keydown", (event) => {
     const rows = [...list.querySelectorAll("button")], at = rows.indexOf(document.activeElement);
@@ -114,5 +134,5 @@ function createPlaceSearch(input, { near, pick, openLink, empty }) {
   });
   document.addEventListener("pointerdown", (event) => { if (!list.hidden && !list.contains(event.target) && !label.contains(event.target)) hide(); });
   input.closest("dialog").addEventListener("close", hide);
-  return { hide, settle() { settled = input.value.trim(); hide(); }, suggest: (text) => look(text, { lead: "Which one is it?" }) };
+  return { hide, settle() { settled = input.value.trim(); hide(); }, suggest: (text) => look(text, { pressed: true, lead: "Which one is it?" }) };
 }

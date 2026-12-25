@@ -7,7 +7,7 @@ importScripts("./music-links.js", "./plan-links.js");
 const shellVersion = "dev";
 const shellName = "us-here-shell-" + shellVersion;
 const shellFiles = [
-  "./", "./styles.css", "./fit.js", "./config.js", "./music-links.js", "./plan-links.js", "./plan-guess.js", "./native.js", "./places.js", "./art.js", "./avatar.js", "./wardrobe.js", "./feel.js", "./record.js", "./since.js", "./picker.js", "./dresser.js", "./mood.js", "./welcome.js", "./motion.js", "./printer.js", "./viewer.js", "./link.js", "./account.js", "./intro.js", "./poke.js", "./scene.js", "./days.js", "./worlds.js",
+  "./", "./styles.css", "./fit.js", "./config.js", "./music-links.js", "./plan-links.js", "./plan-guess.js", "./native.js", "./places.js", "./art.js", "./avatar.js", "./wardrobe.js", "./feel.js", "./record.js", "./since.js", "./picker.js", "./dresser.js", "./mood.js", "./welcome.js", "./motion.js", "./printer.js", "./viewer.js", "./grid.js", "./link.js", "./account.js", "./intro.js", "./poke.js", "./scene.js", "./days.js", "./worlds.js",
   "./promises.js", "./plans.js", "./notices.js", "./asks.js", "./questions.js", "./match.js", "./past.js", "./far.js", "./backup.js", "./widget-paint.js", "./widget.js", "./iphone-widget.js", "./whereabouts.js", "./journey.js", "./reel.js", "./atlas.js", "./preview.js", "./app.js", "./manifest.webmanifest", "./icon-192.png", "./apple-touch-icon.png",
   "./sounds/boop.mp3", "./sounds/ping.mp3",
   "./vendor/gabarito.woff2", "./vendor/doto.woff2", "./vendor/supabase.js", "./vendor/leaflet.js", "./vendor/leaflet.css"
@@ -41,7 +41,7 @@ async function shellResponse(request, url) {
 }
 
 // Messages come from supabase/functions/notify. They hold words only, never a photo or a link.
-const placeFrom = (name) => ["ahead", "shoot", "ask"].includes(name) ? name : "today";
+const placeFrom = (name) => ["ahead", "shoot", "ask", "promises", "question", "us", "days"].includes(name) ? name : "today";
 self.addEventListener("push", (event) => {
   let notice = {};
   try { notice = event.data.json(); } catch {}

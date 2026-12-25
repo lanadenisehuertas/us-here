@@ -18,7 +18,30 @@ const askKinds = {
 };
 // A wish stands on the color of whoever has it.
 const wishGround = (own) => own ? "var(--me-tile)" : "var(--them-tile)";
-const askArt = (kind) => '<svg viewBox="0 0 48 48" aria-hidden="true">' + (askKinds[kind] ?? askKinds.own).art + "</svg>";
+// An ask in their own words can lead with an emoji: picked on the keyboard, typed first, or guessed from the words. It is kept as the first thing in the text,
+// so nothing new is stored and an older phone shows it as part of the words.
+// Whatever an emoji keyboard types: flags, numbers in a box, skin tones, families, and the flags made of hidden letters.
+const emojiShape = String.raw`(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|[\u{E0020}-\u{E007F}]|\u200D\p{Extended_Pictographic})*)`;
+const leadEmoji = new RegExp("^(" + emojiShape + ")\\s*", "u"), everyEmoji = new RegExp(emojiShape, "gu");
+const askEmoji = (body) => leadEmoji.exec(body ?? "")?.[1] ?? "";
+const askText = (body) => (body ?? "").replace(leadEmoji, "");
+const emojiWords = [
+  ["🍕", /pizza/], ["🍣", /sushi/], ["🍔", /burger/], ["🍜", /ramen|noodle|\bpho\b|soup/], ["🍦", /ice ?cream|gelato/], ["🍰", /cake|dessert/], ["🍫", /chocolate|snack/],
+  ["☕", /coffee|latte|\bcaf[eé]\b|espresso/], ["🧋", /boba|milk ?tea/], ["🍷", /wine|\bdrinks?\b|cocktail/], ["🍺", /\bbeers?\b/], ["🍳", /\bcook|breakfast|\beggs?\b/],
+  ["🍽️", /dinner|lunch|\bfood|\beat\b|hungry|restaurant/], ["🎬", /movie|\bfilm|cinema|netflix|\bshows?\b|series/], ["🎵", /\bsongs?\b|music|\bsing\b|playlist|concert/],
+  ["🎮", /\bgames?\b|\bplay\b/], ["📖", /\bbooks?\b|\bread\b/], ["😴", /sleep|\bnap\b|\bbed\b|tired/], ["💆", /massage|back ?rub|\brub\b|shoulders?/],
+  ["🛁", /\bbath|shower/], ["🤗", /\bhugs?\b|cuddle|hold me/], ["💋", /\bkiss/], ["📞", /\bcall\b|\bphone|facetime/], ["💬", /\btext\b|message|\btalk/],
+  ["🚗", /pick (me )?up|\bdrive|\bride\b|\bcar\b/], ["🛍️", /\bshop|\bbuy\b|groceries|\bmall\b/], ["🧹", /\bclean|laundry|dishes/], ["🚶", /\bwalk/],
+  ["💪", /\bgym\b|workout|\brun\b|exercise/], ["💐", /flower/], ["🎁", /\bgift|present|surprise/], ["🎂", /birthday/], ["✈️", /\btrip\b|travel|flight|vacation/],
+  ["🏖️", /beach|\bswim/], ["☔", /\brain\b|umbrella/], ["🐶", /\bdogs?\b|puppy/], ["🐱", /\bcats?\b|kitty/], ["📸", /\bphotos?\b|picture|selfie/], ["💸", /money|\bpay\b|\bbills?\b/],
+  ["🙏", /please|\bhelp\b|favor/], ["🥺", /\bmiss\b|\bsad\b|sorry/], ["😂", /\bjokes?\b|laugh|funny/], ["❤️", /\blove\b/]
+];
+const guessEmoji = (text) => emojiWords.find(([, words]) => words.test(text.toLowerCase()))?.[0] ?? "";
+// The emoji is drawn as a picture of the same size as the others. Only emoji characters get here.
+const askArt = (kind, body) => {
+  const emoji = kind === "own" ? askEmoji(body) : "";
+  return '<svg viewBox="0 0 48 48" aria-hidden="true">' + (emoji ? '<text x="24" y="25" text-anchor="middle" dominant-baseline="central" font-size="32">' + emoji + "</text>" : (askKinds[kind] ?? askKinds.own).art) + "</svg>";
+};
 
 function createAsks(client, { people, notify, photo, seen, remember, view, changed }) {
   const byId = (id) => document.getElementById(id);
@@ -27,7 +50,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
   const them = () => people().them.name;
   const letters = byId("letter-sheet"), letterText = byId("letter-text"), noteButton = byId("open-note");
   const letterDraft = trays.draft(letters, byId("letter-form"), () => Boolean(owner));
-  const words = (ask) => ask.kind === "own" || ask.kind === "note" ? "“" + ask.body + "”" : askKinds[ask.kind]?.word ?? "Something";
+  const words = (ask) => ask.kind === "own" ? "“" + askText(ask.body) + "”" : ask.kind === "note" ? "“" + ask.body + "”" : askKinds[ask.kind]?.word ?? "Something";
   const clock = (time) => new Date(time).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const recent = (ask, hours) => Date.now() - Date.parse(ask.send_at) < hours * 36e5;
   const due = (ask) => Date.parse(ask.send_at) <= Date.now();
@@ -40,7 +63,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     if (!owner) return;
     const asked = waiting(), sent = mine(), kind = asked ? asked.kind : sent?.kind;
     chip.dataset.state = asked && !asked.answer ? "asked" : sent && !asked ? sent.answer ?? "sent" : "idle";
-    byId("ask-face").innerHTML = askArt(kind ?? "hug");
+    byId("ask-face").innerHTML = askArt(kind ?? "hug", (asked ?? sent)?.body);
     byId("ask-chip").textContent = asked ? "For you" : sent ? sent.answer === "yes" ? "On it" : sent.answer ? "Later" : "Asked" : "Ask";
     chip.setAttribute("aria-label", asked ? (them() || "Your person") + " " + (asked.kind === "own" ? "asked: " + asked.body : askKinds[asked.kind]?.asks ?? "asked for something.") : sent ? words(sent) + ". " + (sent.answer === "yes" ? askKinds[sent.kind].yes : sent.answer ? "Later, they said." : "Sent.") : "Ask for a hug, a call or something else");
     const fresh = letter();
@@ -51,7 +74,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     list.replaceChildren(...rows.filter((ask) => ask.kind !== "note" && ask.answer !== "yes" && (!due(ask) || recent(ask, ask.answer ? 12 : 48))).map((ask) => {
       const item = element("li"), text = element("div"), own = ask.from_user === owner, face = element("i");
       item.dataset.ask = ask.id;
-      face.innerHTML = askArt(ask.kind);
+      face.innerHTML = askArt(ask.kind, ask.body);
       face.style.background = wishGround(own);
       text.append(element("strong", words(ask)), element("span", !due(ask) ? "Goes out " + new Date(ask.send_at).toLocaleDateString("en-US", { weekday: "short" }) + ", " + clock(ask.send_at)
         : (own ? "You asked" : (them() || "They") + " asked") + (ask.answer === "yes" ? ". Done." : ask.answer ? ". Later." : ".")));
@@ -132,11 +155,11 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     if (note && ask.send_at > seen("note-read")) { remember("note-read", ask.send_at); render(); }
     const kind = askKinds[ask.kind] ?? askKinds.own;
     byId("answer-title").textContent = ask.kind === "note" ? (them() ? them() + " left you a note" : "A note for you") : (them() || (["food", "thinking"].includes(ask.kind) ? "Someone" : "Your person")) + " " + (ask.kind === "own" ? "asks:" : kind.asks);
-    byId("answer-own").textContent = ask.kind === "own" ? ask.body : "";
+    byId("answer-own").textContent = ask.kind === "own" ? askText(ask.body) : "";
     byId("answer-message").textContent = "";
     const art = byId("answer-art");
     art.classList.toggle("letter-art", note);
-    if (note) art.replaceChildren(element("span", ask.body)); else art.innerHTML = askArt(ask.kind);
+    if (note) art.replaceChildren(element("span", ask.body)); else art.innerHTML = askArt(ask.kind, ask.body);
     art.style.background = note ? "var(--them)" : wishGround(false);
     byId("answer-later").hidden = ask.answer === "later" || ask.kind === "thinking";
     byId("answer-later").textContent = note ? "Write back" : "Later";
@@ -213,7 +236,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     }
     tried = null;
     if (!time) notify({ ask: id });
-    if (note) { if (letters.open) foldAway(letterText); letterText.value = ""; letterDraft.start(); } else byId("ask-own").value = "";
+    if (note) { if (letters.open) foldAway(letterText); letterText.value = ""; letterDraft.start(); } else { byId("ask-own").value = ""; emojiPick.reset(); }
     feel.play("send");
     const done = time ? "It goes out at " + clock(time) + "." : note ? "Left for " + (them() || "them") + "." : "Sent to " + (them() || "them") + ".";
     if (!(note ? letters : sheet).open) toast.show(done, "Undo", () => void take({ id }));
@@ -249,10 +272,45 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
     button.disabled = false;
     button.hidden = !photo.missing();
   };
+  // The emoji beside their own words. It follows the words until one is typed there, and an empty field follows them again.
+  // No page can open the emoji keys by itself, so the line below says where they are.
+  const emojiPick = (() => {
+    const field = byId("ask-emoji"), how = byId("ask-emoji-how"), input = byId("ask-own");
+    let chosen = null, before = "";
+    const shown = () => chosen ?? (askEmoji(input.value) || guessEmoji(input.value));
+    function draw() {
+      field.value = before = shown();
+      field.setAttribute("aria-label", field.value && !chosen ? "Emoji, from your words" : "Emoji");
+    }
+    function keep(emoji) { chosen = emoji; field.value = before = emoji ?? ""; }
+    field.addEventListener("focus", () => { how.textContent = "Any emoji from your keyboard. Leave it empty and it follows your words."; how.hidden = false; field.select(); });
+    field.addEventListener("blur", () => { how.hidden = true; draw(); });
+    field.addEventListener("input", () => {
+      const typed = field.value.match(everyEmoji) ?? [], old = typed.indexOf(before);
+      if (!field.value.trim()) return keep(null);
+      // Typed beside the one that was there, on either side of it, the new one wins.
+      if (typed.length > 1 && old >= 0) typed.splice(old, 1);
+      const emoji = typed[typed.length - 1];
+      if (!emoji || [...emoji].length > 10) { field.value = before; how.textContent = "Only an emoji fits here. Tap the smiley key on your keyboard."; return; }
+      keep(emoji);
+      feel.play("pick");
+      if (!input.value) input.focus({ preventScroll: true });
+    });
+    input.addEventListener("input", draw);
+    draw();
+    return {
+      // What is sent: the words, led by the emoji. One that was picked takes the place of one typed first.
+      body(text) {
+        const emoji = shown(), words = chosen ? askText(text) || text : text;
+        return emoji && emoji !== askEmoji(words) ? emoji + " " + words : words;
+      },
+      reset() { chosen = null; draw(); }
+    };
+  })();
   byId("ask-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const body = byId("ask-own").value.trim();
-    if (body) void send("own", body); else byId("ask-own").focus();
+    if (body) void send("own", emojiPick.body(body)); else byId("ask-own").focus();
   });
   for (const input of sheet.querySelectorAll('[name="ask-when"]')) input.onchange = () => {
     byId("ask-time-row").hidden = !later();
@@ -303,7 +361,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
       await answer("yes", ask);
       button.disabled = false;
     },
-    look: (ask) => ({ art: askArt(ask.kind), ground: ask.from_user ? wishGround(ask.from_user === owner) : "" }),
+    look: (ask) => ({ art: askArt(ask.kind, ask.body), ground: ask.from_user ? wishGround(ask.from_user === owner) : "" }),
     note() { void refresh().then(() => { if (owner && !document.querySelector("dialog[open]")) note(); }); },
     // From a notification.
     show() { void refresh().then(() => { const next = waiting(); if (next && !answerSheet.open && !document.querySelector("dialog[open]")) ring(next); }); },
@@ -314,6 +372,7 @@ function createAsks(client, { people, notify, photo, seen, remember, view, chang
       request += 1;
       clearTimeout(timer);
       byId("ask-form").reset();
+      emojiPick.reset();
       letterDraft.done();
       byId("letter-form").reset();
       for (const id of ["letters", "letter-message", "ask-list", "ask-chip", "ask-message", "ask-title", "answer-title", "answer-own", "answer-art", "answer-message"]) byId(id).replaceChildren();

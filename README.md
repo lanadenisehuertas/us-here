@@ -10,7 +10,7 @@ Serve the static app from this checkout.
 python -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, keep the day, and try **Us → Dots**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Once Supabase is configured, the same preview opens with the word **PEEK** in place of a code, under **I have a code**, or with `/#peek` at the end of the address. It has made-up people and photos, asks the project nothing, and keeps nothing on the phone. A reload or **Us → Exit preview** leads back to the real sign-in.
+Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, keep the day, and try **Us → Dots dark**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Once Supabase is configured, the same preview opens with the word **PEEK** in place of a code, under **I have a code**, or with `/#peek` at the end of the address. It has made-up people and photos, asks the project nothing, and keeps nothing on the phone. A reload or **Us → Exit preview** leads back to the real sign-in.
 
 ## Connect your private pair
 
@@ -46,6 +46,8 @@ Use a dedicated [Supabase](https://supabase.com/dashboard) project. Keep persona
    27. [link-2.sql](link-2.sql) makes one code enough for both of you.
    28. [account.sql](account.sql) lets a person delete their own account.
    29. [widget-4.sql](widget-4.sql) lets a widget show two things at once.
+   30. [notices-4.sql](notices-4.sql) tells the other phone about each song, plan, promise, answer, note, outfit and photo.
+   31. [widget-5.sql](widget-5.sql) lets each widget on a phone show one thing of its own. Without it, those widgets show what the app picked.
 2. Open Authentication in the Supabase dashboard and set up who may come in.
    1. Under Sign In / Providers, keep email and password on and allow new users to sign up.
    2. Under Hooks, add a **Before User Created** hook with the Postgres function `public.guard_signups`. An account can then only be made while a code of yours is waiting.
@@ -88,19 +90,23 @@ Under Authentication → URL Configuration, add the site URL to the redirect lis
 
 ### Reading a link (optional)
 
-Plans work without this. To let the app fill in a plan from a TikTok, Instagram, Facebook or YouTube post:
+Plans work without this. To let the app fill in a plan from a TikTok, Instagram, Facebook or YouTube post, or from a video saved from one, add one key. Gemini's is free and the only one that watches videos.
 
-1. Buy API credit in the [Claude Console](https://platform.claude.com) and create a key. A Claude Pro plan does not include API credit.
-2. In Supabase, open Edge Functions → Secrets and add the key as `ANTHROPIC_API_KEY`. Never put it in the app or this repository.
+1. Open [Google AI Studio](https://aistudio.google.com/apikey), sign in and choose Create API key. No card is needed. A Gemini app plan (like Google AI Plus or Pro) is separate and doesn't give API keys more.
+2. In Supabase, open Edge Functions → Secrets and add the key as `GEMINI_API_KEY`. Never put it in the app or this repository.
 3. Under Edge Functions, deploy a new function named `read-link` through the editor. Paste [index.ts](supabase/functions/read-link/index.ts) and keep JWT verification on.
 
-A post is read as soon as its link is pasted, and only empty fields are filled. Many posts hide their caption from other apps. The app then asks for the caption or a screenshot. Menus, posters and booking pages work as pictures too. Only that link, caption or picture is sent to Claude, never your own photos. Each person can read 20 posts a day. A map link is opened without Claude and doesn't count.
+A Claude key works too, as `ANTHROPIC_API_KEY` with credit from the [Claude Console](https://platform.claude.com), but it reads only words and pictures. When both are set, Gemini is used. `GEMINI_MODEL` names another Gemini model if the default one is ever retired.
+
+A post is read as soon as its link is pasted, and only empty fields are filled. With Gemini, a YouTube link is watched and listened to. TikTok and Instagram don't let other apps open their videos, so for those the app reads the caption and offers A video: save the video in TikTok (Share → Save video) or Instagram, or record the screen, and pick it there. Menus, posters and booking pages work as pictures. Only that link, caption, picture or video is sent, never your own photos. A video is uploaded to Google, read once and deleted right away. Google may use what is sent on the free tier to improve its products, so don't send anything private. Each person can read 20 posts or videos a day. A map link is opened without a model and doesn't count.
 
 If you deployed an earlier version of this function, deploy it again.
 
 ### Notifications (optional)
 
-Each phone gets at most three daily ones: one when the other person's photo is in, one reminder about tomorrow's plan or a missing photo at the time that phone picked (7 PM Manila time at first), and one nudge if the other person sends it. Asks and their answers come on top of that. Each kind has its own switch in Us. Photos never appear in a notification. On iPhone the app has to be on the Home Screen first.
+A phone hears when the other person's photo is in, and about each photo after it. It gets one reminder about tomorrow's plan or a missing photo at the time that phone picked (7 PM Manila time at first), and one nudge a day if the other person sends it. Asks and their answers come on top of that, and so do songs, new date plans, promises, answers to the question of the day, notes on photos, a new outfit and photos added to a day. Each kind has its own switch in Us. Photos and someone's own words never appear in a notification, only plan and day titles. On iPhone the app has to be on the Home Screen first.
+
+The quick way: with the Supabase CLI signed in, run `node tools/push-keys.mjs` from the repository root. It does steps 1, 2 and 4 below without showing or saving a secret, then deploy the function (step 3) and stage the site again. The long way is below.
 
 1. Run `npx web-push@4.0.0 generate-vapid-keys` on your own computer. Put the public key in `pushKey` in `android/us-here.properties` and stage the site again.
 2. In Edge Functions → Secrets, add `PUSH_PUBLIC_KEY` and `PUSH_PRIVATE_KEY` from that command, `PUSH_SITE` with the app's https address, and `NOTIFY_SECRET` with a random password of 24 characters or more. Only the public key ever goes in the app.
@@ -114,12 +120,23 @@ select cron.schedule('us-here-evening', '*/5 * * * *', $$
   select net.http_post(
     url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/notify',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-notify-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'notify_secret')),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 60000
   );
 $$);
 ```
 
-5. On each phone, pick a time in the welcome, or open **Us → Reminders** and tap **Turn on notifications**.
+5. On each phone, tap **Allow notifications** in the welcome, or open **Us → Reminders** and tap **Turn on notifications**. A phone that skips the welcome is asked once, the first time someone signs in there.
+
+#### In the Android app
+
+The Android app draws the site in its own web view, and a web view can't take web pushes. So the same notices go to the app through Firebase Cloud Messaging. The steps above are still needed: they decide who hears what.
+
+1. At [console.firebase.google.com](https://console.firebase.google.com), make a project (Google Analytics can stay off). Add an Android app to it with the package name `us.here.app`, download `google-services.json` and put it in `android/`. Git ignores it. Skip the other steps Firebase shows.
+2. In the Firebase project, open Project settings → Service accounts → Generate new private key. Then run `node tools/app-key.mjs` from the repository root: it hands the key to Supabase as the secret `FCM_SERVICE_ACCOUNT` and deletes the download. It is a real secret: never put it in the app or the repository.
+3. Run [notices-5.sql](notices-5.sql) once, deploy `notify` again, build the app and stage the site again.
+
+The app asks the phone for permission when someone taps **Turn on notifications**, and only then makes a token. Turning them off deletes it. A build without `google-services.json` works as before and says it can't show notifications. The app's notifications say the same as the web ones and never show a photo. A notification also tells the widgets to fetch again.
 
 To stop the reminder, run `select cron.unschedule('us-here-evening');`. If you scheduled the hourly version earlier, run that first and then schedule it again.
 
@@ -184,7 +201,9 @@ Play the script again for the same menu. Only two small widgets that show differ
 
 Tapping an iPhone widget opens the site in Safari, not the icon on the home screen. iOS gives widgets no way to open a site that was added there. Signing in once in Safari makes the tap land in the right place.
 
-iOS decides when a widget refreshes, so it can be a while behind.
+iOS decides when a widget refreshes and allows some 40 to 70 refreshes a day, so it can be a while behind. The script asks every 15 minutes while a photo is missing, every 30 once both are in, every hour at night, and right after midnight. It helps to keep Scriptable up to date, to leave **Settings → General → Background App Refresh** on for it, and to stay out of Low Power Mode. **Add a refresh button** in the script's menu puts a button on the widget that refreshes it at once. That needs iOS 17.
+
+The script on the iPhone is a copy. After a change here, copy it again and paste it over the old one. The sign-in stays.
 
 ### Android app
 
@@ -195,7 +214,7 @@ One small app holds the whole site, full screen, and the home-screen widgets. It
 3. In the `android` folder run `gradlew.bat assembleRelease` on Windows or `./gradlew assembleRelease` elsewhere.
 4. Run `node tools/stage.mjs ../us-here-live/site` again and put the folder online. It now holds `us-here.apk` and `.well-known/assetlinks.json`, which tells the phone that the app and the site belong together. Set `ANDROID_HOME` and `JAVA_HOME` first if it can't find them. Check that `https://YOUR-SITE/.well-known/assetlinks.json` opens in a browser. Without it the app shows an address bar at the top.
 5. On the Android phone, open the site and tap **Us → Get the app → Download for Android**. Open the file. Android asks once whether the browser may install apps.
-6. Open **Us, Here** and sign in. For a widget, open **Us → Widgets**, pick one and tap **Add this widget**. Android asks where to put it. The first time, sign in there too. The widget keeps its own sign-in, so signing out of one doesn't sign out the other. Holding the home screen and choosing Widgets works as well. Each comes solid, a little see-through or very see-through.
+6. Open **Us, Here** and sign in. For a widget, open **Us → Widgets**, pick one and tap **Add this widget**. Android asks where to put it. The first time, sign in there too. The widget keeps its own sign-in, so signing out of one doesn't sign out the other. Holding the home screen and choosing Widgets works as well. Each comes solid, a little see-through or very see-through. Add as many as you like. Under the two big buttons, each name adds a widget that shows only that one thing, whatever the app picked: their photo, the next date, days together, this month, their note, the song or a promise. On an iPhone, type one word in a widget's **Parameter** instead: them, countdown, together, month, letter, record or promise. The photo button opens the camera straight away in the Android app 1.7 and later.
 
 Photos stay off the widget, and off the phone, until **Show the photos** is on. Signing out there erases everything it saved. The widget asks for news about every half hour, and Android may stretch that to save battery.
 
@@ -225,7 +244,7 @@ Back up the database and Storage files first. Keep the project, members and URL.
 
 - **iPhone** — In Safari, Share → Add to Home Screen. Enable Open as Web App when offered. Open the icon and sign in.
 - **Android** — Download the app from the site, as above. Without it, open the menu in Chrome and choose Install app or Add to Home screen.
-- **Us** — Match phone, Color and Dots are per device. Names and colors belong to each person and show on both phones. The whole place follows the pair: the sky takes your partner's color and the ground takes yours, at every hour of the day. Tap **Dress them** to dress your partner's avatar. Only you can. The interactive widget preview hides pictures by default. **Size** makes everything on this phone smaller or larger, on top of the size set in the phone itself. **Keep the background still** stops the moving scenery. A slow phone gets that by itself, and the switch turns it back.
+- **Us** — **How it looks** has Light, Dark, Dots light and Dots dark, and **Match my phone** goes light or dark together with the phone. All of it is per device. Names and colors belong to each person and show on both phones. The whole place follows the pair: the sky takes your partner's color and the ground takes yours, at every hour of the day. Tap **Dress them** to dress your partner's avatar. Only you can. The interactive widget preview hides pictures by default. **Size** makes everything on this phone smaller or larger, on top of the size set in the phone itself. **Keep the background still** stops the moving scenery. A slow phone gets that by itself, and the switch turns it back.
 
 ### The welcome
 

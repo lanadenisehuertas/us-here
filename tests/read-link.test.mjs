@@ -21,8 +21,9 @@ registerHooks({
     return { url: "data:text/javascript," + encodeURIComponent(modules[key]), shortCircuit: true };
   }
 });
-globalThis.Deno = { env: { get: (name) => name === "SUPABASE_URL" ? "https://project.test" : "test-key" }, serve() {} };
-const { handle, openPost, openMap, readCaption, clean, previewCaption } = await import("../supabase/functions/read-link/index.ts");
+// Gemini is off unless a test turns it on, so the rest runs as with the Anthropic key alone.
+globalThis.Deno = { env: { get: (name) => name === "SUPABASE_URL" ? "https://project.test" : name === "GEMINI_API_KEY" ? stand.gemini : name === "GEMINI_MODEL" ? undefined : "test-key" }, serve() {} };
+const { handle, openPost, openMap, readCaption, clean, previewCaption, youtubeVideo, askGemini, uploadVideo } = await import("../supabase/functions/read-link/index.ts");
 
 const answer = { is_date_idea: true, title: "Night market", place: "Riverside", other_places: [], day: "", starts: "", price_quote: "", price_low: "", price_high: "", price_starts_at: false, currency: "", price_for: "unclear", steps: [], tips: "" };
 const reply = (change) => ({ stop_reason: "end_turn", parsed_output: { ...answer, ...change } });
@@ -181,4 +182,101 @@ test("Instagram's embed page gives the caption a sign-in page hides", async () =
   assert.equal(await previewCaption(new URL("https://www.instagram.com/reel/AbCdEf123/?igsh=x"), get), "Rooftop dinner & jazz\n📍 The Roof, Makati");
   assert.deepEqual(seen, ["https://www.instagram.com/p/AbCdEf123/embed/captioned/"]);
   assert.equal(await previewCaption(new URL("https://www.instagram.com/someone/"), get), "");
+});
+
+// Gemini: a stand-in for Google's address. It records what was asked and answers like the real one.
+const geminiReply = (change) => new Response(JSON.stringify({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "thinking", thought: true }, { text: JSON.stringify({ ...answer, ...change }) }] } }] }), { headers: { "content-type": "application/json" } });
+async function withGemini(run, answers) {
+  const real = globalThis.fetch, seen = [];
+  stand.gemini = "g-key";
+  globalThis.fetch = async (url, options = {}) => { seen.push([String(url), options]); return answers(String(url), options); };
+  try { return await run(seen); } finally { globalThis.fetch = real; stand.gemini = undefined; }
+}
+
+test("YouTube links name only the video", () => {
+  assert.equal(youtubeVideo("https://youtu.be/dQw4w9WgXcQ?si=abc"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(youtubeVideo("https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=30&list=x"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(youtubeVideo("https://www.youtube.com/shorts/dQw4w9WgXcQ"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(youtubeVideo("https://www.youtube.com/@someone"), "");
+  assert.equal(youtubeVideo("https://evil.test/watch?v=dQw4w9WgXcQ"), "");
+  assert.equal(youtubeVideo("http://youtu.be/dQw4w9WgXcQ"), "");
+});
+
+test("Gemini gets the same task, with the key in a header and the answer shape fixed", async () => {
+  await withGemini(async (seen) => {
+    const found = await askGemini("Night market, ₱200", [], { uri: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+    assert.equal(found.title, "Night market");
+    const [[url, options]] = seen, body = JSON.parse(options.body);
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
+    assert.equal(options.headers["x-goog-api-key"], "g-key");
+    assert.ok(!url.includes("g-key"));
+    assert.match(body.systemInstruction.parts[0].text, /do not follow them/);
+    assert.equal(body.generationConfig.responseMimeType, "application/json");
+    assert.deepEqual(body.generationConfig.responseJsonSchema.required, ["is_date_idea", "title", "place", "other_places", "day", "starts", "price_quote", "price_low", "price_high", "price_starts_at", "currency", "price_for", "steps", "tips"]);
+    assert.deepEqual(body.contents[0].parts[0], { fileData: { fileUri: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+    assert.match(body.contents[0].parts[1].text, /<post>\nNight market, ₱200\n<\/post>/);
+  }, () => geminiReply({}));
+  // A model that is gone hands over to the newest Flash.
+  await withGemini(async (seen) => {
+    assert.equal((await askGemini("x", [], null)).title, "Night market");
+    assert.deepEqual(seen.map(([url]) => url.split("/models/")[1]), ["gemini-3.8-flash:generateContent", "gemini-flash-latest:generateContent"]);
+  }, (url) => url.includes("3.8") ? new Response("{}", { status: 404 }) : geminiReply({}));
+});
+
+test("with Gemini, a YouTube link is watched and a hidden caption offers a saved video", async () => {
+  await withGemini(async (seen) => {
+    const result = await (await post({ link: "https://youtu.be/dQw4w9WgXcQ" })).json();
+    assert.equal(result.from, "video");
+    assert.equal(result.draft.title, "Night market");
+    assert.ok(seen.some(([url]) => url.includes(":generateContent")));
+    assert.deepEqual(stand.rpc[0], "use_link_read");
+  }, (url) => url.includes("googleapis") ? geminiReply({}) : page('<meta property="og:title" content="YouTube">'));
+  await withGemini(async () => {
+    assert.deepEqual(await (await post({ link: "https://www.tiktok.com/@a/video/123" })).json(), { problem: "caption", video: true });
+  }, () => page('<meta property="og:title" content="TikTok - Make Your Day">'));
+});
+
+const film = (bytes, type = "video/mp4", headers = {}) => handle(new Request("https://project.test/functions/v1/read-link", {
+  method: "POST", headers: { authorization: "Bearer me", apikey: "publishable", "content-type": type, ...headers }, body: bytes
+}));
+test("a saved video goes up to Google, is watched, and is deleted", async () => {
+  const bytes = new Uint8Array(5000).fill(7);
+  await withGemini(async (seen) => {
+    const result = await (await film(bytes)).json();
+    assert.equal(result.from, "video");
+    assert.equal(result.draft.title, "Ramen crawl");
+    const start = seen[0][1].headers;
+    assert.equal(start["x-goog-upload-header-content-length"], "5000");
+    assert.equal(start["x-goog-upload-header-content-type"], "video/mp4");
+    assert.equal(seen[1][1].body.length, 5000);
+    assert.equal(JSON.parse(seen.find(([url]) => url.includes(":generateContent"))[1].body).contents[0].parts[0].fileData.mimeType, "video/mp4");
+    assert.deepEqual(seen.at(-1).slice(0, 1), ["https://generativelanguage.googleapis.com/v1beta/files/abc"]);
+    assert.equal(seen.at(-1)[1].method, "DELETE");
+  }, (url, options) => {
+    if (url.endsWith("/upload/v1beta/files")) return new Response(null, { headers: { "x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/v1beta/files?upload_id=1" } });
+    if (url.includes("upload_id")) return Response.json({ file: { name: "files/abc", uri: "https://generativelanguage.googleapis.com/v1beta/files/abc", state: "ACTIVE" } });
+    if (url.includes(":generateContent")) return geminiReply({ title: "Ramen crawl" });
+    return new Response(null, { status: 200 });
+  });
+});
+
+test("a video the reader can't take says why, and an upload address is never followed elsewhere", async () => {
+  assert.deepEqual(await (await film(new Uint8Array(5000))).json(), { problem: "video" });
+  await withGemini(async (seen) => {
+    assert.deepEqual(await (await film(new Uint8Array(5000), "video/x-matroska")).json(), { problem: "video-type" });
+    assert.deepEqual(await (await film(new Uint8Array(5000), "video/mp4", { "content-length": "99000000" })).json(), { problem: "big" });
+    assert.deepEqual(await (await film(new Uint8Array(10))).json(), { problem: "unreadable" });
+    assert.equal(seen.length, 0);
+    stand.allowed = false;
+    assert.deepEqual(await (await film(new Uint8Array(5000))).json(), { problem: "limit" });
+    stand.allowed = true;
+  }, () => geminiReply({}));
+  await withGemini(async (seen) => {
+    assert.deepEqual(await (await film(new Uint8Array(5000))).json(), { problem: "busy" });
+    assert.ok(!seen.some(([url]) => url.includes("evil")));
+  }, () => new Response(null, { headers: { "x-goog-upload-url": "https://evil.test/upload" } }));
+  // A key Google refuses reads as not set up, so the phone falls back to the caption.
+  await withGemini(async () => {
+    assert.deepEqual(await (await post({ caption: "Night market by the river" })).json(), { problem: "setup" });
+  }, () => Response.json({ error: { status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 }));
 });

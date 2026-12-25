@@ -34,10 +34,38 @@ const native = (() => {
     const bytes = Uint8Array.from(atob(held.data), (letter) => letter.charCodeAt(0));
     return { photo: new File([bytes], String(held.name || "shared.jpg").slice(0, 120), { type: /^image\/[\w.+-]+$/.test(held.type) ? held.type : "image/jpeg" }) };
   }
+  // Notifications: a web view can't take web pushes, so the app gets them through Firebase. push("quiet") says how things are,
+  // push("ask") asks the phone first. The answer is { state, reason, token }: ready with a token, off, blocked (reason settings when
+  // only the phone's settings can allow them), or none with a reason: old (an app from before this), setup, token or browser.
+  let waiting = null;
+  if (shell) window.usHerePush = (text) => {
+    const done = waiting;
+    waiting = null;
+    let said = { state: "none", reason: "token" };
+    try { said = JSON.parse(text); } catch {}
+    done?.(said);
+  };
+  function push(mode) {
+    if (!shell) return Promise.resolve({ state: "none", reason: "browser" });
+    if (typeof shell.pushOn !== "function") return Promise.resolve({ state: "none", reason: "old" });
+    waiting?.({ state: "none", reason: "busy" });
+    return new Promise((resolve) => {
+      const finish = (said) => { clearTimeout(timer); resolve(said); };
+      // The phone's question can stay open a while. Google's answer shouldn't take this long.
+      const timer = setTimeout(() => { if (waiting !== finish) return; waiting = null; resolve({ state: "none", reason: "token" }); }, mode === "ask" ? 180000 : 20000);
+      waiting = finish;
+      shell.pushOn(mode);
+    });
+  }
   return {
     here: Boolean(shell),
+    // 1.7 and later: widgets that each show one thing, and the camera straight from the photo button.
+    ownWidgets: Boolean(shell && typeof shell.version === "function"),
     save,
     takeShare,
+    push,
+    pushOff() { if (typeof shell?.pushOff === "function") shell.pushOff(); },
+    pushSettings() { if (typeof shell?.pushSettings === "function") shell.pushSettings(); },
     share(text) { if (!shell) return false; shell.share(String(text).slice(0, 2000)); return true; },
   };
 })();

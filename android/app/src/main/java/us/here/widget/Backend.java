@@ -31,7 +31,8 @@ final class Backend {
     private static final String PHOTO = "[0-9a-f-]{36}/daily/\\d{4}-\\d\\d-\\d\\d/[0-9a-f-]{36}\\.jpg";
 
     private final Store store;
-    Backend(Context context) { store = new Store(context); }
+    private final Context context;
+    Backend(Context context) { store = new Store(context); this.context = context.getApplicationContext(); }
 
     static boolean configured() { return !base.contains("YOUR-PROJECT") && !BuildConfig.SUPABASE_KEY.contains("REPLACE_ME"); }
 
@@ -107,9 +108,14 @@ final class Backend {
                 if (!store.renew(session, started)) return Result.SIGNED_OUT;
             }
             String token = session.getString("access");
-            Reply reply = send("/rest/v1/rpc/widget_snapshot", token, new JSONObject(), 262144);
+            // Widgets that show one thing of their own need it in the snapshot too. A project without widget-5.sql doesn't know that yet.
+            String also = PairWidget.alsoShown(context);
+            Reply reply = also.isEmpty() ? null : send("/rest/v1/rpc/widget_snapshot_with", token, new JSONObject().put("p_also", also), 262144);
+            boolean asked = reply != null && reply.status != 404;
+            if (!asked) reply = send("/rest/v1/rpc/widget_snapshot", token, new JSONObject(), 262144);
             if (!reply.ok()) return reply.json().optString("message").equals("Invite required") ? end(started) : Result.OFFLINE;
             JSONObject snapshot = reply.json();
+            if (asked) snapshot.put("asked", also);
             if (snapshot.optString("day").isEmpty()) return Result.OFFLINE;
             Bitmap[] photos = new Bitmap[2];
             for (int index = 0; index < 2 && store.showPhotos(); index += 1) {

@@ -47,8 +47,11 @@ const trays = {
   },
   // The sheet is the paper of whoever holds it, also while a new color is being tried on.
   tint(dialog, color) {
-    for (const [part, shade] of Object.entries(tones(color))) dialog.style.setProperty("--" + part, shade);
+    dialog.paper = color;
+    for (const [part, shade] of Object.entries(tones(color, isDark()))) dialog.style.setProperty("--" + part, shade);
   },
+  // The phone can go dark while a tray is open.
+  repaint() { for (const dialog of document.querySelectorAll("dialog[open]")) if (dialog.paper) this.tint(dialog, dialog.paper); },
   open(dialog, person, mood) {
     if (person) this.dress(dialog, person, mood);
     dialog.leaving?.cancel();
@@ -168,8 +171,10 @@ function inPages(box, list, draw, { size = 40, first = size, root = null } = {})
 /* One short message at a time, with an optional undo. */
 const toast = {
   show(text, action, run) {
-    const box = document.getElementById("toast");
+    const box = document.getElementById("toast"), host = document.querySelector("#grid-sheet[open]") ?? document.body;
     clearTimeout(this.timer);
+    // Over the full-screen gallery the note has to be inside it, or the gallery covers it and its Undo can't be tapped.
+    if (box.parentElement !== host) host.append(box);
     box.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
     if (action) {
       const button = Object.assign(document.createElement("button"), { type: "button", textContent: action });
