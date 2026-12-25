@@ -315,6 +315,11 @@
         <p id="map-mine-message" class="feedback" role="status"></p>
         <label class="row"><i data-icon="sound"></i><strong>Little sounds</strong><input type="checkbox" id="feel-sound"></label>
         <label class="row"><i data-icon="touch"></i><strong>Little taps you can feel</strong><input type="checkbox" id="feel-touch"></label>
+        <fieldset id="song-app" class="row sizes">
+          <legend class="sr-only">Songs open in</legend>
+          <i data-icon="music"></i><strong aria-hidden="true">Songs<small>Open in</small></strong>
+          <span class="switch"><label><input type="radio" name="song-app" value="" checked><span>Spotify</span></label><label><input type="radio" name="song-app" value="apple"><span>Apple Music</span></label></span>
+        </fieldset>
         <h2>Your photos</h2>
         <button id="backup" type="button" class="row"><i data-icon="download"></i><strong>Download everything<small id="storage-words"></small></strong></button>
         <div id="storage-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-labelledby="storage-words" hidden><i></i></div>

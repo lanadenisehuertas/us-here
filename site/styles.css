@@ -356,7 +356,7 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 #player-note:empty,#player-message:empty,#player-by:empty{display:none}
 #player-message{margin-top:8px}
 #player .actions{width:100%}
-#player-link{flex:1;display:grid;place-items:center;border-radius:99px;background:var(--key);font-weight:700;text-decoration:none;min-height:52px}
+#player-link{flex:1 0 auto;display:grid;place-items:center;padding-inline:18px;border-radius:99px;background:var(--key);font-weight:700;text-decoration:none;min-height:52px;white-space:nowrap}
 #player-play .icon{width:22px;height:22px}
 #song-again{margin:0 0 12px}
 #music-finds{display:grid;gap:2px;margin:0 -8px 12px}

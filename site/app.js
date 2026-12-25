@@ -1288,10 +1288,10 @@ function songLine(share, sheet, when) {
   disc.dataset.song = share.id;
   disc.setAttribute("aria-label", "Play a bit of " + songTitle(share));
   const anchor = element("a", "", "music-link");
-  anchor.href = link.url;
+  anchor.href = songAddress(link, songWords(share));
   anchor.target = "_blank";
   anchor.rel = "noopener noreferrer";
-  anchor.append(element("strong", songTitle(share)), element("span", (when ? (mine ? "You" : people.them.name || "Them") + ", " + when : "From " + (mine ? "you" : people.them.name || "them")) + ", opens " + link.service));
+  anchor.append(element("strong", songTitle(share)), element("span", (when ? (mine ? "You" : people.them.name || "Them") + ", " + when : "From " + (mine ? "you" : people.them.name || "them")) + ", opens " + opensIn(link, songWords(share))));
   const item = element("li", "", "song");
   item.append(disc, anchor);
   if (mine) {
@@ -1434,6 +1434,10 @@ $("save-day").onclick = () => void saveDay(keepSheet.dataset.day, $("archive-son
 for (const kind of ["touch", "sound"]) {
   $("feel-" + kind).checked = feel.on[kind];
   $("feel-" + kind).onchange = (event) => feel.set(kind, event.currentTarget.checked, !sample);
+}
+for (const input of document.querySelectorAll('#song-app [name="song-app"]')) {
+  input.checked = input.value === (preference("song-app", "") === "apple" ? "apple" : "");
+  input.onchange = () => { remember("song-app", input.value); feel.play("tap"); if (onDeck) drawPlayer(); };
 }
 for (const input of document.querySelectorAll('#app-size [name="size"]')) {
   input.checked = input.value === (comfort.size() || "");
@@ -1709,6 +1713,16 @@ const discs = { today: makeRecord(document.querySelector("#open-song .record")),
 const musicField = $("music-link"), musicFinds = $("music-finds");
 let onDeck = null, justSent = "", found = [], picked = null, findTimer = 0, findRun = 0;
 const songTitle = (share) => share.title || share.label || (readMusicLink(share.link)?.service ?? "") + " song";
+// Songs open in the app this phone picked in Us: Spotify, unless Apple Music. A song sent from another service opens there as a search for its name,
+// which both apps take straight into the app. Without a name it opens where it came from.
+function songApp() { return preference("song-app", "") === "apple" ? "Apple Music" : "Spotify"; }
+function songAddress(link, words = "") {
+  const want = songApp(), name = words.replace(/ by /, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!link || link.service === want || !name) return link?.url ?? "";
+  return want === "Spotify" ? "https://open.spotify.com/search/" + encodeURIComponent(name) : "https://music.apple.com/search?term=" + encodeURIComponent(name);
+}
+function songWords(share) { const known = records.song(share.id); return known ? known.title + " " + known.artist : share.title || ""; }
+function opensIn(link, words) { return songAddress(link, words) === link.url ? link.service : songApp(); }
 const records = createRecords({ changed: drawPlayer });
 const topSong = () => day.songs.find((song) => readMusicLink(song.link));
 function cover(node, song) {
@@ -1739,8 +1753,8 @@ function drawPlayer() {
     $("player-by").textContent = (known ? known.artist + ", from " : "From ") + from;
     $("player-note").textContent = known || onDeck.title ? onDeck.label : "";
     $("player-message").textContent = on && problem || (onDeck.id === justSent ? "Sent to " + (people.them.name || "them") + "." : "");
-    $("player-link").href = link.url;
-    $("player-link").textContent = "Open in " + link.service.replace(" Music", "");
+    $("player-link").href = songAddress(link, songWords(onDeck));
+    $("player-link").textContent = "Open in " + opensIn(link, songWords(onDeck)).replace(" Music", "");
     $("player-play").innerHTML = icon(on && playing ? "pause" : "play");
     $("player-play").append(on && loading ? "Loading" : on && playing ? "Pause" : "Play");
     $("player-disc").setAttribute("aria-label", (on && (playing || loading) ? "Pause " : "Play a bit of ") + songTitle(onDeck));
