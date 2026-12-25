@@ -726,8 +726,11 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
   byId("map-grid").onclick = () => {
     const inside = map?.getBounds(), here = shown().filter((item) => !inside || inside.contains(item.at)), all = here.length ? here : shown();
     photoGrid.show({
-      heading: here.length && here.length < shown().length ? "Photos here" : "Photos on the map", address: link,
-      items: [...all].sort((a, b) => b.day.localeCompare(a.day)).map((item) => ({ path: item.path, day: item.day, name: item.who === "me" ? "You" : people().them.name || "Them", title: item.title === say(item.day) ? "" : item.title }))
+      title: here.length && here.length < shown().length ? "Photos here" : "Photos on the map", address: link,
+      items: [...all].sort((a, b) => b.day.localeCompare(a.day)).map((item) => ({
+        path: item.path, day: item.day, name: item.who === "me" ? "You" : people().them.name || "Them", own: item.who === "me", title: item.title === say(item.day) ? "" : item.title,
+        photo: item.memory ? item.id : null, shot: item.memory ? null : item.path
+      }))
     });
   };
   byId("map-in").onclick = () => map?.zoomIn();

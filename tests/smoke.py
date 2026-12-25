@@ -180,6 +180,28 @@ def days(browser):
     p.keyboard.press("Escape")
     expect(p.locator("#viewer")).to_be_hidden()
     expect(p.locator("#grid-sheet")).to_be_visible()
+    # Choosing some, like the phone's gallery: save two, then delete one of mine and bring it back.
+    p.click("#grid-pick")
+    expect(p.locator("#grid-bar")).to_be_visible()
+    expect(p.locator("#grid-save")).to_be_disabled()
+    tiles.nth(0).click()
+    tiles.nth(1).click()
+    expect(p.locator("#grid-title")).to_have_text("2 selected")
+    expect(tiles.nth(0)).to_have_attribute("aria-pressed", "true")
+    with p.expect_download():
+        p.click("#grid-save")
+    expect(p.locator("#toast")).to_contain_text("2 photos saved.")
+    expect(p.locator("#grid-bar")).to_be_hidden()
+    total = p.inner_text("#grid-count")
+    p.click("#grid-pick")
+    p.locator('#grid-body .grid-tile[aria-label$="You"]').first.click()
+    p.click("#grid-drop")
+    expect(p.locator("#confirm-sheet")).to_be_visible()
+    p.click("#confirm-yes")
+    expect(p.locator("#grid-count")).not_to_have_text(total)
+    expect(p.locator("#toast")).to_contain_text("Photo deleted.")
+    p.locator("#toast button").click()
+    expect(p.locator("#grid-count")).to_have_text(total)
     it.close("#grid-sheet")
     assert days_shown, days_shown
     # Dates: add, delete, undo, delete again, restore from Us.
@@ -826,6 +848,7 @@ def photomap(browser):
     expect(p.locator("#grid-body .grid-tile")).to_have_count(total)
     p.locator("#grid-body .grid-tile").first.click()
     expect(p.locator("#viewer")).to_be_visible()
+    expect(p.locator("#viewer-actions button").first).to_have_text("Save")
     p.keyboard.press("Escape")
     it.close("#grid-sheet")
     # A stack opens as a deck, turns, and leads to its day.

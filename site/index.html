@@ -211,7 +211,7 @@
           <div id="calendar" class="calendar"></div>
           <p id="calendar-message" class="feedback" role="status"></p>
         </div>
-        <div class="section-header"><h2>Dates</h2><button id="all-photos" type="button" class="see-all" data-icon="tiles">All photos</button></div>
+        <div class="section-header"><h2>Dates</h2><button id="all-photos" type="button" class="see-all" data-icon="gallery">All photos</button></div>
         <div id="gallery" class="gallery"></div>
         </div>
         </div>
@@ -227,10 +227,10 @@
           </div>
           <div id="map-years" role="group" aria-label="Which year" hidden></div>
           <div class="map-tools" role="group" aria-label="Map">
-            <button id="map-add" type="button" class="round" data-icon="image" aria-label="Add photos to the map"></button>
+            <button id="map-add" type="button" class="round" data-icon="addPhoto" aria-label="Add photos to the map"></button>
             <button id="map-place" type="button" class="round" data-icon="pin" aria-label="Put photos on the map" hidden><b id="map-place-count" aria-hidden="true"></b></button>
             <button id="map-all" type="button" class="round" data-icon="grow" aria-label="Show everything"></button>
-            <button id="map-grid" type="button" class="round" data-icon="tiles" aria-label="See the photos here, all at once" hidden></button>
+            <button id="map-grid" type="button" class="round" data-icon="gallery" aria-label="See the photos here as a gallery" hidden></button>
             <button id="map-in" type="button" class="round" data-icon="plus" aria-label="Zoom in"></button>
             <button id="map-out" type="button" class="round" data-icon="minus" aria-label="Zoom out"></button>
           </div>
@@ -863,9 +863,10 @@
   </dialog>
 
   <dialog id="grid-sheet" aria-labelledby="grid-title">
-    <div class="grid-top"><h2 id="grid-title"></h2><span id="grid-count"></span><button class="close round" type="button" data-icon="close" aria-label="Close photos"></button></div>
+    <div class="grid-top"><h2 id="grid-title"></h2><span id="grid-count"></span><button id="grid-pick" type="button" class="grid-pick">Select</button><button class="close round" type="button" data-icon="close" aria-label="Close photos"></button></div>
     <p id="grid-empty" class="feedback" hidden></p>
     <div id="grid-body" class="grid-body"></div>
+    <div id="grid-bar" class="grid-bar" hidden><p id="grid-said" role="status"></p><button id="grid-save" type="button" data-icon="download">Save</button><button id="grid-drop" type="button" class="danger" data-icon="trash">Delete</button></div>
   </dialog>
 
   <dialog id="memory-dialog" class="tray" aria-labelledby="memory-title">

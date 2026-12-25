@@ -836,15 +836,41 @@ async function showAllPhotos() {
   button.disabled = false;
   if (user !== owner || !user) return;
   if (!daily) return toast.show("Couldn’t load the photos. Try again.");
-  const shot = (row, at) => ({ path: row.photo_path, day: row.day, name: nameOf(whoSent(row.user_id)), note: row.note, at });
+  const shot = (row, at) => ({ path: row.photo_path, shot: row.photo_path, day: row.day, name: nameOf(whoSent(row.user_id)), own: row.user_id === user.id, note: row.note, at });
   const items = [
     ...daily.map((row) => shot(row, "~")), ...(shots ?? []).map((row) => shot(row, row.taken_at ?? "")),
     ...memories.filter((memory) => !memory.pair_day && memory.date).flatMap((memory) => orderedPhotos(memory).filter((photo) => photo.preview_path)
-      .map((photo) => ({ path: photo.preview_path, day: memory.date, name: nameOf(whoSent(photo.uploaded_by)), title: memory.title, note: photo.note, at: photo.created_at })))
+      .map((photo) => ({ path: photo.preview_path, photo: photo.id, day: memory.date, name: nameOf(whoSent(photo.uploaded_by)), own: photo.uploaded_by === user.id, title: memory.title, note: photo.note, at: photo.created_at })))
   ].sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
-  photoGrid.show({ heading: "All photos", items, address: signedUrl, empty: "No photos yet. Today’s photo starts it." });
+  photoGrid.show({ title: "All photos", items, address: signedUrl, empty: "No photos yet. Today’s photo starts it.", again: showAllPhotos });
 }
 $("all-photos").onclick = () => void showAllPhotos();
+photoGrid.setup({
+  // The whole photo, for saving: an album keeps its original, a day's photo is the file itself.
+  async file(item) {
+    const kept = item.photo ? memories.flatMap((memory) => memory.photos ?? []).find((photo) => photo.id === item.photo) : null;
+    const path = kept?.original_path ?? item.shot ?? item.path;
+    const { data, error } = await originals.download(path).then((result) => result, (failure) => ({ error: failure }));
+    if (error || !data) return null;
+    const name = kept?.filename ?? "us-here-" + item.day + "-" + path.split("/").pop();
+    return new File([data], name, { type: photoTypes[name.split(".").pop().toLowerCase()] ?? data.type });
+  },
+  // Only their own photos come here. Undo brings them back.
+  remove(items, after) {
+    remove({
+      from: null, title: items.length === 1 ? "Delete your photo?" : "Delete " + items.length + " of your photos?", said: items.length === 1 ? "Photo deleted." : items.length + " photos deleted.",
+      text: (items.length === 1 ? "It goes" : "They go") + " away on both phones.",
+      async call(removed) {
+        for (const item of items) {
+          const { error } = await (item.photo ? client.rpc("set_removed", { p_kind: "photo", p_id: item.photo, p_removed: removed }) : client.rpc("set_shot_removed", { p_path: item.shot, p_removed: removed }));
+          if (error) return { error };
+        }
+        return {};
+      },
+      done: async () => { await Promise.all([loadMemories(), refreshToday(), view === "gallery" ? calendar.refresh() : null]); after(); }
+    });
+  }
+});
 const daySheet = $("day-sheet");
 async function openDay(day, mine, theirs) {
   if ([mine, theirs].some((photo) => photo && !photo.more)) {

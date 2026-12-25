@@ -168,8 +168,10 @@ function inPages(box, list, draw, { size = 40, first = size, root = null } = {})
 /* One short message at a time, with an optional undo. */
 const toast = {
   show(text, action, run) {
-    const box = document.getElementById("toast");
+    const box = document.getElementById("toast"), host = document.querySelector("#grid-sheet[open]") ?? document.body;
     clearTimeout(this.timer);
+    // Over the full-screen gallery the note has to be inside it, or the gallery covers it and its Undo can't be tapped.
+    if (box.parentElement !== host) host.append(box);
     box.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
     if (action) {
       const button = Object.assign(document.createElement("button"), { type: "button", textContent: action });
