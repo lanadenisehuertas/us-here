@@ -19,29 +19,51 @@ function createRecords({ changed }) {
 
   async function get(url, signal = AbortSignal.timeout?.(9000)) {
     const reply = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
-    if (!reply.ok) throw new Error("offline");
+    // Apple refuses for a while after about 20 searches in a minute.
+    if (!reply.ok) throw new Error(reply.status === 429 || reply.status === 403 ? "busy" : "offline");
     return reply.json();
   }
   const read = (row) => row?.previewUrl && /^https:\/\/[a-z0-9-]+\.itunes\.apple\.com\//.test(row.previewUrl) ? {
     clip: String(row.trackId), title: String(row.trackName ?? ""), artist: String(row.artistName ?? ""), sound: row.previewUrl, link: row.trackViewUrl ?? "",
     cover: /^https:\/\/[a-z0-9.-]+\.mzstatic\.com\//.test(row.artworkUrl100 ?? "") ? row.artworkUrl100.replace("100x100", "300x300") : ""
   } : null;
-  // The same words give the same songs, so typing back and forth asks Apple only once. Only the newest question is still wanted.
-  const searched = new Map();
-  let asking = null;
-  async function search(words) {
-    const term = words.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 120);
+  // The same words give the same songs, so typing back and forth asks Apple only once. Apple answers about 20 searches a minute
+  // from one phone, and a search it was sent counts even if nobody waits for it any more. So searches go one at a time, a search
+  // that newer words overtook before its turn is skipped, and never more than 18 go in a minute.
+  const searched = new Map(), asked = [], pool = new Map();
+  let line = Promise.resolve(), newest = "";
+  const termOf = (words) => words.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 120);
+  function search(words, now = Date.now) {
+    const term = termOf(words);
+    newest = term;
     if (searched.has(term)) return searched.get(term);
-    asking?.abort();
-    const mine = asking = new AbortController(), late = setTimeout(() => mine.abort(), 9000);
-    try {
-      const { results } = await get("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent(term), mine.signal);
+    const run = line.then(async () => {
+      if (newest !== term) throw new Error("skipped");
+      while (asked.length && asked[0] <= now() - 60000) asked.shift();
+      if (asked.length >= 18) await new Promise((done) => setTimeout(done, asked[0] + 60000 - now()));
+      if (newest !== term) throw new Error("skipped");
+      asked.push(now());
+      const { results } = await get("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent(term));
       const seen = new Set();
       const songs = results.map(read).filter((song) => { const key = song && (song.title + song.artist).toLowerCase(); return song && !seen.has(key) && seen.add(key); }).slice(0, 4);
-      if (searched.size > 40) searched.delete(searched.keys().next().value);
-      searched.set(term, songs);
+      for (const song of results.map(read).filter(Boolean)) { pool.delete(song.clip); pool.set(song.clip, song); }
+      while (pool.size > 200) pool.delete(pool.keys().next().value);
       return songs;
-    } finally { clearTimeout(late); }
+    });
+    line = run.catch(() => {});
+    searched.set(term, run);
+    run.catch(() => searched.delete(term));
+    if (searched.size > 40) searched.delete(searched.keys().next().value);
+    return run;
+  }
+  // Songs already found that fit every typed word, so the list answers each letter at once while Apple is asked.
+  const plain = (text) => text.toLowerCase().replace(/&/g, " and ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  function near(words) {
+    const want = plain(words).split(" ").filter(Boolean);
+    if (!want.length) return [];
+    const fits = [...pool.values()].reverse().filter((song) => { const has = plain(song.title + " " + song.artist).split(" "); return want.every((part) => has.some((word) => word.startsWith(part))); });
+    const seen = new Set();
+    return fits.filter((song) => { const key = (song.title + song.artist).toLowerCase(); return !seen.has(key) && seen.add(key); }).slice(0, 4);
   }
   // Opening the song tray starts the handshake with Apple's catalog and its clips, so the first search and the first clip don't wait for it.
   let warmed = 0;
@@ -132,7 +154,7 @@ function createRecords({ changed }) {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") stop(); });
   addEventListener("pagehide", stop);
   return {
-    match, search, find, play, stop, turn, warm,
+    match, search, near, find, play, stop, turn, warm,
     get state() { return state; },
     song: (id) => known.get(id) ?? null,
     part: () => state.playing && audio.duration ? audio.currentTime / audio.duration : 0,

@@ -1718,7 +1718,7 @@ function offerPhoto(file) {
 /* Songs. The record on Today opens this tray and plays what's on top of the pile. */
 const discs = { today: makeRecord(document.querySelector("#open-song .record")), tray: makeRecord(document.querySelector("#player-disc .record")) };
 const musicField = $("music-link"), musicFinds = $("music-finds");
-let onDeck = null, justSent = "", found = [], picked = null, findTimer = 0, findRun = 0;
+let onDeck = null, justSent = "", found = [], picked = null, findTimer = 0, findRun = 0, foundExact = false;
 const songTitle = (share) => share.title || share.label || (readMusicLink(share.link)?.service ?? "") + " song";
 // Songs open in the app this phone picked in Us: Spotify, unless Apple Music. A song sent from another service opens there as a search for its name,
 // which both apps take straight into the app. Without a name it opens where it came from.
@@ -1792,8 +1792,10 @@ $("player-play").onclick = $("player-disc").onclick = () => { if (onDeck) record
 // Someone types a name or pastes a link. The songs it could be come back with a clip each, and the sender picks.
 function clearFinds() {
   clearTimeout(findTimer);
+  waitingFind = false;
   findRun += 1;
   found = [];
+  foundExact = false;
   picked = null;
   if (String(records.state.id).startsWith("find-")) records.stop();
   musicFinds.removeAttribute("data-stale");
@@ -1818,19 +1820,38 @@ function drawFinds() {
     return row;
   }));
 }
+let waitingFind = false, lastKey = 0, keyGap = 300, burst = 0;
 async function findSongs() {
+  waitingFind = false;
   const text = musicField.value.trim(), run = ++findRun, link = readMusicLink(text);
   if (!link && (/^https?:/i.test(text) || text.length < 3)) return;
   $("music-message").textContent = "Looking…";
-  let songs = [], failed = false;
-  try { songs = link ? await records.match(link) : await records.search(text); } catch { failed = true; }
-  if (run !== findRun || !user) return;
+  let songs = [], failed = "";
+  try { songs = link ? await records.match(link) : await records.search(text); } catch (error) { failed = error.message; }
+  // Newer words came while Apple answered. Its songs may already fit them, and then Apple waits until typing pauses.
+  if (run !== findRun || !user) {
+    if (user && !link && failed !== "skipped" && showNear() >= 2 && waitingFind) { clearTimeout(findTimer); findTimer = setTimeout(findSongs, 650); }
+    return;
+  }
+  if (failed === "skipped") return;
   found = songs;
+  foundExact = true;
   // An Apple Music link says exactly which song it is.
   picked = link?.service === "Apple Music" ? songs[0] ?? null : null;
   drawFinds();
   $("music-message").textContent = songs.length ? (link && !picked ? "Pick the right one, or just send the link." : "")
-    : link ? "Link ready. It opens in " + link.service + "." : failed ? "Couldn’t search. Check your connection, or paste a link." : "Nothing by that name. Try the artist too, or paste a link.";
+    : link ? "Link ready. It opens in " + link.service + "." : failed === "busy" ? "Apple’s search needs a minute. Paste a link, or try again soon."
+    : failed ? "Couldn’t search. Check your connection, or paste a link." : "Nothing by that name. Try the artist too, or paste a link.";
+}
+// Songs found earlier that fit the words typed so far stand in, undimmed, until Apple's answer for these words is in.
+function showNear() {
+  const text = musicField.value.trim(), near = text.length >= 3 && !readMusicLink(text) ? records.near(text) : [];
+  if (!near.length || foundExact && !musicFinds.hasAttribute("data-stale")) return near.length;
+  found = near;
+  foundExact = false;
+  drawFinds();
+  $("music-message").textContent = "";
+  return near.length;
 }
 // The field rises to the top of the tray, so the songs it finds land above the keyboard.
 musicField.addEventListener("focus", () => setTimeout(() => musicField.scrollIntoView({ block: "start", behavior: calmMotion.matches ? "auto" : "smooth" }), 300));
@@ -1846,7 +1867,15 @@ musicField.oninput = () => {
   for (const row of musicFinds.children) row.setAttribute("aria-pressed", "false");
   musicFinds.toggleAttribute("data-stale", musicFinds.childElementCount > 0);
   $("music-message").textContent = "Looking…";
-  findTimer = setTimeout(findSongs, link ? 0 : 260);
+  // Apple is asked when typing pauses, measured by this person's own speed, and later still when songs that fit already show.
+  // Someone who keeps typing still gets an answer about once a second, so songs show up before the name is finished.
+  const near = link ? 0 : showNear(), now = performance.now(), gap = now - lastKey;
+  if (gap < 1500) keyGap = keyGap * .6 + gap * .4;
+  lastKey = now;
+  if (!waitingFind) burst = now;
+  const pause = near >= 2 ? 700 : Math.min(480, Math.max(180, keyGap * 1.3));
+  findTimer = setTimeout(findSongs, link ? 0 : Math.max(0, Math.min(pause, burst + (near >= 2 ? 1600 : 900) - now)));
+  waitingFind = true;
 };
 $("paste-music").onclick = async () => {
   try {
@@ -1866,7 +1895,7 @@ $("music-form").addEventListener("submit", async (event) => {
   if (!user || postingMusic) return;
   // The keyboard's Search key looks the song up at once, and one clear answer is picked for you.
   if (!picked && !readMusicLink(musicField.value) && musicField.value.trim().length >= 3) {
-    if (!found.length || musicFinds.hasAttribute("data-stale")) { clearTimeout(findTimer); await findSongs(); }
+    if (!found.length || !foundExact || musicFinds.hasAttribute("data-stale")) { clearTimeout(findTimer); await findSongs(); }
     if (found.length === 1) { picked = found[0]; drawFinds(); }
     if (!picked) return;
     if (!user || postingMusic) return;
