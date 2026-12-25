@@ -179,7 +179,8 @@ h2{font-size:clamp(2.6rem,5.4vw,5rem)}
 .grass{fill:color-mix(in srgb,var(--land) 74%,var(--tree));pointer-events:none}.front{fill:color-mix(in srgb,var(--land) 52%,var(--tree))}
 .bed .grass{animation-duration:5.2s;animation-direction:alternate-reverse}
 .plant[role=button]{cursor:pointer;outline-offset:2px}
-.grown .grown{transform-origin:50% 100%}
+/* A plant's base is the 0 0 of its own drawing, so it grows from its spot. 50% 100% was the corner of the whole bed, so it slid in sideways. */
+.grown .grown{transform-origin:0 0}
 @keyframes sway{from{transform:skewX(-.7deg)}to{transform:skewX(.9deg)}}
 
 /* Night: the door is shut */

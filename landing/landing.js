@@ -212,12 +212,28 @@ const easeOut = "cubic-bezier(.23,1,.32,1)";
       const keep = (held) => {
         feel.play("bloom");
         kinds[n] = "kept";
-        plantBed();
-        // The sprout is gone, so the keyboard goes on to the next one.
+        // Only this plant changes. Drawing the whole bed again started every other plant's sway over, so the whole garden jumped.
+        for (const name of ["tabindex", "role", "aria-label"]) plant.removeAttribute(name);
+        plant.onkeydown = plant.onclick = null;
+        const grown = plant.querySelector(".grown");
+        grown.innerHTML = worlds.plant("kept", [color.me, color.them], n);
+        // The sprout is gone, so the keyboard goes on to the next one. A finger leaves nothing focused: Safari would keep the flower focused.
         if (held) (all(".plant[role=button]", bed).find((one) => Number(one.dataset.n) > n) ?? bed.querySelector(".plant[role=button]"))?.focus({ preventScroll: true });
-        move(bed.querySelector('[data-n="' + n + '"] .grown'), [{ transform: "scale(.7,.3)" }, { transform: "scale(.94,1.16)", offset: .45 }, { transform: "scale(1.03,.96)", offset: .72 }, { transform: "none" }], { duration: 780 });
+        else if (document.activeElement === plant) plant.blur();
+        bloom(grown);
       };
     }
+  }
+
+  // It opens the way a kept promise opens in the app: the stem springs up from its own spot on the ground and the shade under it spreads,
+  // then the petals unfold from the middle, one after another, and the heart comes last.
+  function bloom(grown) {
+    const spring = "cubic-bezier(.3,1.3,.5,1)";
+    move(grown, [{ transform: "scale(1.1,.4)" }, { transform: "none" }], { duration: 460, easing: spring });
+    const shade = grown.querySelector(".under"), heart = grown.querySelector(".heartwood");
+    if (shade) move(shade, [{ transform: "scale(1.7,1.4)" }, { transform: "none" }], { duration: 420 });
+    grown.querySelectorAll(".petal").forEach((petal, i) => move(petal, [{ transform: "scale(0)" }, { transform: "none" }], { duration: 340, delay: 60 + (i % 6) * 28 + (i > 5 ? 70 : 0), easing: spring, fill: "backwards" }));
+    if (heart) move(heart, [{ transform: "scale(0)" }, { transform: "none" }], { duration: 280, delay: 300, easing: spring, fill: "backwards" });
   }
 
   /* Night. The code types itself in when the night arrives, and the four steps follow it. */
