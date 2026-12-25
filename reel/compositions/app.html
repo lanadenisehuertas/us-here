@@ -1,0 +1,46 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #cdb4f0; }
+  </style>
+  <div id="root" data-composition-id="app" data-width="1080" data-height="1920">
+    <div id="app-stage" class="stage" data-layout-ignore>
+      <div id="app-pane" class="pane"><div id="app-lens" class="screen">
+        <div class="glass">
+          <video id="app-open" class="clip" src="assets/clips/open.mp4" data-start="0" data-duration="0.6" data-media-start="0.03" data-track-index="1" muted playsinline></video>
+          <video id="app-photo" class="clip" src="assets/clips/photo.mp4" data-start="0.6" data-duration="2.4" data-media-start="0.1" data-track-index="1" muted playsinline></video>
+          <video id="app-note" class="clip" src="assets/clips/note.mp4" data-start="3" data-duration="1.8" data-media-start="0.1" data-track-index="1" muted playsinline></video>
+          <video id="app-song" class="clip" src="assets/clips/song.mp4" data-start="4.8" data-duration="1.2" data-media-start="0.2" data-track-index="1" muted playsinline></video>
+          <video id="app-plan" class="clip" src="assets/clips/plan.mp4" data-start="6" data-duration="1.8" data-media-start="0.2" data-track-index="1" muted playsinline></video>
+        </div>
+        <div id="app-touch" class="touch"></div>
+      </div></div>
+    </div>
+  </div>
+  <script>
+    {
+      const { seg, spring, along, mix, ease } = Film, stage = document.getElementById("app-stage"), pane = document.getElementById("app-pane"), lens = document.getElementById("app-lens"), dot = document.getElementById("app-touch");
+      const day = Film.land(stage, "day", { bottom: -60 }), dawn = Film.land(stage, "dawn", { bottom: -60 }), dusk = Film.land(stage, "dusk", { bottom: -60 }), home = Film.land(stage, "home", { bottom: 980 });
+      const skies = [[home, 0], [day, .6], [dawn, 3], [dusk, 4.8], [day, 6]];
+      day.sky.innerHTML = Film.cloud(190, 520, 1.1) + Film.cloud(930, 330, .9);
+      const puffs = [...day.sky.querySelectorAll(".puff")];
+      // Taps as the capture wrote them down: seconds into the clip, then the place on the screen.
+      const taps = [[.72, 265, 529], [3 + 1.02, 195, 634], [6 + .93, 195, 692]];
+      const cuts = [.6, 3, 4.8, 6];
+      Film.scene("app", 7.8, (t) => {
+        let shown = home;
+        for (const [one, at] of skies) if (t >= at) shown = one;
+        for (const one of [day, dawn, dusk, home]) { one.box.style.display = one === shown ? "" : "none"; one.drift(t * 3); }
+        puffs.forEach((one, n) => Film.place(one, +one.dataset.x + t * (n ? -9 : 12), +one.dataset.y, +one.dataset.s));
+        // Each cut lands with a small bounce of the screen.
+        const last = cuts.filter((at) => t >= at).pop(), pop = last === undefined ? 0 : 1 - spring(t, last - .02, .34, .55);
+        const z = along(t, [[0, 2.031], [.6, 2.031], [1.0, 2.31], [1.9, 2.31], [2.4, 2.39], [2.999, 2.4], [3, 2.33], [3.35, 2.38], [4.799, 2.4], [4.8, 2.32], [5.1, 2.37], [5.999, 2.4], [6, 2.33], [7.0, 2.33], [7.4, 2.38], [7.8, 2.4]]);
+        const y = along(t, [[0, 0], [.6, 0], [1.0, 326], [2.999, 326], [3, 480], [3.35, 545], [4.1, 545], [4.4, 440], [4.799, 436], [4.8, 330], [5.999, 334], [6, 380], [6.4, 400], [6.7, 560], [7.0, 560], [7.35, 316], [7.8, 316]]);
+        // The icon's opening hands over here: the same box, which then grows into place.
+        const k = seg(t, .3, .6, ease.both), win = { x: mix(144, 90, k), y: mix(654, 352, k), w: mix(792, 900, k), h: mix(1543.4, 1490, k), round: mix(78, 84, k) };
+        pane.style.backgroundColor = Film.tint(tones(Film.cast.her.color).sheet, -.012);
+        Film.camera(pane, lens, win, Math.max(z, win.w / 390), 195, y, { past: t >= 3 && t < 4.8 || t >= 6 && t < 7.05 ? 120 : 0, s: 1 - pop * .05, r: pop * (last === 3 || last === 6 ? -1.6 : 1.6) });
+        Film.finger(dot, t, taps);
+      });
+    }
+  </script>
+</template>

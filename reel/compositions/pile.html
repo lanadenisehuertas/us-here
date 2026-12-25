@@ -1,0 +1,97 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #3a2c7d; }
+    #pile-screen { position: absolute; left: 130px; top: 640px; width: 820px; height: 1600px; border-radius: 92px; overflow: hidden; background: #b9a6ef; box-shadow: inset 0 0 0 14px #2a1140; }
+    #pile-open { position: absolute; left: 0; top: 0; overflow: hidden; background: var(--him); }
+    #pile-open img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+  </style>
+  <div id="root" data-composition-id="pile" data-width="1080" data-height="1920">
+    <div id="pile-stage" class="stage" data-layout-ignore>
+      <svg id="pile-behind" viewBox="0 0 1080 1920"></svg>
+      <div id="pile-screen"></div>
+      <svg id="pile-front" viewBox="0 0 1080 1920"></svg>
+      <div id="pile-open"><img id="pile-icon" src="assets/icon.png" alt="" /><img id="pile-splash" src="assets/stills/splash.png" alt="" /></div>
+    </div>
+  </div>
+  <script>
+    {
+      const { seg, spring, along, wave, blinks, mix, clamp, ease, chance } = Film, long = 9.6;
+      const stage = document.getElementById("pile-stage"), behind = document.getElementById("pile-behind"), front = document.getElementById("pile-front"), screen = document.getElementById("pile-screen"), open = document.getElementById("pile-open"), splash = document.getElementById("pile-splash"), icon1 = document.getElementById("pile-icon");
+      const world = Film.land(stage, "home", { bottom: 980 });
+      const him = Film.person(behind, "him"), her = Film.person(behind, "her");
+      // Made-up apps, one color and one plain sign each.
+      const kinds = [["camera", "#9cc7f2"], ["note", "#fbcb55"], ["gallery", "#ff9fbf"], ["music", "#a9dcc6"], ["count", "#ff8f8f"], ["promises", "#fffaf4"], ["image", "#c3b1f2"], ["letters", "#7cc0f0"], ["pin", "#f9b3a0"], ["bell", "#fbe7a1"], ["smile", "#a8e2c8"], ["lock", "#ffb3d1"]];
+      const sign = (kind) => kind === "count" ? '<text x="0" y="17" text-anchor="middle" font-family="Gabarito" font-weight="800" font-size="52" fill="#2a1140">365</text>'
+        : kind === "promises" || kind === "gallery" ? '<g transform="translate(-41 -41) scale(3.4)" fill="#2a1140">' + navGlyphs[kind] + "</g>" : '<g transform="translate(-41 -41) scale(3.4)" fill="none" stroke="#2a1140" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + paths[kind] + "</g>";
+      const tile = (n) => { const [kind, color] = kinds[n % kinds.length], many = [3, 0, 12, 99, 0, 7, 1, 24, 0, 5, 0, 48][n % 12]; return '<rect x="-75" y="-75" width="150" height="150" rx="38" fill="' + color + '"/><path d="M-75 37v0a38 38 0 0 0 38 38h74a38 38 0 0 0 38-38v0Z" fill="#1c0d2b" opacity=".07"/>' + sign(kind) + (many ? '<g transform="translate(66 -66)"><rect x="' + (many > 9 ? -36 : -26) + '" y="-26" width="' + (many > 9 ? 72 : 52) + '" height="52" rx="26" fill="#d8443c"/><text y="12" text-anchor="middle" font-family="Gabarito" font-weight="800" font-size="34" fill="#fff">' + many + "</text></g>" : ""); };
+      const add = (markup) => { const g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.innerHTML = markup; front.append(g); return g; };
+      const goal = [540, 700], all = [];
+      // Sixteen find a proper place on the screen. The rest just keep coming.
+      for (let n = 0; n < 16; n += 1) all.push({ g: add(tile(n)), x: 234 + n % 4 * 204, y: 800 + Math.floor(n / 4) * 206, r: 0, at: .12 + 1.15 * (1 - (1 - n / 16) ** 1.7), neat: true });
+      const rows = 8, wide = 7;
+      for (let row = 0; row < rows; row += 1) for (let n = 0; n < wide; n += 1) {
+        const k = row * wide + n, seed = k + 40, order = k + chance(seed) * 6;
+        all.push({ g: add(tile(k * 5 + 3)), x: 60 + n * 160 + (row % 2) * 60 - 20 + (chance(seed + 1) - .5) * 50, y: 1850 - row * 152 + (chance(seed + 2) - .5) * 44 + Math.abs(n - 3) * (row > 5 ? 26 : 0), r: (chance(seed + 3) - .5) * 64, at: 1.35 + 1.7 * (order / (rows * wide + 6)) ** .8, neat: false });
+      }
+      const arms = add('<path class="a1" fill="none" stroke="' + INK + '" stroke-width="26" stroke-linecap="round"/><path class="a2" fill="none" stroke="' + INK + '" stroke-width="26" stroke-linecap="round"/><g class="h1">' + Film.hand() + '</g><g class="h2">' + Film.hand() + "</g>");
+      const grips = [170, 480, 610, 900].map((x) => ({ x, g: (() => { const g = add(Film.hand()); return g; })() }));
+      const [a1, a2, h1, h2] = ["a1", "a2", "h1", "h2"].map((name) => arms.querySelector("." + name));
+
+      const land = 4.82, suck = 7.2, grown = 8.62;
+      Film.scene("pile", long, (t) => {
+        world.drift(0);
+        const thump = t > land ? Math.exp(-(t - land) * 9) * Math.cos((t - land) * 34) : 0, load = seg(t, 1.5, 1.6, ease.both), calm = seg(t, suck + .1, 1.1, ease.both);
+        // Icons
+        all.forEach((one, n) => {
+          let { x, y, r } = one, s = 1;
+          if (one.neat) s = spring(t, one.at, .42, .62);
+          else {
+            const k = clamp((t - one.at) / .42), hit = t - one.at - .42;
+            y = mix(-160 - chance(n) * 300, y, k * k) - (hit > 0 ? Math.abs(Math.sin(hit * 15)) * 26 * Math.exp(-hit * 9) : 0);
+            r += (1 - k) * (chance(n + 9) - .5) * 160;
+          }
+          const far = Math.hypot(x - goal[0], y - goal[1]);
+          y -= Math.max(0, thump) * 40 * clamp(1.4 - far / 500) * (one.neat ? .4 : 1);
+          if (t > 5.98 && t < 7.2) x += Math.sin(t * 60 + n) * 1.5 * (1 - seg(t, 6.0, .5));
+          // Down the drain, the nearest ones first.
+          const go = seg(t, suck + clamp(far / 1300) * .62, .5, ease.in);
+          if (go > 0) { const turn = go * 2.1, dx = (x - goal[0]) * (1 - go), dy = (y - goal[1]) * (1 - go); x = goal[0] + dx * Math.cos(turn) - dy * Math.sin(turn); y = goal[1] + dx * Math.sin(turn) + dy * Math.cos(turn); r += go * 260; s *= 1 - go * .86; }
+          one.g.setAttribute("visibility", s <= .01 || go >= 1 || !one.neat && t < one.at ? "hidden" : "visible");
+          Film.place(one.g, x, y, s, r);
+        });
+        // The two of them behind the phone, higher with every app.
+        // Once the app is open they duck away behind it.
+        const duck = seg(t, 9.06, .3, ease.both), y1 = 556 - load * 26 + calm * 10 + duck * 330, bob = thump * 26, reveal = seg(t, land, .2);
+        // He sees one more app, stays quite calm, and then looks at her.
+        const hisLook = along(t, [[0, [0, 1]], [1.2, [0, 1]]].map(([a, [x]]) => [a, x]).concat([[1.5, -.3], [1.9, .5], [2.4, 0], [3.0, .1], [3.25, .9], [4.7, .9], [4.95, .55], [5.35, .55], [5.55, 1.05], [7.1, 1.05], [7.3, .6]]));
+        const hisDown = along(t, [[0, 1], [1.4, 1], [1.7, -.9], [2.5, .8], [3.0, 1], [3.25, .1], [4.7, -.3], [4.95, .8], [5.35, .8], [5.55, .05], [7.1, .1], [7.3, .9]]);
+        him.set({ x: 306, y: y1 + 8 - bob - spring(t, land, .4, .7) * 0, s: 1.98, tilt: along(t, [[0, 0], [2.8, -3], [3.2, 4], [5.35, 0], [5.6, 7], [7.1, 7], [7.5, 0]]), look: [hisLook, hisDown], lid: blinks(t, [.9, 3.7, 5.42], along(t, [[0, .3], [1.3, .3], [1.6, 0], [4.9, 0], [5.3, .02], [5.6, .5], [7.1, .5], [7.3, 0]])), say: t < 1.4 ? "small" : t < 2.9 ? "wobble" : t < 4.95 ? "flat" : t < 7.35 ? "flat" : "", talk: t > 7.5 && t < 8.2 ? .6 : 0 });
+        const plead = t > 6 && t < 7.15, chat = plead ? .35 + .5 * Math.abs(Math.sin(t * 15)) : 0;
+        // She gives it a think, looks at us and is very proud of the idea. Then she sees his face.
+        her.set({ x: 774, y: y1 - bob + (plead ? Math.sin(t * 21) * 7 - 20 : 0) - seg(t, 4.3, .2) * 14 + reveal * 14, s: 1.94, tilt: along(t, [[0, 0], [2.8, 4], [3.2, -6], [4.5, -6], [4.75, 5], [5.5, 5], [5.9, -4], [7.1, 4], [7.4, 0]]) + (plead ? Math.sin(t * 11) * 5 : 0), look: [along(t, [[0, 0], [1.5, .4], [1.9, -.5], [2.6, 0], [3.1, .1], [4.4, 0], [4.8, -.7], [5.5, -.7], [5.75, -1.1], [7.1, -.9], [7.3, -.5]]), along(t, [[0, 1], [1.5, 1], [1.8, -.9], [2.6, .9], [3.1, 0], [4.4, 0], [4.8, .9], [5.5, .9], [5.75, .1], [7.1, 0], [7.3, .9]])], lid: blinks(t, [1.1, 3.4, 4.0, 5.7], along(t, [[0, .3], [1.3, .3], [1.6, 0], [3.3, 0], [3.5, .5], [4.2, .5], [4.4, 0]])), say: t < 1.4 ? "small" : t < 2.9 ? "wobble" : t < 5.72 ? "" : t < 7.2 ? "frown" : "", talk: chat });
+        grips.forEach(({ g, x }, n) => { const away = n > 1 && t > 5.95 && t < 7.2; g.setAttribute("visibility", away ? "hidden" : "visible"); Film.place(g, x, 636 - bob * .2 + duck * 90, 1.75 * (1 - duck)); });
+        arms.setAttribute("visibility", t > 5.95 && t < 7.2 ? "visible" : "hidden");
+        const rise = seg(t, 5.95, .16) * (1 - seg(t, 7.04, .16)), w1 = Math.sin(t * 26) * 34, w2 = Math.sin(t * 26 + 1.4) * 34;
+        const p1 = [606 + w1, 640 - rise * 190], p2 = [962 + w2, 640 - rise * 210];
+        a1.setAttribute("d", Film.arm(640, 690, p1[0], p1[1], 40)); a2.setAttribute("d", Film.arm(920, 690, p2[0], p2[1], -40));
+        Film.place(h1, p1[0], p1[1] - 6, 1.9, 180 + w1 * .5); Film.place(h2, p2[0], p2[1] - 6, 1.9, 180 + w2 * .5);
+        // One more app. It eats all the others and then opens.
+        const fall = clamp((t - (land - .3)) / .3), k = seg(t, grown, .42, ease.both), after = t - land;
+        const full = [130 + 14, 654, 792, 1543.4], gulp = t > suck + .15 && t < 8.35 ? Math.sin(t * 38) * .05 + .1 * seg(t, suck, .9) : 0, flat = after > 0 ? .3 * Math.exp(-after * 9) * Math.cos(after * 30) : 0;
+        const size = 300 * (1 + gulp - .16 * (t > 8.36 ? Math.exp(-(t - 8.36) * 9) * Math.cos((t - 8.36) * 30) : 0)), sx = 1 + flat, sy = 1 - flat, y = mix(-400, goal[1], fall * fall), w = size * sx, h = size * sy;
+        const box = [mix(goal[0] - w / 2, full[0], k), mix(y + 150 - h, full[1], k), mix(w, full[2], k), mix(h, full[3], k)];
+        open.style.visibility = t > land - .32 ? "visible" : "hidden";
+        open.style.left = "0"; open.style.top = "0";
+        open.style.width = box[2].toFixed(1) + "px"; open.style.height = box[3].toFixed(1) + "px";
+        open.style.transform = "translate(" + box[0].toFixed(1) + "px," + box[1].toFixed(1) + "px)";
+        open.style.borderRadius = mix(68, 78, k).toFixed(1) + "px";
+        open.style.boxShadow = "0 0 0 " + mix(12, 0, k).toFixed(1) + "px #fffaf4";
+        splash.style.opacity = seg(t, grown + .06, .1, ease.line).toFixed(3);
+        // A small push in on the punchline.
+        const near = seg(t, land - .1, .3) * .07 - seg(t, 5.9, .3) * .07 + thump * .012;
+        stage.style.transformOrigin = "540px 640px";
+        stage.style.transform = "translateY(" + (thump * 12).toFixed(1) + "px) scale(" + (1 + near).toFixed(4) + ")";
+      });
+    }
+  </script>
+</template>

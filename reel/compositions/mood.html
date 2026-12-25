@@ -1,0 +1,37 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #3a2c7d; }
+  </style>
+  <div id="root" data-composition-id="mood" data-width="1080" data-height="1920">
+    <div id="mood-stage" class="stage" data-layout-ignore>
+      <div id="mood-pane" class="pane"><div id="mood-lens" class="screen">
+        <div class="glass"><video id="mood-clip" class="clip" src="assets/clips/mood.mp4" data-start="0" data-duration="4.8" data-media-start="0" data-track-index="1" muted playsinline></video></div>
+        <div id="mood-touch" class="touch"></div>
+      </div></div>
+      <svg id="mood-front" viewBox="0 0 1080 1920"></svg>
+    </div>
+  </div>
+  <script>
+    {
+      const { seg, spring, along, wave, blinks, mix, ease } = Film, find = (id) => document.getElementById(id), stage = find("mood-stage"), pane = find("mood-pane"), lens = find("mood-lens"), dot = find("mood-touch"), front = find("mood-front");
+      const world = Film.land(stage, "home", { bottom: -40 }), him = Film.person(front, "him");
+      // The same little guy, for real: under the blanket, with the same face.
+      const blanket = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      blanket.innerHTML = '<path fill="' + Film.tint(Film.cast.him.color, -.18) + '" d="M-560 420C-440 60 -300 -150 -60 -160S330 -120 420 60V700H-560Z"/><path fill="' + Film.cast.him.color + '" d="M-560 470C-420 130 -280 -76 -40 -80S330 -50 420 130V700H-560Z"/><g transform="translate(-86 -92) scale(2)">' + Film.hand() + '</g><g transform="translate(96 -88) scale(2)">' + Film.hand() + "</g>";
+      front.append(blanket);
+      Film.scene("mood", 4.8, (t) => {
+        world.drift(t * 2);
+        const z = along(t, [[0, 2.31], [.4, 2.33], [.9, 2.33], [1.35, 2.42], [1.8, 3.1], [2.5, 3.2], [2.95, 2.5], [3.35, 3.1], [3.7, 3.16], [4.15, 2.6], [4.8, 2.64]]);
+        const x = along(t, [[0, 195], [.4, 195], [.9, 195], [1.35, 185], [1.8, 118], [2.5, 114], [2.95, 195], [3.35, 128], [3.7, 126], [4.15, 166], [4.8, 166]]);
+        const y = along(t, [[0, 400], [.4, 440], [.9, 530], [1.35, 550], [1.8, 612], [2.5, 616], [2.95, 420], [3.35, 330], [3.7, 330], [4.15, 330], [4.8, 330]]);
+        pane.style.backgroundColor = Film.tint(tones(Film.cast.him.color).sheet, -.012);
+        Film.camera(pane, lens, { x: 90, y: 352, w: 900, h: 1490 }, z, x, y, { past: t > .7 && t < 2.86 ? 160 : 0 });
+        Film.finger(dot, t, [[.467, 339, 529], [1.7, 75, 655], [2.83, 359, 310]]);
+        const up = spring(t, 3.62, .62, .45), nod = Math.max(0, wave(t - 3.9, 1.6)) * 9, drop = mix(760, 0, up);
+        him.set({ x: 724, y: 1236 + drop + nod, s: 2.75, tilt: 9 + wave(t, 2.4) * 2.5, look: [-.5, .3], lid: blinks(t, [4.32], .52), say: "small" });
+        blanket.setAttribute("transform", "translate(724 " + (1622 + drop + wave(t, 2.4) * 5).toFixed(1) + ")");
+        front.style.visibility = t < 3.6 ? "hidden" : "visible";
+      });
+    }
+  </script>
+</template>

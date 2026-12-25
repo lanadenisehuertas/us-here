@@ -1,0 +1,81 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #cdb4f0; }
+    .home-phone { position: absolute; left: 0; top: 0; width: 390px; height: 760px; transform-origin: 0 0; }
+    .home-phone .wall { position: absolute; inset: 0; overflow: hidden; border-radius: 40px; background: #2a1140; box-shadow: 0 0 0 7px #2a1140; }
+    .home-phone .wall > svg { position: absolute; inset: 0; width: 390px; height: 760px; }
+    .home-phone .bar { position: absolute; left: 30px; top: 16px; font: 800 17px Gabarito; color: #2a1140; }
+    .home-phone .bars { position: absolute; right: 28px; top: 19px; width: 24px; height: 12px; border-radius: 4px; background: #2a1140; }
+    .home-slot { position: absolute; left: 26px; top: 62px; width: 338px; height: 158px; }
+    .home-slot img { position: absolute; inset: 0; width: 338px; height: 158px; border-radius: 26px; }
+    .home-keys { position: absolute; left: 26px; top: 240px; width: 338px; display: flex; justify-content: space-between; }
+    .home-keys img { width: 58px; height: 58px; border-radius: 17px; }
+    .home-app { position: absolute; width: 60px; height: 60px; border-radius: 17px; background: #fffaf4; opacity: .62; }
+    .home-us { position: absolute; left: 26px; top: 326px; width: 60px; height: 60px; border-radius: 17px; }
+    .home-dock { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 88px; border-radius: 30px; background: #fffaf4; opacity: .34; }
+    #home-close { position: absolute; left: 0; top: 0; width: 390px; height: 760px; overflow: hidden; transform-origin: 0 0; }
+    #home-close img { position: absolute; left: 0; top: 0; width: 390px; }
+  </style>
+  <div id="root" data-composition-id="home" data-width="1080" data-height="1920">
+    <div id="home-stage" class="stage" data-layout-ignore>
+      <svg id="home-behind" viewBox="0 0 1080 1920"></svg>
+      <div id="home-hers" class="home-phone"></div>
+      <div id="home-his" class="home-phone"></div>
+      <svg id="home-front" viewBox="0 0 1080 1920"></svg>
+    </div>
+  </div>
+  <script>
+    {
+      const { seg, spring, along, wave, blinks, mix, clamp, ease } = Film, find = (id) => document.getElementById(id);
+      const stage = find("home-stage"), world = Film.land(stage, "dusk", { bottom: -40 });
+      // Four looks in one place. The app keeps one look per person, so they take turns here.
+      const looks = [["his-daily", .84], ["his-letter", 2.1], ["his-mixtape", 3.0], ["his-next", 3.6], ["his-letter", 4.2]];
+      const fill = (host, who, pictures) => {
+        const c = Film.palette("dusk", who === "his" ? Film.cast.her.color : Film.cast.him.color, who === "his" ? Film.cast.him.color : Film.cast.her.color);
+        const dots = [[116, 326], [206, 326], [304, 326], [26, 414], [116, 414], [206, 414], [304, 414]].map(([x, y]) => '<i class="home-app" style="left:' + x + "px;top:" + y + 'px"></i>').join("");
+        host.innerHTML = '<div class="wall"><svg viewBox="0 0 390 760"><path fill="' + c.sky + '" d="M0 0h390v760H0z"/><circle cx="300" cy="446" r="46" fill="' + c.sunlight + '"/><path fill="' + c.far + '" d="M0 540 70 470 130 520 210 430 290 520 340 480 390 530V760H0Z"/><path fill="' + c.mid + '" d="M0 580Q90 510 190 566T390 540V760H0Z"/><path fill="' + c.land + '" d="M0 660Q120 590 230 640T390 620V760H0Z"/></svg><b class="bar">9:41</b><i class="bars"></i><div class="home-dock"></div>' +
+          dots + [26, 119, 211, 304].map((x) => '<i class="home-app" style="left:' + x + 'px;top:672px;opacity:.9"></i>').join("") + '<img class="home-us" src="assets/icon.png" alt="">' +
+          '<div class="home-keys">' + ["photo", "note", "song", "date", "ask"].map((kind) => '<img src="assets/stills/' + (who === "his" ? "his-" : "her-") + kind + '.png" alt="">').join("") + '</div><div class="home-slot">' + pictures.map((name) => '<img src="assets/stills/' + name + '.png" alt="">').join("") + "</div></div>";
+        return { host, slot: host.querySelector(".home-slot"), shots: [...host.querySelectorAll(".home-slot img")], keys: [...host.querySelectorAll(".home-keys img")], us: host.querySelector(".home-us"), apps: [...host.querySelectorAll(".home-app")] };
+      };
+      const his = fill(find("home-his"), "his", looks.map(([name]) => name)), hers = fill(find("home-hers"), "her", ["her-dots"]);
+      const close = Film.node('<div id="home-close"><img src="assets/stills/today-him.png" alt=""></div>');
+      his.host.querySelector(".wall").append(close);
+      const behind = find("home-behind"), front = find("home-front"), him = Film.person(behind, "him"), her = Film.person(behind, "her");
+      const grips = [0, 1, 2, 3].map(() => { const g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.innerHTML = Film.hand(); front.append(g); return g; });
+      Film.scene("home", 6, (t) => {
+        world.drift(t * 2);
+        // The app shrinks back into its icon.
+        const k = seg(t, .34, .46, ease.both), box = [mix(0, 26, k), mix(0, 326, k), mix(390, 60, k), mix(760, 60, k)];
+        close.style.width = box[2].toFixed(2) + "px"; close.style.height = box[3].toFixed(2) + "px";
+        close.style.transform = "translate(" + box[0].toFixed(2) + "px," + (box[1] - Math.sin(k * Math.PI) * 30).toFixed(2) + "px)";
+        close.style.borderRadius = mix(40, 17, k).toFixed(1) + "px";
+        close.firstElementChild.style.width = box[2].toFixed(2) + "px";
+        close.style.opacity = (1 - seg(t, .7, .1, ease.line)).toFixed(3);
+        const us = t > .78 ? 1 + .16 * Math.exp(-(t - .78) * 9) * Math.cos((t - .78) * 26) : 1;
+        his.us.style.transform = "scale(" + us.toFixed(4) + ")";
+        let now = 0;
+        looks.forEach(([, at], n) => { if (t >= at) now = n; });
+        his.shots.forEach((one, n) => { one.style.opacity = n === now ? 1 : 0; });
+        const came = spring(t, .84, .44, .6), hit = t - looks[now][1], bump = now ? .055 * Math.exp(-hit * 10) * Math.cos(hit * 26) : 0;
+        his.slot.style.transform = "scale(" + (came * (1 + bump)).toFixed(4) + ")";
+        his.keys.forEach((one, n) => { one.style.transform = "scale(" + spring(t, 1.02 + n * .06, .36, .6).toFixed(4) + ")"; });
+        // Close to the widget for the changes, then both phones side by side.
+        const near = seg(t, 1.8, .5, ease.both), apart = seg(t, 4.2, .5, ease.both);
+        const z = mix(mix(1.86, 2.62, near) + seg(t, 2.2, 2, ease.line) * .1, 1.2, apart), fy = mix(mix(300, 176, near), 0, apart), top = mix(mix(960, 850, near), 700, apart), x = mix(540, 280, apart);
+        const sway = wave(t, 2.4) * apart;
+        find("home-his").style.transform = "translate(" + (x - 195 * z).toFixed(2) + "px," + (top - fy * z + sway * 5).toFixed(2) + "px) rotate(" + (-2.4 * apart).toFixed(2) + "deg) scale(" + z.toFixed(4) + ")";
+        const come = spring(t, 4.24, .5, .4), hx = mix(1500, 802, come);
+        find("home-hers").style.transform = "translate(" + (hx - 195 * 1.2).toFixed(2) + "px," + (704 - sway * 5).toFixed(2) + "px) rotate(2.4deg) scale(1.2)";
+        find("home-hers").style.visibility = t < 4.2 ? "hidden" : "visible";
+        hers.shots[0].style.transform = "scale(" + (1 + .05 * Math.exp(-Math.max(0, t - 4.6) * 9) * Math.cos((t - 4.6) * 26) * (t > 4.6 ? 1 : 0)).toFixed(4) + ")";
+        // They look over the top at their own, then at each other's, very pleased.
+        const up = spring(t, 4.42, .5, .5), swap = seg(t, 5.05, .2, ease.both) - seg(t, 5.6, .2, ease.both);
+        him.group.setAttribute("visibility", up > 0 ? "visible" : "hidden"); her.group.setAttribute("visibility", up > 0 ? "visible" : "hidden");
+        him.set({ x: 292, y: mix(980, 610, up) + sway * 5, s: 1.95, tilt: swap * 6 - 2, look: [swap * 1, 1 - swap * .5], lid: blinks(t, [4.95, 5.7], .06) });
+        her.set({ x: 790, y: mix(990, 618, up) - sway * 5, s: 1.9, tilt: swap * -6 + 2, look: [swap * -1, 1 - swap * .5], lid: blinks(t, [5.02, 5.76], .06) });
+        [[108, 712, -2], [448, 700, -2], [632, 700, 2], [972, 714, 2]].forEach(([gx, gy, r], n) => { grips[n].setAttribute("visibility", up > .5 ? "visible" : "hidden"); Film.place(grips[n], gx, gy + (n < 2 ? 1 : -1) * sway * 5 - 6, 1.7 * clamp(up), r); });
+      });
+    }
+  </script>
+</template>

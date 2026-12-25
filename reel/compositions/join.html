@@ -1,0 +1,48 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #cdb4f0; }
+    #join-chat { position: absolute; inset: 0; background: #efe3fb; }
+    #join-chat .top { position: absolute; left: 0; right: 0; top: 0; height: 92px; background: #fffaf4; }
+    #join-chat .who { position: absolute; left: 24px; top: 20px; width: 58px; height: 58px; }
+    #join-chat .name { position: absolute; left: 94px; top: 24px; width: 150px; height: 15px; border-radius: 9px; background: #2a1140; opacity: .8; }
+    #join-chat .sub { position: absolute; left: 94px; top: 50px; width: 92px; height: 11px; border-radius: 9px; background: #2a1140; opacity: .25; }
+    #join-chat .old { position: absolute; height: 40px; border-radius: 20px; background: #fffaf4; opacity: .75; }
+    #join-bubble { position: absolute; left: 24px; top: 238px; width: 318px; padding: 18px 20px 16px; border-radius: 28px 28px 28px 8px; background: var(--her); font: 700 21px/1.28 Gabarito; color: var(--her-ink); transform-origin: 0 100%; }
+    #join-link { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 12px; border-radius: 20px; background: #fffaf4; color: #2a1140; font: 800 23px/1 Gabarito; letter-spacing: -.03em; }
+    #join-link img { width: 54px; height: 54px; border-radius: 15px; }
+  </style>
+  <div id="root" data-composition-id="join" data-width="1080" data-height="1920">
+    <div id="join-stage" class="stage" data-layout-ignore>
+      <div id="join-pane" class="pane"><div id="join-lens" class="screen">
+        <div class="glass">
+          <video id="join-code-clip" class="clip" src="assets/clips/join.mp4" data-start="1.5" data-duration="1.5" data-media-start="0.75" data-track-index="1" muted playsinline></video>
+          <video id="join-widget-clip" class="clip" src="assets/clips/widgets.mp4" data-start="3" data-duration="1.8" data-media-start="0" data-track-index="1" muted playsinline></video>
+          <div id="join-chat">
+            <div class="top"><div id="join-who" class="who"></div><i class="name"></i><i class="sub"></i></div>
+            <i class="old" style="left:24px;top:124px;width:190px"></i><i class="old" style="right:24px;top:176px;width:150px;background:var(--him)"></i>
+            <div id="join-bubble"><span>Come be the other half of our app. The code is K7QM&nbsp;2XPA. It works for a week.</span><div id="join-link"><img src="assets/icon.png" alt="" />us, here</div></div>
+          </div>
+        </div>
+        <div id="join-touch" class="touch"></div>
+      </div></div>
+    </div>
+  </div>
+  <script>
+    {
+      const { seg, spring, along, mix, ease } = Film, find = (id) => document.getElementById(id), stage = find("join-stage"), pane = find("join-pane"), lens = find("join-lens"), dot = find("join-touch"), bubble = find("join-bubble"), chat = find("join-chat"), link = find("join-link");
+      find("join-who").innerHTML = headIcon(Film.cast.her);
+      const world = Film.land(stage, "dawn", { bottom: -40, them: Film.cast.her.color, me: Film.cast.him.color });
+      Film.scene("join", 4.8, (t) => {
+        world.drift(t * 3);
+        const last = t >= 3 ? 3 : t >= 1.5 ? 1.5 : 0, pop = 1 - spring(t, last - .02, .34, .55);
+        const z = along(t, [[0, 2.31], [1.499, 2.38], [1.5, 2.31], [2.999, 2.31], [3, 2.31], [3.9, 2.36], [4.8, 2.4]]);
+        const y = along(t, [[0, 310], [1.499, 330], [1.5, 400], [1.9, 455], [2.3, 455], [2.65, 302], [2.999, 302], [3, 400], [3.5, 400], [4.8, 396]]);
+        Film.camera(pane, lens, { x: 90, y: 446, w: 900, h: 1396 }, z, 195, y, { s: 1 - pop * .05, r: pop * (last === 1.5 ? -1.6 : 1.6) });
+        bubble.style.transform = "scale(" + spring(t, .12, .42, .55).toFixed(4) + ")";
+        link.style.transform = "scale(" + (1 - .07 * (1 - Math.abs(Film.clamp((t - 1.2) / .12, -1, 1)))).toFixed(4) + ")";
+        chat.style.visibility = t < 1.5 ? "visible" : "hidden";
+        Film.finger(dot, t, [[1.2, 200, 436], [2.22, 195, 623], [3.27, 195, 380, 3], [4.4, 312, 548]]);
+      });
+    }
+  </script>
+</template>

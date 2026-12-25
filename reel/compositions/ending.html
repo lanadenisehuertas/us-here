@@ -1,0 +1,18 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #3a2c7d; }
+  </style>
+  <div id="root" data-composition-id="ending" data-width="1080" data-height="1920">
+    <div id="ending-stage" class="stage" data-layout-ignore></div>
+  </div>
+  <script>
+    {
+      const { seg, mix, ease } = Film, stage = document.getElementById("ending-stage"), draw = nightScene(stage, { ending: true, long: 4.8 });
+      Film.scene("ending", 4.8, (t) => {
+        draw(t);
+        stage.style.transformOrigin = "540px 1240px";
+        stage.style.transform = "scale(" + (1 + .22 * (1 - seg(t, 0, .7))).toFixed(4) + ")";
+      });
+    }
+  </script>
+</template>
