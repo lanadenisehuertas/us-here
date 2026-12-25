@@ -1,6 +1,6 @@
 // Hands the Firebase key for the Android app's notifications to Supabase. Run it yourself, from the repository root:
 //   node tools/app-key.mjs
-// It takes the service account key that Firebase just downloaded, newest first in the Downloads folder, or the file you name.
+// It takes the service account key that Firebase just downloaded, the newest one in the Downloads folder, or the file you name.
 // Only the three parts notify needs are sent. The key is never printed, and the download is deleted once Supabase has it.
 // Needs the Supabase CLI to be signed in.
 import { createHash } from "node:crypto";
@@ -31,6 +31,17 @@ export function newestKey(folder) {
     .filter((file) => appKey(fs.readFileSync(file, "utf8"))).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] ?? null;
 }
 
+/** Every place downloads may land. Windows lets people move the folder, for example to another drive, and keeps the address in the registry. */
+export function downloadFolders() {
+  const folders = [path.join(os.homedir(), "Downloads")];
+  if (process.platform === "win32") {
+    const asked = spawnSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "/v", "{374DE290-123F-4565-9164-39C4925E467B}"], { encoding: "utf8" });
+    const moved = /REG_(?:EXPAND_)?SZ\s+(.+)/.exec(asked.stdout ?? "")?.[1].trim().replace(/%([^%]+)%/g, (whole, name) => process.env[name] ?? whole);
+    if (moved) folders.unshift(moved);
+  }
+  return folders;
+}
+
 function main() {
   const fail = (text) => { console.error(text); process.exit(1); };
   const settings = path.join(root, "android", "us-here.properties"), app = path.join(root, "android", "google-services.json");
@@ -38,7 +49,7 @@ function main() {
   const ref = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(readProperties(fs.readFileSync(settings, "utf8")).supabaseUrl ?? "")?.[1];
   if (!ref) fail("supabaseUrl in android/us-here.properties has to look like https://abcdefghijklmnopqrst.supabase.co");
 
-  const file = process.argv[2] ? path.resolve(process.argv[2]) : newestKey(path.join(os.homedir(), "Downloads"));
+  const file = process.argv[2] ? path.resolve(process.argv[2]) : downloadFolders().map(newestKey).find(Boolean);
   if (!file || !fs.existsSync(file)) fail("No Firebase key in Downloads. In Firebase: Project settings, Service accounts, Generate new private key.");
   const key = appKey(fs.readFileSync(file, "utf8"));
   if (!key) fail("That file isn’t a Firebase service account key.");

@@ -48,5 +48,8 @@ test("both key tools use flags the Supabase CLI knows and confirm the change", (
     assert.doesNotMatch(text, /--project-ref/, tool);
     assert.match(text, /\["secrets", "set", "--remote=" \+ ref, "--env-file", env, "--yes"\]/, tool);
   }
-  assert.match(readFileSync(new URL("../tools/push-keys.mjs", import.meta.url), "utf8"), /"--file", sql, "--yes"\]/);
+  const push = readFileSync(new URL("../tools/push-keys.mjs", import.meta.url), "utf8");
+  assert.match(push, /"--file", sql, "--yes"\]/);
+  // The database hangs up after five seconds otherwise, and notify can take longer when it wakes up.
+  assert.match(push, /timeout_milliseconds := 60000/);
 });
