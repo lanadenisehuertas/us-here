@@ -1,7 +1,7 @@
 // Us, Here on an iPhone home screen. It runs inside the free app Scriptable.
 // It signs in on its own, asks for one small snapshot, and keeps the session in the iPhone's keychain. Photos stay off until you turn them on here.
 const HOME = "__SITE__", BASE = "__URL__", KEY = "__KEY__", ZONE = "__ZONE__";
-const SESSION = "us-here-session", PHOTOS = "us-here-photos", LAST = "us-here-last", WALL = "us-here-wall", SIZES = "us-here-sizes";
+const SESSION = "us-here-session", PHOTOS = "us-here-photos", LAST = "us-here-last", WALL = "us-here-wall", SIZES = "us-here-sizes", BUTTON = "us-here-button";
 
 const wide = (text, size, bold) => [...String(text)].reduce((sum, letter) => sum + (/[iljI.,:;'’!| ]/.test(letter) ? .3 : /[mwMW]/.test(letter) ? .9 : /[A-Z0-9]/.test(letter) ? .66 : .55), 0) * size * (bold ? 1.06 : 1);
 // iPhones never let a widget look behind itself. A see-through one paints a blurry copy of your wallpaper first, taken from the spot where it sits.
@@ -75,7 +75,7 @@ function makePen(width, height, wall = null) {
 }
 
 const read = (key) => Keychain.contains(key) ? Keychain.get(key) : null;
-function forget() { for (const key of [SESSION, PHOTOS, LAST, WALL, SIZES]) if (Keychain.contains(key)) Keychain.remove(key); }
+function forget() { for (const key of [SESSION, PHOTOS, LAST, WALL, SIZES, BUTTON]) if (Keychain.contains(key)) Keychain.remove(key); }
 async function ask(path, { token, body, method = "POST" } = {}) {
   const request = new Request(BASE + path);
   request.method = method;
@@ -137,6 +137,13 @@ async function load() {
   data.date = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric" }).format(new Date());
   return data;
 }
+// iOS hands out some 40 to 70 refreshes a day and picks the moment itself. So they are asked for when something is likely to change:
+// often while a photo is still missing, rarely at night, and right after midnight, when the new day starts empty.
+function again(data) {
+  const now = new Date(), [hour, minute] = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  const wait = !data ? 10 : hour < 6 ? 60 : data.mine && data.theirs ? 30 : 15, midnight = 1441 - hour * 60 - minute;
+  return new Date(now.getTime() + Math.min(wait, midnight) * 60000);
+}
 function sizeOf(family) {
   // Widget sizes in points by screen width, from Apple's own table. Anything unknown uses a close match.
   const [small, medium, large] = { 320: [141, 292, 311], 375: [155, 329, 345], 390: [158, 338, 354], 393: [158, 338, 354], 402: [170, 364, 382], 414: [169, 360, 379], 428: [170, 364, 382], 430: [170, 364, 382], 440: [170, 364, 382] }[Math.min(Device.screenSize().width, Device.screenSize().height)] ?? [158, 338, 354];
@@ -149,6 +156,8 @@ function note(text) {
   line.font = Font.semiboldRoundedSystemFont(15);
   line.textColor = new Color("#f8f4f6");
   widget.url = URLScheme.forRunningScript();
+  // Without this a widget that once had no connection could keep saying so for hours.
+  widget.refreshAfterDate = again(null);
   return widget;
 }
 // A web address for one place in the app. iPhones open it in Safari, so sign in there once, too.
@@ -213,6 +222,7 @@ async function makeLock(family, kind) {
   if (/^https:/.test(HOME)) widget.url = HOME;
   let data = null;
   try { data = await load(); } catch {}
+  widget.refreshAfterDate = again(data);
   if (!data) { widget.addText("us, here"); return widget; }
   const { count: [number, words] } = widgetWords(data), line = (text, font) => { const added = widget.addText(text); added.font = font; added.lineLimit = 1; added.minimumScaleFactor = .6; return added; };
   if (family === "accessoryInline") widget.addText(number + " " + words);
@@ -222,7 +232,6 @@ async function makeLock(family, kind) {
     line(data.theirs ? (data.their_name || "They") + (data.their_name ? " is in" : "’re in") : "Waiting on " + (data.their_name || "them"), Font.semiboldRoundedSystemFont(14));
     line(data.mine ? "Yours is in" : "Your turn", Font.semiboldRoundedSystemFont(14));
   }
-  widget.refreshAfterDate = new Date(Date.now() + 30 * 60000);
   return widget;
 }
 async function make(family, wanted) {
@@ -242,8 +251,15 @@ async function make(family, wanted) {
   widget.backgroundImage = pen.paper.getImage();
   widget.setPadding(0, 0, 0, 0);
   if (data.hint) widget.url = URLScheme.forRunningScript(); else if (/^https:/.test(HOME)) widget.url = HOME;
-  // iOS decides the real moment. Twice an hour is what it usually allows.
-  widget.refreshAfterDate = new Date(Date.now() + 30 * 60000);
+  widget.refreshAfterDate = again(data);
+  // A tap on this always refreshes, whatever iOS has left for the day. It needs iOS 17 and a newer Scriptable.
+  if (read(BUTTON) === "yes" && widget.addRefreshButton) {
+    widget.setPadding(0, 0, 10, 12);
+    widget.addSpacer();
+    const corner = widget.addStack();
+    corner.addSpacer();
+    corner.addRefreshButton("↻");
+  }
   return widget;
 }
 async function signIn() {
@@ -365,6 +381,8 @@ async function menu() {
     box.addAction("See it");
     box.addAction(shown ? "Hide photos" : "Show photos");
     box.addAction("See-through: set your wallpaper");
+    const button = read(BUTTON) === "yes";
+    box.addAction(button ? "Remove the refresh button" : "Add a refresh button");
     box.addDestructiveAction("Sign out and clear");
     box.addCancelAction("Done");
     const tapped = await box.presentAlert();
@@ -376,6 +394,11 @@ async function menu() {
     else if (tapped === 2) Keychain.set(PHOTOS, shown ? "no" : "yes");
     else if (tapped === 3) await setWall();
     else if (tapped === 4) {
+      if (!button && !new ListWidget().addRefreshButton) { await say("Update Scriptable first", "The refresh button needs the newest Scriptable from the App Store, and iOS 17 or later."); continue; }
+      Keychain.set(BUTTON, button ? "no" : "yes");
+      await say(button ? "Removed" : "Added", "Your widget changes at its next refresh.");
+    }
+    else if (tapped === 5) {
       const session = JSON.parse(read(SESSION) ?? "null");
       forget();
       if (session) await ask("/auth/v1/logout?scope=local", { token: session.access }).catch(() => {});
