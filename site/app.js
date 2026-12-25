@@ -2194,6 +2194,10 @@ function heicToJpeg(file) {
 }
 
 async function jpegPreview(blob, full = false, edge = 900, quality = full ? .96 : .83) {
+  return (await jpegSizes(blob, [[full, edge, quality]]))[0];
+}
+// One decode of a photo, drawn at each size asked for: [whole, longest edge, quality]. Decoding is the slow part on a phone, so it happens once.
+async function jpegSizes(blob, sizes) {
   const source = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -2214,15 +2218,20 @@ async function jpegPreview(blob, full = false, edge = 900, quality = full ? .96 
         image.src=data;
       });
     }
-    const scale = full ? 1 : Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = element("canvas");
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const context = canvas.getContext("2d");
-    context.fillStyle = "#fffdf9";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    const drawn = [];
+    for (const [full = false, edge = 900, quality = full ? .96 : .83] of sizes) {
+      const scale = full ? 1 : Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = element("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fffdf9";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      drawn.push(await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality)));
+      canvas.width = canvas.height = 0;
+    }
+    return drawn;
   } finally {
     URL.revokeObjectURL(source);
   }
@@ -2230,15 +2239,25 @@ async function jpegPreview(blob, full = false, edge = 900, quality = full ? .96 
 
 // A JPEG of any photo this phone can open. iPhone files that the browser itself can't read go through the decoder first.
 async function redraw(file, type, ...size) {
+  return (await redrawSizes(file, type, [size]))[0];
+}
+// Only one photo is decoded at a time, so three uploads at once never hold three whole photos in memory. The uploads themselves overlap.
+let drawing = Promise.resolve();
+function redrawSizes(file, type, sizes) {
+  const run = drawing.then(() => decodeSizes(file, type, sizes));
+  drawing = run.catch(() => {});
+  return run;
+}
+async function decodeSizes(file, type, sizes) {
   try {
-    return await jpegPreview(file, ...size);
+    return await jpegSizes(file, sizes);
   } catch (unread) {
     if (type !== "image/heic" && type !== "image/heif") throw unread;
-    return jpegPreview(await heicToJpeg(file), ...size);
+    return jpegSizes(await heicToJpeg(file), sizes);
   }
 }
 
-async function addPhoto(file, memoryId, quality, owner, id, mapped, note = "") {
+async function addPhoto(file, memoryId, quality, owner, id, mapped, note = "", before = null) {
   if(user!==owner)throw new Error("Session changed");
   // Read before anything is re-drawn, because a re-drawn photo has forgotten.
   const place = mapped ? await placeOf(file) : null;
@@ -2246,23 +2265,29 @@ async function addPhoto(file, memoryId, quality, owner, id, mapped, note = "") {
   if (!type) throw new Error("Unsupported format");
   if (file.size < 1 || file.size > 50000000) throw new Error("Choose a file under 50 MB");
   // Phone size is sharp on any phone, even zoomed in, at a fraction of the space. Both redrawn kinds leave the location behind.
+  // The small copy is drawn from the same decode.
+  let preview = null;
   if (quality !== "original") {
     let cleaned;
-    try { cleaned = await redraw(file, type, ...(quality === "fit" ? [false, 2560, .85] : [true])); } catch {}
+    try { [cleaned, preview] = await redrawSizes(file, type, [quality === "fit" ? [false, 2560, .85] : [true], [false]]); } catch {}
     if (!cleaned || cleaned.size > 50000000) throw new Error("Couldn’t redraw this one. Choose “Exact file” instead.");
     file=new File([cleaned],file.name.replace(/\.[^.]+$/,"").slice(0,240)+".jpg",{type:"image/jpeg"});
     type=file.type;
-  }
-  const preview = await redraw(file, type).catch(() => null);
+  } else preview = await redraw(file, type).catch(() => null);
   if(user!==owner)throw new Error("Session changed");
-  const prefix = owner.id + "/" + memoryId + "/" + id;
-  let thumbnail = null;
-  const original = await originals.keep(owner.id, memoryId, id, file, type);
-  if (preview) {
-    const path = prefix + "-preview.jpg";
-    const result = await bucket.upload(path, preview, { contentType: "image/jpeg" });
-    if (!result.error || String(result.error.statusCode)==="409") thumbnail = path;
+  const prefix = owner.id + "/" + memoryId + "/" + id, small = prefix + "-preview.jpg";
+  // The original and its small copy travel together. If the original doesn't arrive, its small copy goes again, so nothing is left behind.
+  const [kept, copied] = await Promise.allSettled([
+    originals.keep(owner.id, memoryId, id, file, type),
+    preview ? bucket.upload(small, preview, { contentType: "image/jpeg" }).then((result) => !result.error || String(result.error.statusCode) === "409" ? small : null, () => null) : null,
+  ]);
+  if (kept.status === "rejected") {
+    if (copied.value) await bucket.remove([small]).catch(() => {});
+    throw kept.reason;
   }
+  const original = kept.value, thumbnail = copied.value ?? null;
+  // Photos travel together but are written down in the order they were picked, which is the order the album shows.
+  if (before) await before;
   const { error } = await client.from("photos").insert({
     id, memory_id: memoryId, uploaded_by: owner.id, rendition: quality === "original" ? "original" : "clean",
     original_path: original, preview_path: thumbnail, filename: file.name.slice(0, 255), note,
@@ -2315,12 +2340,17 @@ editorForm.addEventListener("submit", async (event) => {
       }
     }
     if(owner!==user)return;
-    for (const [index, file] of files.entries()) {
-      if(owner!==user)return;
+    // Three at a time: a phone decodes one while the others are on their way.
+    let next = 0, done = 0;
+    const turns = files.map(() => { let finish; const over = new Promise((resolve) => { finish = resolve; }); return { over, finish }; });
+    const count = () => { $("editor-message").textContent = files.length > 1 ? "Uploading " + (done + 1 > files.length ? files.length : done + 1) + " of " + files.length + "…" : "Uploading…"; };
+    count();
+    const lane = async () => { for (let index = next++; index < files.length; index = next++) {
+      const file = files[index];
+      if(owner!==user){ for (const turn of turns) turn.finish(); return; }
       const uploadId=crypto.randomUUID();
-      $("editor-message").textContent = "Uploading photo " + (index + 1) + " of " + files.length + "…";
       try {
-        if (!await addPhoto(file,id,quality,owner,uploadId,mapped,notes[index])) noPreview += 1;
+        if (!await addPhoto(file,id,quality,owner,uploadId,mapped,notes[index],index ? turns[index - 1].over : null)) noPreview += 1;
       } catch (error) {
         const retry=element("button","Retry "+file.name+". "+error.message);
         retry.onclick=async()=>{
@@ -2335,8 +2365,13 @@ editorForm.addEventListener("submit", async (event) => {
           }catch{retry.disabled=false;}
         };
         failures.push(retry);
+      } finally {
+        turns[index].finish();
       }
-    }
+      done += 1;
+      count();
+    } };
+    await Promise.all([lane(), lane(), lane()]);
     if(user!==owner)return;
     if (failures.length < files.length) notices.tell({ news: "album", ref: id });
     editorDraft.done();
