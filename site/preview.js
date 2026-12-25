@@ -262,7 +262,9 @@ function createPreview(day, member = "a", state = null) {
         }
         await new Promise((resolve) => setTimeout(resolve, 900));
         // The preview reads nothing real. A link with "private" in it shows what happens when a post stays shut.
-        if (/private/.test(body.link ?? "")) return { data: { problem: "caption" }, error: null };
+        if (/private/.test(body.link ?? "")) return { data: { problem: "caption", video: true }, error: null };
+        if (body instanceof Blob) return { error: null, data: { from: "sample video, not from yours", several: false, missing: [], video: true,
+          draft: { title: "Ramen crawl", place: "Little Tokyo, Makati", day: "", starts: "", steps: "6:00 pm First bowl\n7:30 pm Gyoza next door", price_low: 450, price_high: null, currency: "PHP", price_for: "person", note: "" } } };
         if (readPlanLink(body.link)?.kind === "maps") return { data: { problem: "map" }, error: null };
         return { error: null, data: { from: "sample post, not from yours", several: false, missing: ["price"],
           draft: { title: "Slow cafe morning", place: "Salcedo Saturday Market", day: "", starts: "", steps: "9:00 am Breakfast at the market\nCoffee on the grass\n11:30 am Walk to the park", price_low: null, price_high: null, currency: "", price_for: "person", note: "Open from 7 am. Bring cash." } } };

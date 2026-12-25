@@ -502,7 +502,11 @@ def plans(browser):
     # A closed post says so and takes a caption or a picture instead. A map link needs no reader at all.
     p.click("#paste-plan")
     p.fill('#plan-form [name="link"]', "https://www.instagram.com/reel/private1/")
-    expect(p.locator("#read-status")).to_contain_text("caption")
+    expect(p.locator("#read-status")).to_contain_text("A video")
+    # A saved video goes to the reader as it is and fills the form.
+    p.set_input_files("#read-videos", files=[{"name": "date.mp4", "mimeType": "video/mp4", "buffer": bytes(4096)}])
+    expect(p.locator('#plan-form [name="price_low"]')).to_have_value("450")
+    expect(p.locator("#read-status")).to_contain_text("sample video")
     p.fill('#plan-form [name="link"]', "https://www.google.com/maps/place/Sample+Park/@14.5,121.1,17z/data=!3m1!3d14.51!4d121.11")
     expect(p.locator('#plan-form [name="place"]')).to_have_value("Sample Park")
     assert p.evaluate("pinTool.value()") == [14.51, 121.11]

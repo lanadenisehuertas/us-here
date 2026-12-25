@@ -26,6 +26,7 @@ const paths = {
   shrink:'<path d="M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6"/>',
   smile:'<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500q3.500 3.500 7 0M9 9.500h.01M15 9.500h.01"/>',
   gallery:'<rect x="3" y="3" width="5" height="5" rx="1.200"/><rect x="9.500" y="3" width="5" height="5" rx="1.200"/><rect x="16" y="3" width="5" height="5" rx="1.200"/><rect x="3" y="9.500" width="5" height="5" rx="1.200"/><rect x="9.500" y="9.500" width="5" height="5" rx="1.200"/><rect x="16" y="9.500" width="5" height="5" rx="1.200"/><rect x="3" y="16" width="5" height="5" rx="1.200"/><rect x="9.500" y="16" width="5" height="5" rx="1.200"/><rect x="16" y="16" width="5" height="5" rx="1.200"/>',
+  video:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.200v5.600l4.800-2.800Z"/>',
   addPhoto:'<path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7"/><path d="m3.500 17.500 4.500-4.500 3.500 3.500 2.500-2.500 4.500 4.500"/><path d="M18.500 2.500v7M15 6h7"/>',
   grid:'<rect x="3.500" y="3.500" width="7" height="7" rx="2"/><rect x="13.500" y="3.500" width="7" height="7" rx="2"/><rect x="3.500" y="13.500" width="17" height="7" rx="2"/>',
   person:'<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500a7.500 7.500 0 0 1 15 0"/>',

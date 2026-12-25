@@ -727,9 +727,11 @@
       <div class="tray-head"><h2 id="plan-editor-title">Plan a date</h2><button class="close round small" type="button" data-icon="close" aria-label="Close plan editor"></button></div>
       <form id="plan-form" novalidate>
         <div id="reader">
-          <div class="fill-from" role="group" aria-label="Fill it in">
-            <button id="paste-plan" type="button"><i data-icon="link"></i><span>From a link</span></button>
-            <label id="read-picture" class="pick"><i data-icon="image"></i><span>From a picture</span><input id="read-images" class="sr-only" type="file" accept="image/*" multiple></label>
+          <p id="fill-lead" class="fill-lead">Fill it in from</p>
+          <div class="fill-from" role="group" aria-labelledby="fill-lead">
+            <button id="paste-plan" type="button"><i data-icon="link"></i><span>A link</span></button>
+            <label id="read-picture" class="pick"><i data-icon="image"></i><span>A picture</span><input id="read-images" class="sr-only" type="file" accept="image/*" multiple></label>
+            <label id="read-video" class="pick"><i data-icon="video"></i><span>A video</span><input id="read-videos" class="sr-only" type="file" accept="video/*"></label>
           </div>
           <label id="plan-link" hidden>Link <input name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="TikTok, Reels, a map…"></label>
           <p id="plan-twin" class="quiet" role="status"></p>

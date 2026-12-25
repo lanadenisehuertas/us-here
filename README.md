@@ -89,13 +89,15 @@ Under Authentication → URL Configuration, add the site URL to the redirect lis
 
 ### Reading a link (optional)
 
-Plans work without this. To let the app fill in a plan from a TikTok, Instagram, Facebook or YouTube post:
+Plans work without this. To let the app fill in a plan from a TikTok, Instagram, Facebook or YouTube post, or from a video saved from one, add one key. Gemini's is free and the only one that watches videos.
 
-1. Buy API credit in the [Claude Console](https://platform.claude.com) and create a key. A Claude Pro plan does not include API credit.
-2. In Supabase, open Edge Functions → Secrets and add the key as `ANTHROPIC_API_KEY`. Never put it in the app or this repository.
+1. Open [Google AI Studio](https://aistudio.google.com/apikey), sign in and choose Create API key. No card is needed. A Gemini app plan (like Google AI Plus or Pro) is separate and doesn't give API keys more.
+2. In Supabase, open Edge Functions → Secrets and add the key as `GEMINI_API_KEY`. Never put it in the app or this repository.
 3. Under Edge Functions, deploy a new function named `read-link` through the editor. Paste [index.ts](supabase/functions/read-link/index.ts) and keep JWT verification on.
 
-A post is read as soon as its link is pasted, and only empty fields are filled. Many posts hide their caption from other apps. The app then asks for the caption or a screenshot. Menus, posters and booking pages work as pictures too. Only that link, caption or picture is sent to Claude, never your own photos. Each person can read 20 posts a day. A map link is opened without Claude and doesn't count.
+A Claude key works too, as `ANTHROPIC_API_KEY` with credit from the [Claude Console](https://platform.claude.com), but it reads only words and pictures. When both are set, Gemini is used. `GEMINI_MODEL` names another Gemini model if the default one is ever retired.
+
+A post is read as soon as its link is pasted, and only empty fields are filled. With Gemini, a YouTube link is watched and listened to. TikTok and Instagram don't let other apps open their videos, so for those the app reads the caption and offers A video: save the video in TikTok (Share → Save video) or Instagram, or record the screen, and pick it there. Menus, posters and booking pages work as pictures. Only that link, caption, picture or video is sent, never your own photos. A video is uploaded to Google, read once and deleted right away. Google may use what is sent on the free tier to improve its products, so don't send anything private. Each person can read 20 posts or videos a day. A map link is opened without a model and doesn't count.
 
 If you deployed an earlier version of this function, deploy it again.
 
