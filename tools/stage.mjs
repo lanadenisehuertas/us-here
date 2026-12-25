@@ -85,7 +85,9 @@ function readApp(apk) {
   const read = spawnSync(java, ["-jar", join(tools, newest, "lib", "apksigner.jar"), "verify", "--print-certs", apk], { encoding: "utf8" });
   const prints = printsFrom(read.stdout ?? "");
   if (read.status !== 0 || !prints.length) throw new Error("Couldn't read the signature of the Android app. Set JAVA_HOME to a Java folder.\n" + (read.stderr ?? read.error ?? ""));
-  return { opens, prints };
+  const badging = spawnSync(join(tools, newest, windows ? "aapt2.exe" : "aapt2"), ["dump", "badging", apk], { encoding: "utf8", maxBuffer: 1e8 });
+  const version = (badging.stdout ?? "").match(/versionName='([0-9.]+)'/)?.[1] ?? "";
+  return { opens, prints, version };
 }
 
 export function stage(out, values, apk) {
@@ -106,7 +108,7 @@ export function stage(out, values, apk) {
     mkdirSync(join(folder, ".well-known"));
     writeFileSync(join(folder, ".well-known", "assetlinks.json"), assetLinks(app.prints));
   }
-  writeFileSync(join(folder, "config.js"), "window.US_HERE = " + JSON.stringify({ ...config, androidApp: Boolean(apk) }, null, 2) + ";\n");
+  writeFileSync(join(folder, "config.js"), "window.US_HERE = " + JSON.stringify({ ...config, androidApp: Boolean(apk), ...(app?.version && { androidVersion: app.version }) }, null, 2) + ";\n");
   const page = join(folder, "index.html"), html = closePolicy(readFileSync(page, "utf8"), config, hosts);
   // This copy always signs in, so the sign-in library loads together with the rest.
   writeFileSync(page, html.replace('  <script defer src="./config.js"></script>', '  <link rel="preconnect" href="' + config.supabaseUrl + '" crossorigin>\n  <script defer src="./vendor/supabase.js"></script>\n$&'));

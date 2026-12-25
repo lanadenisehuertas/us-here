@@ -2834,11 +2834,12 @@ async function start(demo = false) {
   notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice,
     asked: (now) => now === undefined ? preference("notices-asked", "") === "yes" : remember("notices-asked", now ? "yes" : "") });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
-  // Once a day, the first Android app says that the new one is out: it saves straight to the gallery and needs no Chrome.
-  if (!previewing && oldAndroidApp && preference("app-update", "") !== coupleDay()) setTimeout(() => {
+  // The pages update by themselves on both phones. The Android app around them only changes when it is installed again, so once a day
+  // an app older than the one on the site says that a new one is ready.
+  if (!previewing && behindApp() && preference("app-update", "") !== coupleDay()) setTimeout(() => {
     if (!user) return;
     remember("app-update", coupleDay());
-    toast.show("The Android app has a new version.", "Get it", () => { location.href = "./us-here.apk"; });
+    toast.show("A new version of the app is ready.", "Get it", () => { location.href = native.download(); });
   }, 6000);
   questions = createQuestions(client, { people: () => people, today: coupleDay, notify: (body) => notices.tell(body), seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
   asks = createAsks(client, {
@@ -2940,3 +2941,13 @@ setInterval(() => {
   applyHour();
   if (user && renderedDay !== coupleDay()) void refreshToday();
 }, 60000);
+
+// True when this Android app is older than the one the site offers. The first app, inside Chrome, always is.
+function behindApp() {
+  if (oldAndroidApp) return true;
+  const newest = window.US_HERE?.androidVersion;
+  if (!newest || !native.here) return false;
+  const parts = (text) => String(text).split(".").map((part) => parseInt(part, 10) || 0), mine = parts(native.version() || "0"), theirs = parts(newest);
+  for (let at = 0; at < Math.max(mine.length, theirs.length); at += 1) if ((mine[at] ?? 0) !== (theirs[at] ?? 0)) return (mine[at] ?? 0) < (theirs[at] ?? 0);
+  return false;
+}

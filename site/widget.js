@@ -260,7 +260,7 @@ function createWidget(client, { people, data, settings, go }) {
   const stale = insideAndroidApp && !native.ownWidgets;
   byId("more-widgets").hidden = byId("more-widgets-name").hidden = stale;
   byId("get-widgets").hidden = (insideAndroidApp && !stale) || window.US_HERE?.androidApp !== true;
-  if (stale) byId("get-widgets").textContent = "Update the app";
+  if (stale) Object.assign(byId("get-widgets"), { textContent: "Update the app", href: native.download() });
   trays.prepare(group);
   byId("open-widgets").onclick = () => {
     if (!owner) return;
