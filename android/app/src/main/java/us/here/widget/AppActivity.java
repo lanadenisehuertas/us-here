@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -14,7 +16,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
@@ -55,12 +59,13 @@ import org.json.JSONObject;
  * open here: every other link goes to the phone's browser or the app it belongs to, and us-here:// goes to the widgets page.
  */
 public final class AppActivity extends Activity {
-    static final int PICK = 1, PLACE = 2, WRITE = 3, PUSH = 4, SHOOT = 5;
+    static final int PICK = 1, PLACE = 2, WRITE = 3, PUSH = 4, SHOOT = 5, MEDIA = 6;
     /** A shared photo larger than this is left out: it would not fit through the page's bridge in one piece. */
     static final int MOST_SHARED = 25 * 1024 * 1024;
 
     private WebView web;
     private ValueCallback<Uri[]> picking;
+    private WebChromeClient.FileChooserParams waiting;
     private Uri shot;
     private GeolocationPermissions.Callback placing;
     private String placingOrigin;
@@ -146,14 +151,15 @@ public final class AppActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (picking != null) picking.onReceiveValue(null);
                 picking = callback;
-                try {
-                    startActivityForResult(params.isCaptureEnabled() ? camera() : chooser(params), PICK);
+                // A photo keeps where it was taken only for an app that may read that. The phone asks once, before the first photo is picked.
+                if (!params.isCaptureEnabled() && photos(params) && Build.VERSION.SDK_INT >= 29 && !allowed(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                    && !getPreferences(MODE_PRIVATE).getBoolean("media-asked", false)) {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("media-asked", true).apply();
+                    waiting = params;
+                    requestPermissions(new String[] { Manifest.permission.ACCESS_MEDIA_LOCATION }, MEDIA);
                     return true;
-                } catch (ActivityNotFoundException | IllegalArgumentException none) {
-                    picking = null;
-                    shot = null;
-                    return false;
                 }
+                return pick(params);
             }
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 if (!ours(Uri.parse(origin + "/"))) { callback.invoke(origin, false, false); return; }
@@ -200,7 +206,33 @@ public final class AppActivity extends Activity {
         return true;
     }
 
+    private boolean pick(WebChromeClient.FileChooserParams params) {
+        try {
+            startActivityForResult(params.isCaptureEnabled() ? camera() : chooser(params), PICK);
+            return true;
+        } catch (ActivityNotFoundException | IllegalArgumentException none) {
+            picking = null;
+            shot = null;
+            return false;
+        }
+    }
+    /** Only images, as the page's photo fields ask for them: image/* and the iPhone's .heic and .heif. */
+    static boolean photos(WebChromeClient.FileChooserParams params) {
+        String[] types = params.getAcceptTypes();
+        if (types == null || types.length == 0) return false;
+        for (String type : types) {
+            String one = type.trim().toLowerCase(Locale.ROOT);
+            if (!one.startsWith("image/") && !".heic".equals(one) && !".heif".equals(one)) return false;
+        }
+        return true;
+    }
     private Intent chooser(WebChromeClient.FileChooserParams params) {
+        // Photos come through the phone's own files, which hand over the original with its place. The photo picker always leaves the place out.
+        if (photos(params)) {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+            if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            return pick;
+        }
         Intent pick = params.createIntent();
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
@@ -271,7 +303,67 @@ public final class AppActivity extends Activity {
         List<Uri> chosen = new ArrayList<>();
         if (data != null && data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) chosen.add(data.getClipData().getItemAt(i).getUri());
         else if (data != null && data.getData() != null) chosen.add(data.getData());
-        callback.onReceiveValue(chosen.isEmpty() ? null : chosen.toArray(new Uri[0]));
+        if (chosen.isEmpty()) { callback.onReceiveValue(null); return; }
+        // The page gets copies read as originals, so their day and place come along. Copying takes a moment, away from the screen.
+        Context context = getApplicationContext();
+        Backend.LINE.execute(() -> {
+            Uri[] given = copied(context, chosen);
+            runOnUiThread(() -> callback.onReceiveValue(given));
+        });
+    }
+
+    /** Copies of picked photos in this app's cache. Any one that can't be copied is handed over as it was picked. */
+    static Uri[] copied(Context context, List<Uri> picked) {
+        File folder = new File(context.getCacheDir(), "picked");
+        File[] old = folder.listFiles();
+        if (old != null) for (File file : old) if (file.lastModified() < System.currentTimeMillis() - 86_400_000L && !file.delete()) Log.w("UsHere", "An old copy stayed");
+        Uri[] given = new Uri[picked.size()];
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < given.length; i++) {
+            Uri one = picked.get(i);
+            given[i] = one;
+            if (i > 999 || !folder.isDirectory() && !folder.mkdirs()) continue;
+            File copy = new File(folder, "pick-" + now + "-" + i + "-" + nameOf(context, one));
+            try (InputStream in = original(context, one); OutputStream out = new FileOutputStream(copy)) {
+                if (in == null) throw new java.io.IOException("Nothing to read");
+                byte[] buffer = new byte[64 * 1024];
+                long total = 0;
+                for (int read; (read = in.read(buffer)) > 0; ) {
+                    total += read;
+                    if (total > 60_000_000L) throw new java.io.IOException("Too big");
+                    out.write(buffer, 0, read);
+                }
+                given[i] = CameraFiles.forPicked(context, copy);
+            } catch (Exception | OutOfMemoryError failed) {
+                Log.w("UsHere", "A photo went as it was picked: " + failed.getClass().getSimpleName());
+                if (copy.exists() && !copy.delete()) Log.w("UsHere", "A half copy stayed");
+            }
+        }
+        return given;
+    }
+    /** The photo as it was taken, place included, when this app may read where photos were taken. Otherwise the phone's own copy. */
+    static InputStream original(Context context, Uri picked) throws java.io.IOException {
+        ContentResolver resolver = context.getContentResolver();
+        if (Build.VERSION.SDK_INT >= 29 && context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                Uri media = MediaStore.AUTHORITY.equals(picked.getAuthority()) ? picked : DocumentsContract.isDocumentUri(context, picked) ? MediaStore.getMediaUri(context, picked) : null;
+                InputStream whole = media == null ? null : resolver.openInputStream(MediaStore.setRequireOriginal(media));
+                if (whole != null) return whole;
+            } catch (Exception refused) { Log.i("UsHere", "The original stayed closed: " + refused.getClass().getSimpleName()); }
+        }
+        return resolver.openInputStream(picked);
+    }
+    /** The picked file's own name, in letters that are safe in a file name, so the page and the gallery keep it. */
+    static String nameOf(Context context, Uri picked) {
+        String name = null;
+        try (Cursor row = context.getContentResolver().query(picked, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (row != null && row.moveToFirst() && !row.isNull(0)) name = row.getString(0);
+        } catch (Exception unknown) { Log.i("UsHere", "No name for a picked photo"); }
+        if (name == null) name = picked.getLastPathSegment();
+        if (name != null) name = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+        String safe = name == null ? "" : name.replaceAll("[^A-Za-z0-9._-]", "_").replaceAll("^[._-]+", "");
+        if (safe.length() > 100) safe = safe.substring(safe.length() - 100).replaceAll("^[._-]+", "");
+        return safe.isEmpty() ? "photo.jpg" : safe;
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -280,6 +372,14 @@ public final class AppActivity extends Activity {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) pushToken(true);
             // Asked twice and refused, the phone stops showing the question. Then only its settings can allow them.
             else pushReply("blocked", shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ? "" : "settings", null);
+            return;
+        }
+        if (request == MEDIA) {
+            WebChromeClient.FileChooserParams params = waiting;
+            ValueCallback<Uri[]> back = picking;
+            waiting = null;
+            // Yes or no, the photos are picked next. Without the yes they come without their place.
+            if (params != null && back != null && !pick(params)) back.onReceiveValue(null);
             return;
         }
         if (request != PLACE || placing == null) return;

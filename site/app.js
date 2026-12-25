@@ -1533,8 +1533,9 @@ function openWhere(path, problem = "") {
 }
 async function allowPlaces(path) {
   const found = await hereNow();
-  $("map-mine").checked = !found.problem || found.problem === "rough";
-  remember("map-mine", $("map-mine").checked ? "yes" : "no");
+  // Without the phone's position, photos still land where they were taken: "photos" keeps that and asks no more.
+  remember("map-mine", !found.problem || found.problem === "rough" ? "yes" : "photos");
+  $("map-mine").checked = true;
   if (found.at && path) await client.rpc("place_shot", { p_path: path, p_latitude: found.at[0], p_longitude: found.at[1] }).then(() => {}, () => {});
   return found;
 }
@@ -1549,8 +1550,13 @@ $("where-yes").onclick = async () => {
   trays.close(whereSheet);
   toast.show(placing ? "Pinned on your map." : "Your photos will land on the map.");
 };
-$("where-no").onclick = () => { if (!preference("map-mine", "")) remember("map-mine", "no"); trays.close(whereSheet); };
-$("map-mine").checked = preference("map-mine", "") === "yes";
+$("where-no").onclick = () => { if (!preference("map-mine", "")) remember("map-mine", "photos"); trays.close(whereSheet); };
+// Before photos kept their own place by themselves, "Not now" saved "no" too. Once, that becomes "photos".
+if (preference("map-places", "") !== "own") {
+  if (preference("map-mine", "") === "no") remember("map-mine", "photos");
+  remember("map-places", "own");
+}
+$("map-mine").checked = preference("map-mine", "") !== "no";
 $("map-mine").onchange = async (event) => {
   $("map-mine-message").textContent = "";
   if (!event.currentTarget.checked) return remember("map-mine", "no");
@@ -1613,7 +1619,8 @@ async function postDailyPhoto(file, draft, fresh = false, spot = null, still = f
     }
     if (user?.id !== viewer) return;
     notices.posted(path);
-    if (preference("map-mine", "") === "yes") void placeShot(file, path, draft.spot);
+    // A photo that carries its own place lands there unless the map was switched off. Where the phone is waits for a yes.
+    if (preference("map-mine", "") !== "no") void placeShot(file, path, draft.spot);
     await landed;
     if (user?.id !== viewer) return;
     feel.play("send");
@@ -2107,7 +2114,9 @@ $("files").onchange = async () => {
   if (spot && !selectedPin) { pinTool.place(spot); filled.push("place on the map"); }
   if (filled.length) $("files-hint").textContent = "The " + filled.join(" and the ") + " came from your photos.";
   // Without a place of their own the photos would never show on the map, so say how to give them one.
-  else if ($("photo-places").checked && !spot && !selectedPin) $("files-hint").textContent = "No place in these photos. Pin one below.";
+  else if ($("photo-places").checked && !spot && !selectedPin) $("files-hint").textContent = /iPhone|iPad/.test(navigator.userAgent)
+    ? "No place in these photos. Pin one below, or next time tap Options, then Location, while picking."
+    : "No place in these photos. Pin one below.";
 };
 const editorSearch = createPlaceSearch(editorForm.elements.place, { near: pinTool.near, pick: pinTool.place, openLink: pinTool.openLink, empty: pinTool.drop });
 // A day that is still ahead belongs with the plans. What was typed comes along.
