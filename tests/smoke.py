@@ -1,6 +1,6 @@
 """Run from the repo root with Python Playwright. All requests are intercepted.
 
-PART picks one independent part (layout, looks, days, people, plans, dress, lazy, welcome, allow, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, landing). Without it, every part runs in order.
+PART picks one independent part (layout, looks, days, people, plans, dress, lazy, welcome, allow, access, offline, photomap, asks, widget, notes, question, past, garden, back, letters, linking, sample, comfort, calm, landing). Without it, every part runs in order.
 """
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -85,6 +85,12 @@ class Preview:
         if group.count() and group.get_attribute("open") is None:
             group.locator("summary").click()
 
+    def send(self, button):
+        # Everything there is to send stands behind one button on Today.
+        self.page.click("#open-send")
+        self.page.click(button)
+        expect(self.page.locator("#send-sheet")).to_be_hidden()
+
     def close(self, tray):
         self.page.click(tray + " .close")
         expect(self.page.locator(tray)).to_be_hidden()
@@ -100,6 +106,7 @@ def layout(browser):
         p = it.page
         for theme in ["light", "dark", "dots-light", "dots-dark"]:
             it.nav("style")
+            it.group("#theme")
             p.locator('#theme label', has=p.locator('[value="' + theme + '"]')).click()
             assert it.look() == theme, (it.look(), theme)
             for view in views:
@@ -121,6 +128,7 @@ def looks(browser):
     ground = lambda: p.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--page').trim()")
     title = lambda: p.evaluate("getComputedStyle(document.querySelector('.view-head h1')).fontFamily.split(',')[0]")
     it.nav("style")
+    it.group("#theme")
     assert it.look() == "light" and chosen() == ["light", False, ""], chosen()
     grounds = set()
     for name in ["dark", "dots-light", "dots-dark", "light"]:
@@ -139,7 +147,7 @@ def looks(browser):
     assert chosen() == ["dots-dark", True, "auto-dots"], chosen()
     # A tray that is open goes along.
     it.nav("today")
-    p.click("#open-note")
+    it.send("#open-note")
     expect(p.locator("dialog[open]")).to_be_visible()
     before = p.evaluate("document.querySelector('dialog[open]').style.getPropertyValue('--sheet')")
     p.emulate_media(color_scheme="light")
@@ -165,7 +173,7 @@ def days(browser):
     it = Preview(browser, 390, 850)
     p = it.page
     # A song, then a photo, then the day is kept with that song.
-    p.click("#open-song")
+    it.send("#open-song")
     p.fill("#music-link", "Listen https://open.spotify.com/track/abc?si=tracking")
     p.fill("#music-label", "Our song")
     p.click("#send-music")
@@ -437,6 +445,7 @@ def people(browser):
     expect(lasting).to_have_count(0)
     # The look survives a reload, sample content does not.
     it.nav("style")
+    it.group("#theme")
     p.locator('#theme label', has=p.locator('[value="dots-dark"]')).click()
     p.reload()
     it.enter()
@@ -461,7 +470,7 @@ def plans(browser):
     # The next plan is what Today counts down to.
     it.nav("today")
     expect(p.locator("#today-chip")).to_have_attribute("aria-label", re.compile("days to Night market"))
-    p.click("#today-chip")
+    p.evaluate("document.querySelector('#today-chip').click()")
     expect(p.locator("#plan-facts")).to_contain_text("₱300 to ₱600 each")
     expect(p.locator("#plan-steps li")).to_have_count(3)
     it.close("#plan-sheet")
@@ -661,7 +670,7 @@ def lazy(browser):
     with p.expect_file_chooser():
         theirs.click()
     p.evaluate("openNotice('shoot')")
-    p.click("#mood-daily")
+    it.send("#mood-daily")
     expect(p.locator("#mood-list button")).to_have_count(6)
     p.locator("#mood-list button", has_text="So sleepy").click()
     expect(p.locator("#pair-count")).to_have_text("2 of 2")
@@ -669,7 +678,7 @@ def lazy(browser):
     # The tray stays and says so.
     expect(p.locator("#mood-message")).to_contain_text("Sent")
     it.close("#mood-sheet")
-    expect(p.locator("#mood-daily")).to_be_hidden()
+    expect(p.locator("#mood-daily")).to_have_attribute("hidden", "")
     # Mine in, theirs missing: one nudge a day.
     p.evaluate("""() => { const db = client.state.db; db.daily_photos = db.daily_photos.filter((row) => row.user_id !== "b" || row.day !== coupleDay()); refreshToday(); }""")
     expect(theirs).to_have_attribute("aria-label", "Nudge them for a photo")
@@ -1028,9 +1037,11 @@ def photomap(browser):
             break
     expect(p.locator("#shelf-title")).to_have_text("None right here")
     expect(p.locator("#places")).to_be_hidden()
+    p.click("#map-more")
     p.click("#map-all")
     expect(p.locator("#shelf-title")).to_contain_text("photos here")
     # The photos in view, all at once like the phone's gallery.
+    p.click("#map-more")
     p.click("#map-grid")
     expect(p.locator("#grid-sheet")).to_be_visible()
     expect(p.locator("#grid-body .grid-tile")).to_have_count(total)
@@ -1069,6 +1080,7 @@ def photomap(browser):
         card.get_by_role("button", name="Done").click()
         expect(p.locator("#story")).to_be_hidden()
     # A photo without a place waits for a finger.
+    p.click("#map-more")
     p.click("#map-place")
     expect(p.locator("#placer")).to_be_visible()
     # "I'm there now" waits for a good answer and doesn't take the first rough one.
@@ -1086,7 +1098,7 @@ def asks(browser):
     it = Preview(browser, 375, 812)
     p = it.page
     # Theirs waits on Today and is answered with one tap.
-    p.click("#open-ask")
+    it.send("#open-ask")
     expect(p.locator("#answer-sheet")).to_be_visible()
     p.click("#answer-yes")
     it.until("client.state.db.asks.some((row) => row.answer === 'yes')")
@@ -1094,12 +1106,12 @@ def asks(browser):
     expect(p.locator("#answer-yes")).to_be_hidden()
     it.close("#answer-sheet")
     # A note: read theirs, answer with my own, and a half-written one is kept.
-    p.click("#open-note")
+    it.send("#open-note")
     expect(p.locator("#answer-sheet")).to_contain_text("jacket")
     p.click("#answer-later")
     p.fill("#letter-text", "Keep it")
     it.close("#letter-sheet")
-    p.click("#open-note")
+    it.send("#open-note")
     expect(p.locator("#letter-text")).to_have_value("Keep it")
     p.click("#send-letter")
     it.until("client.state.db.asks.some((row) => row.kind === 'note' && row.body === 'Keep it')")
@@ -1110,7 +1122,7 @@ def asks(browser):
     it.close("#letter-sheet")
     # Mine goes out with one tap, and my own words work too.
     before = p.evaluate("client.state.db.asks.length")
-    p.click("#open-ask")
+    it.send("#open-ask")
     p.locator("#ask-kinds button").first.click()
     it.until("(many) => client.state.db.asks.length === many + 1", arg=before)
     expect(p.locator("#ask-sheet")).to_be_visible()
@@ -1157,6 +1169,7 @@ def widget(browser):
     p = it.page
     it.post()
     it.nav("style")
+    it.group("#open-widgets")
     p.click("#open-widgets")
     # One style for everyone, one for a Nothing phone, and a script or an app for each phone.
     expect(p.locator("#widget-styles button")).to_have_count(2)
@@ -1238,7 +1251,7 @@ def widget(browser):
 def question(browser):
     it = Preview(browser, 375)
     p = it.page
-    p.click("#open-question")
+    it.send("#open-question")
     expect(p.locator("#question-title")).not_to_be_empty()
     # They answered already. Their words aren't on this phone until yours are in.
     expect(p.locator("#question-wait")).to_contain_text("Yours opens it")
@@ -1247,7 +1260,7 @@ def question(browser):
     # A half-written answer is still there after closing.
     p.fill("#question-text", "Under the")
     it.close("#question-sheet")
-    p.click("#open-question")
+    it.send("#open-question")
     expect(p.locator("#question-text")).to_have_value("Under the")
     p.fill("#question-text", "Under the bridge, in the rain")
     p.click("#send-answer")
@@ -1264,7 +1277,7 @@ def past(browser):
     p = it.page
     rows = p.locator("#past-list .past-item, #past-list .song")
     # Each tray leads to all of its own kind.
-    p.click("#open-song")
+    it.send("#open-song")
     expect(p.locator("#music-list .song")).to_have_count(1)
     p.click('#song-sheet [data-past="song"]')
     expect(p.locator("#song-sheet")).to_be_hidden()
@@ -1595,6 +1608,7 @@ def sample(browser):
     context, p, errors = phone("https://pair.test/#peek")
     inside(p)
     p.click('nav button[data-view="style"]')
+    p.locator("details", has=p.locator("#logout")).locator("summary").click()
     p.click("#logout")
     expect(p.locator("#gate")).to_be_visible()
     expect(p.locator("#login")).to_be_visible()
@@ -1609,6 +1623,7 @@ def comfort(browser):
     it = Preview(browser, 375, 812, **phone)
     p = it.page
     it.nav("style")
+    it.group("#app-size")
     # The whole page grows or shrinks, keeps its choice, and never scrolls sideways.
     normal = p.evaluate("innerWidth")
     for name, wider in [("small", True), ("large", False)]:
@@ -1623,6 +1638,7 @@ def comfort(browser):
     it.enter()
     until(p, "(was) => innerWidth < was", normal)
     it.nav("style")
+    it.group("#app-size")
     p.locator('#app-size label', has=p.locator('[value=""]')).click()
     until(p, "(was) => innerWidth === was", normal)
     # A still background: nothing on any screen moves without end.
@@ -1639,6 +1655,7 @@ def comfort(browser):
     it = Preview(browser, 1280, 800)
     p = it.page
     it.nav("style")
+    it.group("#app-size")
     tall = "document.querySelector('label.row').getBoundingClientRect().height + parseFloat(getComputedStyle(document.querySelector('label.row')).fontSize)"
     normal = p.evaluate(tall)
     for name, bigger in [("small", False), ("large", True)]:
@@ -1651,6 +1668,7 @@ def comfort(browser):
     p.reload()
     it.enter()
     it.nav("style")
+    it.group("#app-size")
     assert p.evaluate(tall) > normal, "The size is gone after a reload"
     p.locator('#app-size label', has=p.locator('[value=""]')).click()
     until(p, "(was) => " + tall + " === was", normal)
@@ -1671,7 +1689,7 @@ def comfort(browser):
     # Writing the same thing they wrote is worth a moment. It waits until the tray is closed, and comes once.
     it.nav("today")
     said = p.evaluate("client.state.db.asks.find((row) => row.kind === 'note' && row.from_user === 'b').body")
-    p.click("#open-note")
+    it.send("#open-note")
     p.click("#answer-later")
     p.fill("#letter-text", said.upper() + "!!")
     p.click("#send-letter")
@@ -1713,6 +1731,81 @@ def comfort(browser):
         p.locator("#about-phone button[aria-pressed=false]").click()
         expect(p.locator(hidden)).to_be_visible()
         it.end()
+
+
+def calm(browser):
+    """One thing at a time: Today names one, the rest is behind one button, and the map and Us stay folded."""
+    it = Preview(browser, 375, 812)
+    p = it.page
+    card, words, more = p.locator("#next-thing"), p.locator("#next-words"), p.locator("#next-more")
+    asked = lambda: p.locator("#today-view button:visible").count()
+    expect(words).to_have_text("Your person wants a hug.")
+    expect(more).to_have_text("+3")
+    expect(p.locator("#today-chip")).to_be_hidden()
+    # Two photos, two ways to send mine, one thing from them and one way to send the rest.
+    assert asked() == 6, asked()
+    # Not now is fine too: the hug goes to the back of the line and the note is next.
+    card.click()
+    it.close("#answer-sheet")
+    expect(words).to_have_text(re.compile("left you a note$"))
+    expect(more).to_have_text("+3")
+    card.click()
+    expect(p.locator("#answer-sheet")).to_contain_text("jacket")
+    it.close("#answer-sheet")
+    expect(words).to_have_text(re.compile("sent a song$"))
+    card.click()
+    it.close("#song-sheet")
+    expect(words).to_have_text(re.compile("answered. Your turn.$"))
+    expect(more).to_have_text("+1")
+    card.click()
+    p.fill("#question-text", "The rain")
+    p.click("#send-answer")
+    expect(p.locator("#question-pair .said")).to_have_count(2)
+    it.close("#question-sheet")
+    expect(words).to_have_text("Your person wants a hug.")
+    expect(more).to_be_hidden()
+    card.click()
+    p.click("#answer-yes")
+    expect(p.locator("#answer-message")).not_to_be_empty()
+    it.close("#answer-sheet")
+    # With nothing waiting, the next date takes the place.
+    expect(card).to_be_hidden()
+    expect(p.locator("#today-chip")).to_contain_text("days to Night market")
+    p.click("#today-chip")
+    expect(p.locator("#plan-facts")).to_be_visible()
+    p.keyboard.press("Escape")
+    it.nav("today")
+    # And without a date, the one button is as wide as the screen.
+    p.evaluate("document.querySelector('#chip-number').textContent = ''; nextUp.draw()")
+    expect(p.locator("#open-send")).to_have_text("Send something")
+    assert p.locator("#open-send").bounding_box()["width"] > 300 and asked() == 5, asked()
+    p.click("#open-send")
+    expect(p.locator("#send-sheet .do:visible")).to_have_count(6)
+    p.click("#send-plan")
+    expect(p.locator("#send-sheet")).to_be_hidden()
+    expect(p.locator("dialog[open]")).to_have_count(1)
+    p.keyboard.press("Escape")
+    expect(p.locator("dialog[open]")).to_have_count(0)
+    # The map has two buttons. The second one opens a short list in words, and a touch on the map folds it again.
+    it.nav("map")
+    tools = p.locator(".map-tools button:visible")
+    expect(tools).to_have_count(2)
+    p.click("#map-more")
+    expect(p.locator("#map-place")).to_have_text(re.compile(r"^Place \d+ photos?$"))
+    expect(p.locator("#map-more")).to_have_attribute("aria-expanded", "true")
+    p.click("#map-in")
+    expect(p.locator("#map-menu")).to_be_visible()
+    p.mouse.click(60, 300)
+    expect(tools).to_have_count(2)
+    # Us is one short list, and every setting is in one of its groups.
+    it.nav("style")
+    assert p.locator(".home details[open]").count() == 0
+    assert p.locator(".home .row:visible").count() <= 7
+    assert p.evaluate("[...document.querySelectorAll('.home .row')].every((row) => row.closest('details') || row.id === 'invite')")
+    for name in ["#theme", "#open-widgets", "#wait-mine", "#song-app", "#open-account"]:
+        it.group(name)
+        expect(p.locator(name)).to_be_visible()
+    it.end()
 
 
 def landing(browser):
@@ -1818,7 +1911,7 @@ def landing(browser):
         context.close()
 
 
-parts = {"layout": layout, "looks": looks, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "allow": allow, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "landing": landing}
+parts = {"layout": layout, "looks": looks, "days": days, "people": people, "plans": plans, "dress": dress, "lazy": lazy, "welcome": welcome, "allow": allow, "access": access, "offline": offline, "photomap": photomap, "asks": asks, "widget": widget, "notes": notes, "question": question, "past": past, "garden": garden, "back": back, "letters": letters, "linking": linking, "sample": sample, "comfort": comfort, "calm": calm, "landing": landing}
 with sync_playwright() as pw:
     expect.set_options(timeout=15000)
     engine = os.getenv("ENGINE", "chrome")

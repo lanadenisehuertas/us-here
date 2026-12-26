@@ -666,6 +666,13 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     if (placer.single) { endPlacer(true); return toast.show(at ? "Moved." : "Off the map.", ""); }
     hang();
   }
+  // Everything but adding photos is behind one button, in words.
+  const menu = byId("map-menu"), more = byId("map-more");
+  const unfold = (open) => { menu.hidden = !open; more.setAttribute("aria-expanded", String(open)); };
+  more.onclick = () => { feel.play("tap"); unfold(menu.hidden); };
+  document.addEventListener("pointerdown", (event) => { if (!menu.hidden && !event.target.closest(".map-tools")) unfold(false); }, true);
+  view.addEventListener("keydown", (event) => { if (event.key === "Escape" && !menu.hidden) { unfold(false); more.focus(); } });
+  menu.addEventListener("click", (event) => { if (event.target.closest("button") && !event.target.closest(".zoom")) unfold(false); });
   byId("map-place").onclick = () => { feel.play("pop"); startPlacer([...loose]); };
   byId("placer-close").onclick = () => endPlacer();
   byId("placer-skip").onclick = () => { feel.play("tap"); placer.at += 1; hang(); };
@@ -706,12 +713,14 @@ function createAtlas({ client, bucket, memories, people, whoSent, today, base, s
     }));
   }
   function draw() {
-    if (view.hidden) return;
+    if (view.hidden) return void unfold(false);
     gather();
     const places = map ? group([...items], 12, 40).length : 0;
     byId("map-summary").textContent = items.length ? many(items.length, "photo") + (places ? " in " + many(places, "place") : "") : "";
     byId("map-place").hidden = !loose.length || !map;
+    byId("map-place-words").textContent = "Place " + many(loose.length, "photo");
     byId("map-place-count").textContent = loose.length > 99 ? "99+" : loose.length;
+    byId("map-place-count").hidden = byId("map-place").hidden;
     byId("map-empty").hidden = items.length > 0 || Boolean(placer);
     byId("map-empty-place").hidden = !loose.length;
     shelf.hidden = byId("map-grid").hidden = !items.length;

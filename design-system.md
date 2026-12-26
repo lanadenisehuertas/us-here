@@ -5,6 +5,8 @@ The rules for how Us, Here looks. Extend this file in the same change when somet
 ## Direction
 A private app for two people, where two flat characters larger than the screen hold the day between them. Around them is one quiet landscape in one light. The characters are the playful part; everything else is calm, tonal and precise, so the app reads as made for adults.
 
+It has to be easy for someone with ADHD: one clear next step on a screen, few things to press at once, a picture with every word, and the same thing always in the same spot. What isn't needed now is one tap away, behind a button that says so in words. Before adding a button to a screen, look for the tray or the group it belongs in.
+
 Each tab is a place, drawn flat, and the two of them are in it. The drawing always carries something true: the road is this month, the garden is every promise, the light shows the hour. If a drawing says nothing, leave it out.
 
 ## Tokens
@@ -122,13 +124,15 @@ Characters: they blink, breathe and look at what is touched, one short movement 
 - **Bodies**: one per person, larger than the screen. Purple comes from the top, orange from the bottom.
 - **Trays**: the only popup, on the paper of whoever holds them. They rise from the bottom and close with a swipe, a tap outside or Escape.
 - **Places** (worlds.js): a horizon behind the two people (`.vista`), then ground in front of them that holds the content. They hold the edge of the ground. `data-crest` gives the height of a rounded hill, so their hands follow the curve.
-- **The road**: the days of a month as stones, five to a row, winding back from today. Sky is them, hill is you, a ring means kept, a flag in ink is a date. Below it lie the kept days, which can be pushed around.
+- **The road**: the days of a month as stones, five to a row, winding back from today. Sky is them, hill is you, a ring means kept, a flag in ink is a date. There is no key to learn: a tap on a stone says it in words. Search is the round button at the top. Below it lie the kept days, which can be pushed around.
 - **The garden**: a leafy stem is a promise to keep, a flower is a kept one, a tree in both colors is forever. Every promise has its own, with room around it. When a screen is full another bed starts, and swiping goes back to the first promise. A tap leads to the promise.
 - **Look back**: one tall tray for everything from before, by month, newest first. A row is a round picture, up to two lines of words and who and when. The other trays stay short and lead here. Plan every new screen for three years of use: a page at a time, a way to jump, a way to search.
 - **The terrace**: both people on one rug, under string lights. Below each stand their name and color in plain words, and one button: to dress the other one.
 - **Navigation**: one floating bar of frosted glass (`--veil`, `--mist`) with five tabs. The open one has your color behind it. The page goes on under it as soft color. The veil is as thin as it can be while the labels still read over black and over white; tests/colors.test.js works that out. It keeps its blur with a still background.
+- **Map buttons**: two, to add photos and for more. More opens a short list in words, and a touch on the map folds it again. A number on it says how many photos still need a place.
 - **Photos in view** (the map): the two hold a string across the map and the photos hang on it, each by a peg in the color of whoever took it. No panel and no heading, so the map goes on behind. A new set swings itself still. Nothing in view is a paper tag on the empty string.
-- **Round buttons on Today**: five in a row, each with one word under it: the ask, the question, the note, the song and the next date. The word is the state, such as Asked, On it or Answered. When something from them is waiting, they peek out from behind the button and it turns solid. The others stay quiet, in your color.
+- **One thing on Today** (next.js): two rows of two under the photos. First your photo, taken or picked. Then one card and Send. The card is the most pressing thing waiting from them, with their head looking over its edge and a number for how many come after. With nothing waiting it counts the days to the next date, in your color. With neither, Send is as wide as the screen. The card and the button never move.
+- **The send tray**: six round pictures with one word each, three to a row: ask, note, song, question, date, mood. The word is the state, such as Asked, On it or Answered.
 - **Photo tiles**: white-edged prints held by hands, with a name tag at the bottom. States: empty, sending, in, couldn't load. With more than one photo that day a number sits in the outer top corner.
 - **Same brain**: when both send the same thing, one tray shows the two next to each other, each with its sender on top. A high five is the whole celebration. It waits until no other tray is open.
 - **Steps**: a how-to is at most three numbered lines with the verb first and one short line under it (`.how`). The button that does it comes before the steps, never after.
@@ -138,7 +142,7 @@ Characters: they blink, breathe and look at what is touched, one short movement 
 - **Promise cards**: cards in the maker's color that stack while scrolling. A shared promise shows both. Keeping one makes its flower in the garden open, and that is the whole celebration: the card presses in at the tap, melts into a round seed in its colors with a pale rim, flies one arc into the garden, and the sprout ducks and opens as the flower. It is a single path of sampled frames, so nothing stops halfway, and it takes under two seconds.
 - **Songs**: a record that spins only while it plays.
 - **Buttons**: 48 px high or more. One primary per screen. The words change in place while something happens.
-- **Settings**: words with an icon, straight on the ground, in three short lists. No cards around them.
+- **Settings**: a short list of groups, words with an icon, straight on the ground. All start folded. An open one is a white sheet under its name.
 - **Switches**: on and off settings, colored with the owner of the phone.
 - **Intro**: a few pages to swipe before signing in, made of the app's own parts.
 - **Welcome**: one scene that runs through every step. The people move, the card below changes.

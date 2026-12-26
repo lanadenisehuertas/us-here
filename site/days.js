@@ -11,17 +11,12 @@ function createCalendar({ today, load, people, saved, marked, open, history }) {
   const say = dayWords;
   let drawn = "";
 
-  function key() {
-    const pair = people(), one = (theirs, mine, kept, words) => '<span>' + dayMark(theirs ? pair.them.color : "", mine ? pair.me.color : "", kept) + words + "</span>";
-    byId("month-key").innerHTML = one(true, false, false, "Theirs") + one(false, true, false, "Yours") + one(true, true, false, "Both") + one(true, true, true, "Kept");
-  }
   function render() {
     const pair = people(), now = today(), days = [], marks = [...Array(lastDay(month)).keys()].map((n) => { const day = month + "-" + pad(n + 1); return [saved(day)?.id, marked(day)?.title]; });
     // Most visits change nothing, and then the road stays as it is.
     const state = JSON.stringify([now, month, rows, marks, pair.me.id, pair.me.color, pair.them.color]);
     if (state === drawn && grid.childElementCount) return;
     drawn = state;
-    key();
     const count = month === now.slice(0, 7) ? Number(now.slice(8)) : lastDay(month), { stops, height, art } = worlds.road(count);
     byId("month-title").textContent = say(month + "-01", { month: "long", year: "numeric" });
     byId("month-next").disabled = month >= now.slice(0, 7);

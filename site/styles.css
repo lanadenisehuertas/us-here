@@ -238,6 +238,7 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .view-head h1{overflow-wrap:normal}
 .view-head:has(.add) h1:not(:has(small)){font-size:clamp(1.6rem,8.6vw,2.2rem)}
 [data-dots] .view-head:has(.add) h1:not(:has(small)){font-size:clamp(1.5rem,7.6vw,2rem)}
+.view-head #open-past{margin:0 -4px 0 auto;background:var(--card);color:var(--ink)}
 .view-head p{margin-top:3px;color:var(--muted);font-weight:700;font-size:.9rem}
 .view-head h1:has(small){display:flex;align-items:center;gap:12px}
 .view-head h1 small{width:min-content;font-size:1.32rem;line-height:.95;letter-spacing:-.03em}
@@ -312,24 +313,35 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .square .icon{width:23px;height:23px}
 .bold .icon{width:26px;height:26px}
 [data-pair=mine] #take-daily{background:var(--glass);color:#2a1140}
-/* With both in there is a third thing to do, so the drawn moods make room for real photos. */
-[data-pair=both] #mood-daily{display:none}
+/* With both in there is a third thing to do. */
 [data-pair=both] #take-daily{flex:none;width:66px;padding:0;display:grid;justify-items:center;align-content:center;gap:1px;font-size:.8rem;line-height:1.1;background:var(--glass);color:#2a1140}
 [data-pair=both] #take-daily .icon{width:23px;height:23px}
-/* What you can do for them: a picture and a word, straight on the hill. */
-.quick{margin-top:9px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px}
-.do{position:relative;display:grid;justify-items:center;align-content:start;gap:6px;padding:0;min-height:88px;background:none;box-shadow:none!important;border-radius:28px;color:var(--on-low,var(--on-me));font-size:.8rem;letter-spacing:-.01em;line-height:1.1;font-weight:700}
-.do>i{position:relative;z-index:1;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--me) 34%,#ffffffd9);color:#2a1140;font-style:normal;font-weight:800;font-size:1.6rem;letter-spacing:-.05em;font-variant-numeric:tabular-nums;transition:transform .2s var(--out)}
+/* One thing at a time: what is waiting from them, or the next date. Everything there is to send is behind one button. */
+.next-row{display:flex;gap:8px;margin-top:12px}
+.next-row button{min-height:60px}
+.next{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px 16px 8px 9px;border-radius:99px;background:var(--card);color:var(--ink);text-align:left;font-size:1rem;font-weight:700;line-height:1.2}
+.next>i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--them) 20%,#fffaf4);color:#2a1140;font-style:normal;font-weight:800;font-size:1.32rem;font-variant-numeric:tabular-nums}
+.next>i :is(.icon,svg){width:26px;height:26px}
+.next>i[data-long]{font-size:.9rem}
+.next>span{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}
+.next>b{flex:none;padding:3px 9px;border-radius:99px;background:var(--them);color:var(--on-them);font-size:.9rem;font-weight:800}
+.next>b:empty{display:none}
+/* They look over its edge, the way they hold up a tray. */
+#next-thing:before{content:"";position:absolute;left:8px;bottom:100%;width:46px;height:24px;border-radius:23px 23px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 32'%3E%3Cg fill='%23ffeadd'%3E%3Cellipse cx='16' cy='16' rx='13' ry='15'/%3E%3Cellipse cx='44' cy='16' rx='13' ry='15'/%3E%3C/g%3E%3Cg fill='%232a1140'%3E%3Cellipse cx='18' cy='20' rx='5.500' ry='7'/%3E%3Cellipse cx='42' cy='20' rx='5.500' ry='7'/%3E%3C/g%3E%3C/svg%3E") center 3px/30px 16px no-repeat,var(--them)}
+#today-chip{background:color-mix(in srgb,var(--me) 34%,#ffffffd9);color:#2a1140}
+#today-chip>i{background:#fffaf4}
+.next-row[data-alone] #open-send{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:1.12rem;font-weight:800}
+[data-dark] .next:not(#_){background:var(--field);color:var(--ink)}
+/* The send tray: a picture and a word, three to a row. */
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 8px;padding:14px 0 6px}
+.do{position:relative;display:grid;justify-items:center;align-content:start;gap:9px;padding:0;min-height:108px;background:none;box-shadow:none!important;border-radius:28px;color:var(--ink);font-size:1rem;line-height:1.1;font-weight:700}
+.do>i{position:relative;z-index:1;display:grid;place-items:center;width:80px;height:80px;border-radius:50%;background:var(--key);color:var(--ink);font-style:normal;font-weight:800;font-size:2.3rem;transition:transform .2s var(--out)}
 .do:active>i{transform:scale(.93)}
-.do>i .icon{width:27px;height:27px}
-.do>i[data-long]{font-size:1.12rem;letter-spacing:-.03em}
+.do>i .icon{width:36px;height:36px}
 .do>span{white-space:nowrap}
-#ask-face svg{width:36px;height:36px}
+#ask-face svg{width:50px;height:50px}
 /* Something of theirs is waiting here: they look over the edge of it, the way they hold up a tray. */
 .do:is([data-state=asked],[data-state=new]):before{content:"";position:absolute;left:50%;top:-15px;width:46px;height:40px;margin-left:-23px;border-radius:50% 50% 0 0/23px 23px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 32'%3E%3Cg fill='%23ffeadd'%3E%3Cellipse cx='16' cy='16' rx='13' ry='15'/%3E%3Cellipse cx='44' cy='16' rx='13' ry='15'/%3E%3C/g%3E%3Cg fill='%232a1140'%3E%3Cellipse cx='18' cy='20' rx='5.500' ry='7'/%3E%3Cellipse cx='42' cy='20' rx='5.500' ry='7'/%3E%3C/g%3E%3C/svg%3E") center 3px/30px 16px no-repeat,var(--them)}
-.do:is([data-state=asked],[data-state=new])>i:not(.record){background:#fffaf4}
-[data-dark] .quick .do:not(#open-song)>i{background:var(--bar);color:var(--ink);box-shadow:var(--lift)}
-[data-dark] .do{color:var(--ink)}
 [data-dark] .bold{background:var(--me);color:var(--on-me)}
 [data-dark] .square:not(#_),[data-dark] [data-pair=mine] #take-daily,[data-dark] [data-pair=both] #take-daily{background:var(--field);color:var(--ink)}
 
@@ -341,7 +353,7 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 .record-label{position:absolute;inset:29%;border-radius:50%;overflow:hidden;display:block;background:var(--them)}
 .record-label :is(svg,img){position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .record-hole{position:absolute;left:47%;top:47%;width:6%;height:6%;border-radius:50%;background:#fffaf4}
-.do.playing>i.record{box-shadow:0 0 0 4px #ffffff4d}
+.do.playing>i.record{box-shadow:0 0 0 4px var(--me)}
 #player{display:grid;justify-items:center;text-align:center;margin-bottom:26px}
 #player-disc{position:relative;width:min(58vw,216px);aspect-ratio:1;min-height:0;padding:0;border-radius:50%;background:none;box-shadow:0 18px 34px -20px #2a114080}
 #player-disc .record{position:absolute;inset:0}
@@ -420,7 +432,6 @@ nav [aria-pressed=true] .glyph{transform:translateY(-1px) scale(1.08)}
 /* Days */
 /* One memory comes back each time. The photo leans on the hill, nothing around it. */
 /* The way into everything that was said, sent and asked */
-.seek{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;margin:0 0 18px;padding:10px 18px;background:var(--glass);color:var(--ink);font-weight:500;text-align:left}
 .all{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;width:100%;min-height:52px;margin-top:10px;padding:10px 2px;background:none;box-shadow:none;font-weight:700}
 .all .icon{width:20px;color:var(--muted)}
 #past-sheet .tray-body{display:flex;flex-direction:column;height:calc(100dvh - var(--top) - var(--keyboard) - max(14px,104px - var(--keyboard)));max-height:760px;padding-bottom:0;overflow:hidden}
@@ -473,9 +484,6 @@ nav [aria-pressed=true] .glyph{transform:translateY(-1px) scale(1.08)}
 .look-words strong{font-size:1.32rem;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .look-words em{font-style:normal;font-weight:500;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #look-next{background:var(--glass);color:var(--ink)}
-.month-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 10px;font-size:.9rem;font-weight:700}
-.month-key span{display:inline-flex;align-items:center;gap:6px}
-.month-key svg{width:19px;height:20px;overflow:visible}
 .days-switch,.promise-filter{background:var(--glass);box-shadow:var(--lift)}
 .days-switch{margin-top:10px}
 .days-switch button{display:block}
@@ -681,6 +689,13 @@ p.photo-note.empty{display:none}
 .map-tools .round{background:var(--card);color:var(--ink)}
 .map-tools b{position:absolute;right:-4px;top:-6px;min-width:22px;padding:1px 6px;border-radius:99px;background:var(--me);color:var(--on-me);font-size:.8rem;line-height:1.35rem}
 .map-tools .round{position:relative}
+.map-tools{justify-items:end}
+#map-menu{display:grid;gap:8px;justify-items:end;transform-origin:100% 0;animation:unfold .16s ease-out}
+#map-menu button{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 18px 10px 14px;border-radius:99px;background:var(--card);color:var(--ink);font-weight:700;box-shadow:var(--raise)}
+#map-menu button .icon{width:24px;height:24px}
+.zoom{display:flex;gap:8px}
+#map-menu .zoom button{padding:12px}
+#map-more[aria-expanded=true]{background:var(--chosen);color:var(--on-chosen)}
 #map-empty{position:absolute;z-index:4;left:18px;right:18px;bottom:calc(104px + var(--bottom));border-radius:28px;padding:22px}
 #map-empty p{margin:8px 0 16px;font-weight:500}
 .stack-spot{outline-offset:2px}
@@ -714,7 +729,6 @@ p.photo-note.empty{display:none}
 .shelf-print img{display:block;width:100%;height:100%;object-fit:cover;border-radius:10px;background:#efe5da}
 .shelf-print img:not([src]){visibility:hidden}
 .shelf-print span{position:absolute;inset:auto 0 4px;font-size:.8rem;font-weight:700;text-align:center;line-height:1.2}
-@media(max-height:620px){.map-tools :is(#map-in,#map-out){display:none}}
 
 /* One place, opened */
 #place-sheet .tray-head h2{overflow-wrap:anywhere}
@@ -734,7 +748,7 @@ p.photo-note.empty{display:none}
 
 /* Putting photos on the map */
 #placer{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none}
-.placing #map-shelf,.placing #map-empty,.placing #map-years,.placing #map-play,.placing #map-place{visibility:hidden}
+.placing #map-shelf,.placing #map-empty,.placing #map-years,.placing #map-play,.placing .map-tools{visibility:hidden}
 .placer-card{position:relative;pointer-events:auto;padding:0 20px calc(20px + var(--bottom));border-radius:36px 36px 0 0;background:var(--card);box-shadow:none}
 .placer-card .tray-head{padding:20px 0 4px;cursor:default}
 .placer-card .tray-head:before{display:none}
@@ -879,8 +893,11 @@ p.photo-note.empty{display:none}
 /* Settings are words and icons straight on the floor. A heading and some air do the grouping. */
 .home{position:relative;margin:0 calc(var(--pad)*-1) calc((118px + var(--bottom))*-1);padding:14px 22px calc(128px + var(--bottom));background:linear-gradient(var(--floor),color-mix(in srgb,var(--floor) 84%,#fff) 140px)}
 [data-dark] .home{background:var(--floor)}
-.home h2{margin:30px 0 6px;font-size:1rem;font-weight:700;letter-spacing:-.01em}
-.home h2:first-child{margin-top:8px}
+/* Settings stay folded, so the screen is a short list. An open one is a sheet of its own. */
+.fold>summary{min-height:64px}
+.fold>div{margin:0 -10px 16px;padding:12px;border-radius:28px;background:var(--glass)}
+.fold .sizes .switch,.fold #storage-meter{background:color-mix(in srgb,var(--ink) 9%,#0000)}
+.fold[open]>summary:after{transform:translateY(-3px) rotate(135deg)}
 .row{display:flex;align-items:center;gap:16px;width:100%;min-height:58px;margin:0;padding:8px 0;background:none;box-shadow:none!important;border-radius:22px;text-align:left;font-size:1.12rem;font-weight:700;line-height:1.3;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
 .row::-webkit-details-marker{display:none}
 .row>i{flex:none;display:grid;place-items:center;width:30px}
@@ -897,9 +914,9 @@ button.row:active{transform:none;opacity:.6}
 .group>button{background:var(--glass)}
 .group :is(input[type=time]){background:var(--glass)}
 .group>.quiet{margin-bottom:12px;color:inherit}
-.home .feedback:not(:empty){background:var(--glass);margin-left:46px}
+.home .feedback:not(:empty){background:var(--card);margin-left:46px}
 #logout{color:var(--danger)}
-.group[open]>summary~*{animation:unfold .16s ease-out backwards}
+.fold[open]>div,.group[open]>summary~*{animation:unfold .16s ease-out backwards}
 @keyframes unfold{from{opacity:0}}
 /* Each look is a small screen with the two of them in it, painted the way the real one is. */
 .looks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 6px}
@@ -1342,7 +1359,7 @@ dialog{border:0;padding:0;color:inherit;background:none}
 /* Today fits a short phone without scrolling. */
 @media(max-height:830px){#today-view .gap{flex-basis:70px;min-height:70px}}
 @media(max-height:790px){#today-view .daily-image{max-height:31dvh}#today-view .gap{flex-basis:70px;min-height:70px}}
-@media(max-height:700px){#today-view .gap{flex-basis:56px;min-height:56px}.stage h1{font-size:clamp(1.9rem,10vw,2.4rem)}#today-view .dock-main button{min-height:52px}#today-view .dock{gap:9px}.do{min-height:68px;gap:4px;font-size:.8rem}.do>i{width:46px;height:46px;font-size:1.32rem}#ask-face svg{width:30px;height:30px}#today-view .daily-image{max-height:25dvh}}
+@media(max-height:700px){#today-view .gap{flex-basis:56px;min-height:56px}.stage h1{font-size:clamp(1.9rem,10vw,2.4rem)}#today-view .dock-main button{min-height:52px}#today-view .dock{gap:9px}.next-row{margin-top:14px}.next-row button{min-height:52px}.next>i{width:38px;height:38px}#today-view .daily-image{max-height:25dvh}}
 @media(max-height:600px){#today-view .gap{flex-basis:46px;min-height:46px}#today-view .daily-image{max-height:22.5dvh}#today-view .veil .icon{display:none}#today-view [data-count] .veil{padding-top:28px}}
 /* Notes to each other */
 /* Two answers side by side in turn: theirs from the left, yours from the right. The names say whose is whose, the colors only help. */
@@ -1467,7 +1484,6 @@ dialog{border:0;padding:0;color:inherit;background:none}
 
 /* In Dots the bodies are embers, much darker than the color itself, so words on them follow the ember. */
 [data-dark] .shell:is([data-view=today],[data-view=gate]) .brand:not(#_),[data-dark] .shell:is([data-view=today],[data-view=gate]) #demo-note,[data-dark] .shell:is([data-view=today],[data-view=gate]) #day-ends,[data-dark] .shell:is([data-view=today],[data-view=gate]) #offline-note,[data-dark] .shell:is([data-view=today],[data-view=gate]) #today-view h1{color:#fff}
-[data-dark] .do{color:#fff}
 /* The glow keeps to the edge where the two meet, so words always stand on the dark end. */
 [data-dark] .body-them{background:linear-gradient(var(--low-lit) 66%,var(--sheet) 94%,var(--lit))}
 [data-dark] .body-me{background:linear-gradient(var(--lit),var(--sheet) 7%,var(--low-lit) 27%)}

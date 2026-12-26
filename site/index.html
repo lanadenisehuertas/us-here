@@ -49,6 +49,7 @@
   <script defer src="./questions.js"></script>
   <script defer src="./match.js"></script>
   <script defer src="./past.js"></script>
+  <script defer src="./next.js"></script>
   <script defer src="./far.js"></script>
   <script defer src="./backup.js"></script>
   <script defer src="./widget-paint.js"></script>
@@ -143,14 +144,11 @@
             <button id="keep-day" class="bold" type="button" hidden>Keep this day</button>
             <button id="take-daily" class="bold" type="button" data-icon="camera"><span id="take-label">Take yours</span></button>
             <button id="pick-daily" class="square" type="button" data-icon="image"><span>Photos</span></button>
-            <button id="mood-daily" class="square" type="button" data-icon="smile"><span>Mood</span></button>
           </div>
-          <div class="quick" role="group" aria-label="For them">
-            <button id="open-ask" class="do" type="button" data-state="idle"><i id="ask-face"></i><span id="ask-chip"></span></button>
-            <button id="open-question" class="do" type="button" data-state="idle"><i>?</i><span id="question-chip">Question</span></button>
-            <button id="open-note" class="do" type="button"><i data-icon="note"></i><span id="note-chip">Note</span></button>
-            <button id="open-song" class="do" type="button"><i class="record"></i><span id="song-chip">Song</span></button>
-            <button id="today-chip" class="do" type="button"><i id="chip-number"></i><span id="chip-label"></span></button>
+          <div id="next-row" class="next-row" data-alone>
+            <button id="next-thing" class="next" type="button" hidden><i id="next-picture"></i><span id="next-words"></span><b id="next-more"></b></button>
+            <button id="today-chip" class="next" type="button" hidden><i id="chip-number"></i><span id="chip-label"></span></button>
+            <button id="open-send" class="square" type="button" data-icon="send"><span id="send-label">Send something</span></button>
           </div>
         </div>
         <input id="daily-camera" type="file" accept="image/*" capture="user" hidden>
@@ -182,6 +180,7 @@
       <section id="gallery-view" class="view" hidden>
         <div class="view-head">
           <div><h1>Days</h1><p><span id="kept-count">0</span> <span id="kept-label">kept</span></p></div>
+          <button id="open-past" type="button" class="round" data-icon="search" aria-label="Find a note, an answer, a song"></button>
           <button id="new-memory" type="button" class="add" data-icon="plus">Add a date</button>
           <button id="new-plan" type="button" class="add" data-icon="plus" hidden>Plan a date</button>
         </div>
@@ -196,20 +195,18 @@
           <div id="plan-list" class="plan-list"></div>
         </div>
         <div id="kept">
-        <button id="open-past" type="button" class="seek" data-icon="search">Find a note, an answer, a song</button>
-        <div id="look-back" class="look-back" hidden>
-          <button id="look-open" type="button" class="look-open"><span id="look-photo"></span><span class="look-words"><small id="look-when"></small><strong id="look-title"></strong><em id="look-date"></em></span></button>
-          <button id="look-next" type="button" class="round" data-icon="shuffle" aria-label="Another memory"></button>
-        </div>
         <div class="month">
           <div class="month-head">
             <h2><button id="month-title" type="button" aria-haspopup="dialog"></button></h2>
             <button id="month-back" type="button" class="round small" data-icon="back" aria-label="Previous month"></button>
             <button id="month-next" type="button" class="round small" data-icon="next" aria-label="Next month"></button>
           </div>
-          <p id="month-key" class="month-key"></p>
           <div id="calendar" class="calendar"></div>
           <p id="calendar-message" class="feedback" role="status"></p>
+        </div>
+        <div id="look-back" class="look-back" hidden>
+          <button id="look-open" type="button" class="look-open"><span id="look-photo"></span><span class="look-words"><small id="look-when"></small><strong id="look-title"></strong><em id="look-date"></em></span></button>
+          <button id="look-next" type="button" class="round" data-icon="shuffle" aria-label="Another memory"></button>
         </div>
         <div class="section-header"><h2>Dates</h2><button id="all-photos" type="button" class="see-all" data-icon="gallery">All photos</button></div>
         <div id="gallery" class="gallery"></div>
@@ -228,11 +225,13 @@
           <div id="map-years" role="group" aria-label="Which year" hidden></div>
           <div class="map-tools" role="group" aria-label="Map">
             <button id="map-add" type="button" class="round" data-icon="addPhoto" aria-label="Add photos to the map"></button>
-            <button id="map-place" type="button" class="round" data-icon="pin" aria-label="Put photos on the map" hidden><b id="map-place-count" aria-hidden="true"></b></button>
-            <button id="map-all" type="button" class="round" data-icon="grow" aria-label="Show everything"></button>
-            <button id="map-grid" type="button" class="round" data-icon="gallery" aria-label="See the photos here as a gallery" hidden></button>
-            <button id="map-in" type="button" class="round" data-icon="plus" aria-label="Zoom in"></button>
-            <button id="map-out" type="button" class="round" data-icon="minus" aria-label="Zoom out"></button>
+            <button id="map-more" type="button" class="round" data-icon="more" aria-label="More for the map" aria-expanded="false" aria-controls="map-menu"><b id="map-place-count" hidden></b></button>
+            <div id="map-menu" hidden>
+              <button id="map-place" type="button" data-icon="pin" hidden><span id="map-place-words"></span></button>
+              <button id="map-grid" type="button" data-icon="gallery" hidden>See as a gallery</button>
+              <button id="map-all" type="button" data-icon="grow">Show everything</button>
+              <div class="zoom"><button id="map-out" type="button" data-icon="minus" aria-label="Zoom out"></button><button id="map-in" type="button" data-icon="plus" aria-label="Zoom in"></button></div>
+            </div>
           </div>
           <div id="map-empty" class="card" hidden>
             <h2>Every photo gets a spot.</h2>
@@ -278,7 +277,10 @@
           </div>
         </div>
         <div class="home">
-        <h2>How it looks</h2>
+        <button id="invite" type="button" class="row" hidden><i data-icon="plus"></i><strong>Invite them</strong></button>
+        <details class="fold">
+        <summary class="row"><i data-icon="half"></i><strong>How it looks</strong></summary>
+        <div>
         <fieldset id="theme" class="looks">
           <legend class="sr-only">How the app looks</legend>
           <label><input type="radio" name="theme" value="light" checked><i></i><span>Light</span></label>
@@ -286,17 +288,15 @@
           <label><input type="radio" name="theme" value="dots-light"><i></i><span>Dots light</span></label>
           <label><input type="radio" name="theme" value="dots-dark"><i></i><span>Dots dark</span></label>
         </fieldset>
-        <label class="row"><i data-icon="half"></i><strong>Match my phone<small>Light or dark with it</small></strong><input type="checkbox" id="theme-match"></label>
+        <label class="row"><i data-icon="phone"></i><strong>Match my phone<small>Light or dark with it</small></strong><input type="checkbox" id="theme-match"></label>
         <fieldset id="app-size" class="row sizes">
           <legend class="sr-only">App size</legend>
           <i data-icon="letters"></i><strong aria-hidden="true">Size</strong>
           <span class="switch"><label><input type="radio" name="size" value="small"><span>Small</span></label><label><input type="radio" name="size" value="" checked><span>Normal</span></label><label><input type="radio" name="size" value="large"><span>Large</span></label></span>
         </fieldset>
         <label class="row"><i data-icon="hill"></i><strong>Keep the background still<small>Smoother on older phones</small></strong><input type="checkbox" id="calm-scenery"></label>
-        <h2>On your home screen</h2>
-        <button id="open-widgets" type="button" class="row"><i data-icon="grid"></i><strong>Widgets</strong></button>
-        <button id="install" type="button" class="row"><i data-icon="phone"></i><strong>Get the app</strong></button>
-        <h2>Every day</h2>
+        </div>
+        </details>
         <details id="notices" class="group" hidden>
           <summary class="row"><i data-icon="bell"></i><strong>Reminders</strong><span id="notice-state"></span></summary>
           <p class="quiet">Only on this phone, and never with photos.</p>
@@ -310,9 +310,29 @@
           </div>
           <p id="notice-message" class="feedback" role="status"></p>
         </details>
+        <details class="fold">
+        <summary class="row"><i data-icon="grid"></i><strong>Widgets and app</strong></summary>
+        <div>
+        <button id="open-widgets" type="button" class="row"><i data-icon="grid"></i><strong>Widgets</strong></button>
+        <button id="install" type="button" class="row"><i data-icon="phone"></i><strong>Get the app</strong></button>
+        </div>
+        </details>
+        <details class="fold">
+        <summary class="row"><i data-icon="image"></i><strong>Photos</strong></summary>
+        <div>
         <label class="row"><i data-icon="lock"></i><strong>Hide their photo until I send mine</strong><input type="checkbox" id="wait-mine"></label>
         <label class="row"><i data-icon="map"></i><strong>Photos on the map<small>Right where you took them</small></strong><input type="checkbox" id="map-mine"></label>
         <p id="map-mine-message" class="feedback" role="status"></p>
+        <button id="backup" type="button" class="row"><i data-icon="download"></i><strong>Download everything<small id="storage-words"></small></strong></button>
+        <div id="storage-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-labelledby="storage-words" hidden><i></i></div>
+        <p id="backup-message" class="feedback" role="status"></p>
+        <button id="make-room" type="button" class="row" hidden><i data-icon="grid"></i><strong>Make room<small id="room-words"></small></strong></button>
+        <button id="open-removed" type="button" class="row"><i data-icon="undo"></i><strong>Recently deleted</strong></button>
+        </div>
+        </details>
+        <details class="fold">
+        <summary class="row"><i data-icon="music"></i><strong>Sounds and songs</strong></summary>
+        <div>
         <label class="row"><i data-icon="sound"></i><strong>Little sounds</strong><input type="checkbox" id="feel-sound"></label>
         <label class="row"><i data-icon="touch"></i><strong>Little taps you can feel</strong><input type="checkbox" id="feel-touch"></label>
         <fieldset id="song-app" class="row sizes">
@@ -320,17 +340,16 @@
           <i data-icon="music"></i><strong aria-hidden="true">Songs<small>Open in</small></strong>
           <span class="switch"><label><input type="radio" name="song-app" value="" checked><span>Spotify</span></label><label><input type="radio" name="song-app" value="apple"><span>Apple Music</span></label></span>
         </fieldset>
-        <h2>Your photos</h2>
-        <button id="backup" type="button" class="row"><i data-icon="download"></i><strong>Download everything<small id="storage-words"></small></strong></button>
-        <div id="storage-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-labelledby="storage-words" hidden><i></i></div>
-        <p id="backup-message" class="feedback" role="status"></p>
-        <button id="make-room" type="button" class="row" hidden><i data-icon="grid"></i><strong>Make room<small id="room-words"></small></strong></button>
-        <button id="open-removed" type="button" class="row"><i data-icon="undo"></i><strong>Recently deleted</strong></button>
-        <h2>Account</h2>
-        <button id="invite" type="button" class="row" hidden><i data-icon="plus"></i><strong>Invite them</strong></button>
+        </div>
+        </details>
+        <details class="fold">
+        <summary class="row"><i data-icon="key"></i><strong>Account</strong></summary>
+        <div>
         <button id="see-welcome" type="button" class="row"><i data-icon="play"></i><strong>See the welcome again</strong></button>
         <button id="open-account" type="button" class="row"><i data-icon="key"></i><strong>Email and password</strong></button>
         <button id="logout" type="button" class="row"><i data-icon="leave"></i><strong>Sign out</strong></button>
+        </div>
+        </details>
         </div>
       </section>
 
@@ -436,6 +455,20 @@
       <div class="tray-head"><h2 id="where-title">Put it on your map?</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
       <p id="where-text" role="status"></p>
       <div class="actions"><button id="where-no" type="button">Not now</button><button id="where-yes" type="button" class="primary"></button></div>
+    </div>
+  </dialog>
+
+  <dialog id="send-sheet" class="tray" aria-labelledby="send-title">
+    <div class="tray-body">
+      <div class="tray-head"><h2 id="send-title">Send something</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
+      <div class="quick">
+        <button id="open-ask" class="do" type="button" data-state="idle"><i id="ask-face"></i><span id="ask-chip"></span></button>
+        <button id="open-note" class="do" type="button"><i data-icon="note"></i><span id="note-chip">Note</span></button>
+        <button id="open-song" class="do" type="button"><i class="record"></i><span id="song-chip">Song</span></button>
+        <button id="open-question" class="do" type="button" data-state="idle"><i>?</i><span id="question-chip">Question</span></button>
+        <button id="send-plan" class="do" type="button"><i data-icon="calendar"></i><span>Date</span></button>
+        <button id="mood-daily" class="do" type="button"><i data-icon="smile"></i><span>Mood</span></button>
+      </div>
     </div>
   </dialog>
 

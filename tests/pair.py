@@ -51,6 +51,18 @@ class Phone:
         # As if the phone had been asleep and the app comes to the front again.
         self.p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
 
+    def group(self, inside):
+        # Us keeps its settings in groups that open on a tap.
+        group = self.p.locator("details", has=self.p.locator(inside))
+        if group.get_attribute("open") is None:
+            group.locator("summary").click()
+
+    def send(self, button):
+        # Everything there is to send stands behind one button on Today.
+        self.p.click("#open-send")
+        self.p.click(button)
+        expect(self.p.locator("#send-sheet")).to_be_hidden()
+
     def close(self, tray):
         self.p.click(tray + " .close")
         expect(self.p.locator(tray)).to_be_hidden()
@@ -185,7 +197,7 @@ def today(a, b):
     expect(b.p.locator("#viewer-note")).to_contain_text("Coffee first <b>always</b>")
     b.close("#viewer")
     # A song, through the form both phones use.
-    b.p.click("#open-song")
+    b.send("#open-song")
     b.p.fill("#music-link", "https://open.spotify.com/track/abc?si=1")
     b.p.fill("#music-label", "Ours")
     b.p.click("#send-music")
@@ -194,12 +206,12 @@ def today(a, b):
     b.close("#song-sheet")
     expect(a.p.locator("#open-song")).to_have_attribute("aria-label", re.compile("Ours"))
     # The question of the day: hidden until both are in.
-    a.p.click("#open-question")
+    a.send("#open-question")
     a.p.fill("#question-text", "The bakery")
     a.p.click("#send-answer")
     expect(a.p.locator("#question-pair")).to_contain_text("The bakery")
     a.close("#question-sheet")
-    b.p.click("#open-question")
+    b.send("#open-question")
     expect(b.p.locator("#question-sheet")).to_be_visible()
     b.p.wait_for_timeout(600)
     assert "bakery" not in b.p.inner_text("#question-sheet")
@@ -210,20 +222,20 @@ def today(a, b):
 
 
 def asks(a, b):
-    a.p.click("#open-ask")
+    a.send("#open-ask")
     a.p.fill("#ask-own", "Back rub")
     a.p.click('#ask-form button[type="submit"]')
     expect(a.p.locator("#ask-own")).to_have_value("")
     a.close("#ask-sheet")
     b.until("() => document.querySelector('#open-ask').dataset.state !== 'idle' || document.querySelector('#answer-sheet').open")
     if b.p.locator("#answer-sheet").is_hidden():
-        b.p.click("#open-ask")
+        b.send("#open-ask")
     expect(b.p.locator("#answer-own, #answer-title").first).to_be_visible()
     b.p.click("#answer-yes")
     expect(b.p.locator("#answer-message")).not_to_be_empty()
     b.close("#answer-sheet")
     a.until("async () => { const { data } = await client.from('asks').select('answer'); return data.length === 1 && Boolean(data[0].answer); }")
-    b.p.click("#open-note")
+    b.send("#open-note")
     b.p.fill("#letter-text", "You left your charger here")
     b.p.click("#send-letter")
     expect(b.p.locator("#letter-text")).to_have_value("")
@@ -235,7 +247,7 @@ def asks(a, b):
     # The list of everything grows while it is open on the other phone, and a note that is taken back leaves it.
     a.nav("gallery"); a.p.click("#open-past")
     expect(a.p.locator("#past-list")).to_contain_text("You left your charger here")
-    b.p.click("#open-note")
+    b.send("#open-note")
     b.p.fill("#letter-text", "Second note, for the list")
     b.p.click("#send-letter")
     expect(a.p.locator("#past-list")).to_contain_text("Second note, for the list")
@@ -345,12 +357,14 @@ def albums(a, b):
     expect(b.p.locator("#memory-dialog")).to_be_hidden()
     expect(a.p.locator('#gallery :text("Picnic")')).to_have_count(0)
     a.nav("style")
+    a.group("#open-removed")
     a.p.click("#open-removed")
     a.p.locator('#removed-list li:has-text("Picnic") button').first.click()
     a.close("#removed-sheet")
     expect(b.p.locator('#gallery :text("Picnic")').first).to_be_visible()
     # Everything in one zip.
     b.nav("style")
+    b.group("#backup")
     b.p.locator("#backup").scroll_into_view_if_needed()
     b.p.click("#backup")
     expect(b.p.locator("#backup")).to_contain_text("Save the file", timeout=30000)
@@ -359,6 +373,7 @@ def albums(a, b):
     names = zipfile.ZipFile(saved.value.path()).namelist()
     assert sum(name.lower().endswith((".jpg", ".jpeg", ".png")) for name in names) >= 2, names
     # The widget keeps how it looks.
+    a.group("#open-widgets")
     a.p.click("#open-widgets")
     a.p.fill("#widget-title", "ours")
     a.until("async () => JSON.stringify((await client.rpc('widget_look')).data ?? '').includes('ours')")
@@ -394,10 +409,12 @@ def leaving(a, b):
     expect(a.p.locator("#workspace")).to_be_visible()
     expect(a.p.locator("#pair-count")).to_have_text("2 of 2")
     a.nav("style")
+    a.group("#open-account")
     a.p.click("#open-account")
     a.p.click("#logout-others")
     expect(a.p.locator("#account-message")).to_contain_text("Only this phone")
     a.close("#account-sheet")
+    a.group("#logout")
     a.p.click("#logout")
     expect(a.p.locator("#gate")).to_be_visible()
     assert not a.p.locator("#gallery img, .daily-tile img").count()
@@ -456,6 +473,7 @@ def account(a, b):
 
     def open_account(phone, button):
         phone.nav("style")
+        phone.group("#open-account")
         phone.p.click("#open-account")
         phone.p.click(button)
 

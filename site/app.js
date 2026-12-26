@@ -381,7 +381,7 @@ function remove({ from, kind, id, call, title, text, said, done }) {
     toast.show(said, "Undo", async () => {
       const back = await run(false).then((result) => result, (failure) => ({ error: failure }));
       if (user !== owner) return;
-      if (back.error) return toast.show("Couldn’t undo. It’s in Us, under Recently deleted.");
+      if (back.error) return toast.show("Couldn’t undo. It’s in Us, under Photos, Recently deleted.");
       await done?.();
     });
   };
@@ -570,7 +570,7 @@ function followAlbum() {
   const memory = memories.find((item) => item.id === activeAlbum);
   if (!memory) {
     trays.close(memoryDialog);
-    toast.show("This date was deleted. It’s in Us, under Recently deleted.");
+    toast.show("This date was deleted. It’s in Us, under Photos, Recently deleted.");
   } else if (albumState(memory) !== shownAlbum) openAlbum(memory.id);
 }
 
@@ -1309,7 +1309,9 @@ function songLine(share, sheet, when) {
 for (const button of document.querySelectorAll("[data-past]")) button.onclick = () => past.show(button.dataset.past, "", button.closest("dialog"));
 $("open-past").onclick = () => past.show();
 
-const planDate = () => { switchView("gallery"); showDays("ahead"); $("new-plan").click(); };
+const sendSheet = $("send-sheet"), nextUp = createNext({ them: () => people.them.name });
+$("open-send").onclick = () => trays.open(sendSheet, people.me, "happy");
+$("send-plan").onclick = () => { switchView("gallery"); showDays("ahead"); $("new-plan").click(); };
 // Everything on Today that follows from the two photos, the saved day and the calendar.
 function renderToday() {
   if (!user || !renderedDay) return;
@@ -1333,17 +1335,17 @@ function renderToday() {
   const chip = plan ? [plan.days || "", (plan.days ? (plan.days === 1 ? "day to " : "days to ") : "Today" + (plan.time ? ", " + plan.time : "") + ": ") + plan.title]
     : mark && mark.left <= (mark.yearly ? 30 : 7) ? [mark.left || "", mark.left ? (mark.left === 1 ? "day to " : "days to ") + mark.words : mark.words + " today"]
     : month === 12 && date > 28 ? [left, left === 1 ? "day to New Year" : "days to New Year"]
-    : month === 1 && date === 1 ? [year, "is ours"] : ["+", "Plan a date"];
-  // "5d" over "Date": five days to the next one. One word each, because five of these stand in a row.
-  $("chip-number").textContent = chip[0] === "" ? "now" : chip[0] === "+" || chip[0] === year ? chip[0] : chip[0] + "d";
+    : month === 1 && date === 1 ? [year, "is ours"] : null;
+  $("chip-number").textContent = chip ? chip[0] || "now" : "";
   $("chip-number").toggleAttribute("data-long", $("chip-number").textContent.length > 2);
-  $("chip-label").textContent = plan ? "Date" : chip[0] === "+" ? "Plan" : chip[0] === year ? "Ours" : chip[1].endsWith("New Year") ? "New year" : "Our day";
-  $("today-chip").setAttribute("aria-label", (chip[0] === "+" ? "" : chip[0] + " ") + chip[1]);
-  $("today-chip").onclick = plan ? () => planBook.open(plan.id) : chip[0] === "+" ? planDate : () => {
+  $("chip-label").textContent = chip ? chip[1] : "";
+  $("today-chip").setAttribute("aria-label", chip ? chip.join(" ").trim() : "");
+  $("today-chip").onclick = plan ? () => planBook.open(plan.id) : () => {
     scene.boop("them");
     scene.boop("me");
   };
   $("mood-daily").hidden = Boolean(mine);
+  nextUp.draw();
   if (!theirs) renderDailyTile($("daily-theirs"), null);
   veil();
   for (const [name, photo] of [["mine", mine], ["theirs", theirs && !waiting() ? theirs : null]]) $("name-" + name).toggleAttribute("data-note", Boolean(photo?.note));
@@ -2082,6 +2084,7 @@ function clearToday() {
   renderDailyTile($("daily-mine"), null);
   renderDailyTile($("daily-theirs"), null);
   for (const id of ["daily-message", "music-message", "today-line", "song-chip", "chip-number", "chip-label", "daily-date", "day-ends"]) $(id).textContent = "";
+  nextUp.clear();
   recentMusic.replaceChildren();
   $("music-form").reset();
 }
@@ -2491,7 +2494,7 @@ trays.prepare(dresser.sheet, dresser.busy);
 trays.prepare(keepSheet, () => archiveBusy);
 trays.prepare(noteSheet, () => savingNote);
 trays.prepare(songSheet, () => postingMusic);
-for (const dialog of [confirmSheet, removedSheet, sinceSheet, whereSheet, daySheet, moodSheet, sharedSheet, atlas.sheet, $("about")]) trays.prepare(dialog);
+for (const dialog of [confirmSheet, removedSheet, sinceSheet, whereSheet, daySheet, sendSheet, moodSheet, sharedSheet, atlas.sheet, $("about")]) trays.prepare(dialog);
 
 for (const button of document.querySelectorAll("button[data-view]")) button.addEventListener("click", () => switchView(button.dataset.view));
 // A finger can slide along the tab bar: the spot follows it, a tick marks each tab, and letting go opens the one under it.

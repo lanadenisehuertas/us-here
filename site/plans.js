@@ -508,7 +508,7 @@ function createPlanBook(client, { people, remove, changed, notify, today, pin, o
     if (data) return "";
     const latest = await client.from("plans").select(columns + ", removed_at").eq("id", editing.id).maybeSingle();
     if (latest.error) throw latest.error;
-    if (!latest.data || latest.data.removed_at) return "This plan was just deleted. It’s in Us, under Recently deleted.";
+    if (!latest.data || latest.data.removed_at) return "This plan was just deleted. It’s in Us, under Photos, Recently deleted.";
     if (editing) editing = latest.data;
     return (people().them.name || "They") + " changed this while you were editing. Save again to use yours, or close to keep the other version.";
   }
