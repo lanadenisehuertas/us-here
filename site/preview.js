@@ -131,6 +131,12 @@ function createPreview(day, member = "a", state = null) {
     save_notice_time({ p_photo, p_evening, p_at, p_nudge, p_news = db.notices?.news ?? true }) { db.notices = { photo: p_photo, evening: p_evening, remind_at: p_at, nudge: p_nudge, news: p_news }; return {}; },
     widget_look: () => ({ data: [structuredClone(db.widget ??= { layout: "pair", ground: "dark", foot: "date", title: "us, here", style: "soft", drawn_of: null })] }),
     save_widget_look({ p_layout, p_ground, p_foot, p_title, p_style }) { Object.assign(db.widget, { layout: p_layout, ground: p_ground, foot: p_foot, title: p_title, style: p_style }); return {}; },
+    widget_extra_looks: () => ({ data: structuredClone(db.widgets ??= []) }),
+    save_widget_extra({ p_slot, p_layout, p_ground, p_foot, p_title, p_style }) {
+      db.widgets = [...(db.widgets ?? []).filter((one) => one.slot !== p_slot), { slot: p_slot, layout: p_layout, ground: p_ground, foot: p_foot, title: p_title, style: p_style }].sort((a, b) => a.slot - b.slot);
+      return {};
+    },
+    drop_widget_extra({ p_slot }) { db.widgets = (db.widgets ?? []).filter((one) => one.slot !== p_slot); return {}; },
     save_widget_drawing({ p_drawn, p_of }) { Object.assign(db.widget, { drawn: p_drawn, drawn_of: p_of }); return {}; },
     send_ask({ p_id, p_kind, p_body, p_send_at }) { insert("asks", { id: p_id, from_user: member, kind: p_kind, body: p_body, send_at: p_send_at ?? stamp(), answer: null }); return {}; },
     answer_ask({ p_id, p_answer }) { Object.assign(db.asks.find((row) => row.id === p_id), { answer: p_answer, answered_at: stamp() }); return {}; },

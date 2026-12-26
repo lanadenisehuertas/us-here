@@ -104,15 +104,19 @@ async function token() {
   }
   throw new Error("offline");
 }
+// A number that was removed in the app turns into the first one.
+const worn = (data, slot) => data.looks?.[slot] ?? data.look;
 const today = () => { const part = new DateFormatter(); part.locale = "en_US_POSIX"; part.dateFormat = "yyyy-MM-dd"; return new Intl.DateTimeFormat("en-CA", { timeZone: ZONE }).format(new Date()) || part.string(new Date()); };
-async function load(also = "") {
+// One snapshot for every widget. slot is the number of the look to wear, also is one thing to show in place of what that look shows.
+async function load(also = "", slot = 1) {
   let data = null;
   try {
     const access = await token();
     if (!access) return null;
-    let reply = also ? await ask("/rest/v1/rpc/widget_snapshot_with", { token: access, body: { p_also: also } }) : null;
-    // A project without widget-5.sql doesn't know that one yet. Then this widget shows what the app picked, which it has the data for.
-    if (!reply || reply.status === 404) {
+    let reply = await ask("/rest/v1/rpc/widget_snapshot_all", { token: access, body: { p_also: also } });
+    // A project without widget-6.sql has only the first look, and one without widget-5.sql only sends what that one shows.
+    if (reply.status === 404 && also) reply = await ask("/rest/v1/rpc/widget_snapshot_with", { token: access, body: { p_also: also } });
+    if (reply.status === 404) {
       also = "";
       reply = await ask("/rest/v1/rpc/widget_snapshot", { token: access, body: {} });
     }
@@ -123,7 +127,7 @@ async function load(also = "") {
     // Kept for the times there's no connection. Never a photo or its address.
     Keychain.set(LAST, JSON.stringify({ ...rest, mine: Boolean(mine), theirs: Boolean(theirs) }));
     data.photos = {};
-    if (read(PHOTOS) === "yes" && ["pair", "them", "count", "since"].some((kind) => (also || data.look?.layout || "pair").split("-").includes(kind))) for (const who of ["mine", "theirs"]) {
+    if (read(PHOTOS) === "yes" && ["pair", "them", "count", "since"].some((kind) => (also || worn(data, slot)?.layout || "pair").split("-").includes(kind))) for (const who of ["mine", "theirs"]) {
       if (!data[who] || !/^[0-9a-f-]{36}\/daily\/\d{4}-\d\d-\d\d\/[0-9a-f-]{36}\.jpg$/.test(data[who])) continue;
       try {
         const request = new Request(BASE + "/storage/v1/object/authenticated/date-photos/" + data[who]);
@@ -137,7 +141,7 @@ async function load(also = "") {
     if (!data) throw new Error("offline");
     if (data.day !== today()) data.mine = data.theirs = false;
   }
-  data.look = { layout: "pair", ground: "dark", foot: "date", title: "us, here", style: "soft", ...data.look, ...(also ? { layout: also } : {}) };
+  data.look = { layout: "pair", ground: "dark", foot: "date", title: "us, here", style: "soft", ...worn(data, slot), ...(also ? { layout: also } : {}) };
   data.today = today();
   data.date = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric" }).format(new Date());
   return data;
@@ -242,13 +246,13 @@ async function makeLock(family, kind) {
   return widget;
 }
 async function make(family, wanted) {
-  // The menu keeps one choice for each size. A parameter on the widget itself wins, for two of the same size: "photo", "month", "bottom right", "note top left".
-  const said = String(wanted || chosen()[family] || "").toLowerCase().split(/[\s,]+/), shown = said.map((word) => things[word]).find(Boolean), kind = shown ? null : said.map((word) => wants[word]).find(Boolean);
+  // The menu keeps one choice for each size. A parameter on the widget itself wins, for two of the same size: "2", "photo", "month", "bottom right", "3 top left".
+  const said = String(wanted || chosen()[family] || "").toLowerCase().split(/[\s,]+/), shown = said.map((word) => things[word]).find(Boolean), kind = shown ? null : said.map((word) => wants[word]).find(Boolean), slot = Number(said.find((word) => /^[1-6]$/.test(word)) ?? 1);
   const spot = { row: said.includes("bottom") ? 2 : said.includes("middle") ? 1 : 0, right: said.includes("right") };
   if (/^accessory/.test(family)) return makeLock(family, kind);
   if (kind) return makeButtons(family, kind, spot);
   let data;
-  try { data = await load(shown); } catch { return note("No connection. It tries again on its own."); }
+  try { data = await load(shown, slot); } catch { return note("No connection. It tries again on its own."); }
   if (!data) return note("Tap to sign in.");
   const [width, height] = sizeOf(family), wall = behind(family, spot), [solid, how] = String(data.look.ground).split("-"), widget = new ListWidget();
   // Without a picture of the wallpaper nothing can shine through. It stays solid then and says what is missing.
@@ -302,15 +306,17 @@ async function pick(title, message, answers, way = "Back") {
   box.addCancelAction(way);
   return box.presentAlert();
 }
-const shows = [["Our widget", ""], ["Their photo", "them"], ["Countdown to our next date", "countdown"], ["Days together", "together"], ["This month", "month"], ["Their latest note", "letter"], ["The latest song", "record"], ["A promise", "promise"], ["Photo button", "photo"], ["Note button", "note"], ["Song button", "song"], ["Date button", "date"], ["Ask button", "ask"], ["All five buttons", "buttons"]];
+const shows = [["Widget 1", ""], ["Their photo", "them"], ["Countdown to our next date", "countdown"], ["Days together", "together"], ["This month", "month"], ["Their latest note", "letter"], ["The latest song", "record"], ["A promise", "promise"], ["Photo button", "photo"], ["Note button", "note"], ["Song button", "song"], ["Date button", "date"], ["Ask button", "ask"], ["All five buttons", "buttons"]];
 const families = ["small", "medium", "large"], present = { small: "presentSmall", medium: "presentMedium", large: "presentLarge" };
 const chosen = () => JSON.parse(read(SIZES) ?? "{}");
 // What each size shows, picked from a list instead of typed on the widget.
 async function setSize() {
   const size = await pick("Which size?", "", ["Small", "Wide", "Large"]);
   if (size < 0) return;
-  const family = families[size], offered = shows.filter(([, kind]) => kind !== "buttons" || family !== "small");
-  const show = await pick("What does it show?", "For two of this size that differ, hold one, tap Edit Widget and type one word in Parameter: them, countdown, together, month, letter, record, promise, photo, note, song, date or ask.", offered.map(([name]) => name));
+  // The numbers of the widgets made in the app, as of the last time one of them loaded.
+  const others = Object.keys(JSON.parse(read(LAST) ?? "{}").looks ?? {}).map((slot) => ["Widget " + slot, slot]);
+  const family = families[size], offered = [shows[0], ...others, ...shows.slice(1).filter(([, kind]) => kind !== "buttons" || family !== "small")];
+  const show = await pick("What does it show?", "For two of this size that differ, hold one, tap Edit Widget and type its number in Parameter, like 2. You make them in the app, under Widgets.", offered.map(([name]) => name));
   if (show < 0) return;
   const words = [offered[show][1]];
   // Only a see-through one has to know where it sits.

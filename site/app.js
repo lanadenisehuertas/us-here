@@ -1336,9 +1336,10 @@ function renderToday() {
     : mark && mark.left <= (mark.yearly ? 30 : 7) ? [mark.left || "", mark.left ? (mark.left === 1 ? "day to " : "days to ") + mark.words : mark.words + " today"]
     : month === 12 && date > 28 ? [left, left === 1 ? "day to New Year" : "days to New Year"]
     : month === 1 && date === 1 ? [year, "is ours"] : null;
-  $("chip-number").textContent = chip ? chip[0] || "now" : "";
+  // A small page of a calendar. It counts the days, and on the day itself it shows the date.
+  $("chip-number").textContent = chip ? chip[0] || date : "";
   $("chip-number").toggleAttribute("data-long", $("chip-number").textContent.length > 2);
-  $("chip-label").textContent = chip ? chip[1] : "";
+  $("chip-label").textContent = !chip ? "" : !chip[0] ? "Today" : chip[0] === year ? "Ours" : chip[0] === 1 ? "day" : "days";
   $("today-chip").setAttribute("aria-label", chip ? chip.join(" ").trim() : "");
   $("today-chip").onclick = plan ? () => planBook.open(plan.id) : () => {
     scene.boop("them");
@@ -2987,8 +2988,5 @@ setInterval(() => {
 function behindApp() {
   if (oldAndroidApp) return true;
   const newest = window.US_HERE?.androidVersion;
-  if (!newest || !native.here) return false;
-  const parts = (text) => String(text).split(".").map((part) => parseInt(part, 10) || 0), mine = parts(native.version() || "0"), theirs = parts(newest);
-  for (let at = 0; at < Math.max(mine.length, theirs.length); at += 1) if ((mine[at] ?? 0) !== (theirs[at] ?? 0)) return (mine[at] ?? 0) < (theirs[at] ?? 0);
-  return false;
+  return Boolean(newest && native.here && !native.atLeast(newest));
 }

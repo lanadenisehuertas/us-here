@@ -16,7 +16,7 @@ import org.json.JSONObject;
 
 /** The widget itself. It only ever shows what Store holds, and asks RefreshJob for anything newer. */
 public class PairWidget extends AppWidgetProvider {
-    static final String NEW_DAY = "us.here.widget.NEW_DAY";
+    static final String NEW_DAY = "us.here.widget.NEW_DAY", PLACED = "us.here.widget.PLACED";
 
     /** Widgets that show one thing of their own, whatever the app picked. A phone can hold any number of each. */
     public static final class Them extends PairWidget {}
@@ -33,16 +33,25 @@ public class PairWidget extends AppWidgetProvider {
 
     @Override public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
+        // The home screen says which widget it just made, and the look it is for came along.
+        int made = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+        if (PLACED.equals(intent.getAction()) && made != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            new Store(context).wear(made, intent.getIntExtra("slot", 1));
+            show(context);
+        }
         if (!NEW_DAY.equals(intent.getAction())) return;
         show(context);
         RefreshJob.soon(context, 0);
     }
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        Store store = new Store(context);
+        if (getClass() == PairWidget.class) for (int id : ids) store.arrived(id);
         show(context);
         RefreshJob.regularly(context);
         RefreshJob.soon(context, 0);
     }
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) { show(context); }
+    @Override public void onDeleted(Context context, int[] ids) { new Store(context).forget(ids); }
     @Override public void onDisabled(Context context) {
         // The last one of this kind went. Another kind may still need the refreshes.
         if (placed(context)) return;
@@ -76,15 +85,14 @@ public class PairWidget extends AppWidgetProvider {
         Painter painter = new Painter(context);
         for (Class<? extends PairWidget> kind : ALL) for (int id : manager.getAppWidgetIds(new ComponentName(context, kind))) {
             int[] size = ButtonWidget.size(context, manager.getAppWidgetOptions(id), 320, 220);
-            manager.updateAppWidget(id, build(context, store, painter, size[0], size[1], OWN.get(kind)));
+            manager.updateAppWidget(id, build(context, store, painter, size[0], size[1], kind == PairWidget.class ? wearing(store.snapshot(), store.slot(id)) : showing(store.snapshot(), OWN.get(kind))));
         }
         // Midnight in Manila ends the day. A few minutes late is fine, so this needs no special permission.
         long nextDay = Store.today().plusDays(1).atStartOfDay(Store.ZONE).toInstant().toEpochMilli() + 5000;
         context.getSystemService(AlarmManager.class).set(AlarmManager.RTC, nextDay, midnight(context));
     }
-    static RemoteViews build(Context context, Store store, Painter painter, int width, int height) { return build(context, store, painter, width, height, null); }
-    static RemoteViews build(Context context, Store store, Painter painter, int width, int height, String own) {
-        JSONObject snapshot = showing(store.snapshot(), own);
+    static RemoteViews build(Context context, Store store, Painter painter, int width, int height) { return build(context, store, painter, width, height, store.snapshot()); }
+    static RemoteViews build(Context context, Store store, Painter painter, int width, int height, JSONObject snapshot) {
         boolean signedIn = store.signedIn();
         List<String> kinds = Painter.shows(snapshot);
         boolean two = signedIn && kinds.size() > 1;
@@ -106,6 +114,16 @@ public class PairWidget extends AppWidgetProvider {
             JSONObject look = copy.optJSONObject("look");
             copy.put("look", (look == null ? new JSONObject() : look).put("layout", own));
             return copy;
+        } catch (JSONException odd) {
+            return snapshot;
+        }
+    }
+    /** The snapshot in one of the looks made in the app. One that was removed there, or that isn't here yet, is the first one. */
+    static JSONObject wearing(JSONObject snapshot, int slot) {
+        JSONObject looks = snapshot.optJSONObject("looks"), look = looks == null ? null : looks.optJSONObject("" + slot);
+        if (look == null) return snapshot;
+        try {
+            return new JSONObject(snapshot.toString()).put("look", look);
         } catch (JSONException odd) {
             return snapshot;
         }

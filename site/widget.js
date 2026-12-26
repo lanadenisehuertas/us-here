@@ -1,7 +1,7 @@
 "use strict";
 // The widget tray in Us. It draws the real thing with widget-paint.js, so what you pick here is what the phone shows.
 const widgetChoices = {
-  layout: [["pair", "Both photos"], ["them", "Just theirs"], ["drawn", "Us, drawn"], ["count", "Countdown"], ["since", "Together"], ["days", "This month"], ["note", "Their note"], ["song", "Last song"], ["promise", "Promise"]],
+  layout: [["pair", "Both photos"], ["them", "Their photo"], ["drawn", "Us, drawn"], ["count", "Next date"], ["since", "Days together"], ["days", "This month"], ["note", "Their note"], ["song", "Last song"], ["promise", "Promise"], ["", "Nothing"]],
   style: [["soft", "Soft", "Round and full of color"], ["dots", "Dots", "Dot matrix, for a Nothing phone"]],
   ground: [["dark", "Dark"], ["paper", "Light"], ["theirs", "Their color"], ["mine", "Your color"]],
   veil: [["", "Solid"], ["glass", "A little"], ["clear", "A lot"]],
@@ -64,8 +64,8 @@ function drawWidget(canvas, width, height, data, button) {
 function createWidget(client, { people, data, settings, go }) {
   const byId = (id) => document.getElementById(id);
   const group = byId("widget-sheet"), canvas = byId("widget-view"), title = byId("widget-title"), message = byId("widget-message"), copy = byId("copy-iphone");
-  const lists = [["layout", "widget-layouts"], ["beside", "widget-besides"], ["ground", "widget-grounds"], ["veil", "widget-veils"], ["foot", "widget-feet"], ["style", "widget-styles"]];
-  let owner = null, look = { ...widgetStart }, ready = false, wide = true, drawing = null, drawnOf = "", savedOf = null, extra = {}, timer = 0, script = null, saving = Promise.resolve();
+  const lists = [["layout", "widget-kinds"], ["ground", "widget-grounds"], ["veil", "widget-veils"], ["foot", "widget-feet"], ["style", "widget-styles"]];
+  let owner = null, looks = { 1: { ...widgetStart } }, at = 1, look = looks[1], many = false, unread = false, gone = null, later = null, ready = false, wide = true, drawing = null, drawnOf = "", savedOf = null, extra = {}, timer = 0, script = null, saving = Promise.resolve(), side = 0, led = false;
 
   /* The two of you, as one small picture both phones can show */
   const outfit = () => {
@@ -90,14 +90,32 @@ function createWidget(client, { people, data, settings, go }) {
       } finally { URL.revokeObjectURL(url); }
       paint();
     }
-    if (!ready || !shows().includes("drawn") || savedOf === of) return;
+    if (!ready || !drawn() || savedOf === of) return;
     const { error } = await client.rpc("save_widget_drawing", { p_drawn: drawing.toDataURL("image/png").split(",")[1], p_of: of });
     if (person === owner && !error) savedOf = of;
   }
 
-  const shows = () => look.layout.split("-");
+  const shows = () => look.layout.split("-"), drawn = () => Object.values(looks).some((one) => one.layout.split("-").includes("drawn"));
   // Theirs is in "both photos" already.
   const same = (one, other) => one === other || ["pair", "them"].includes(one) && ["pair", "them"].includes(other);
+  // A wide widget is filled left, then right. A small one stacks the same two, top and bottom. Both photos alone are one on each side.
+  const sides = () => { const [first, second = first === "pair" ? "them" : ""] = shows(); return [first, second]; };
+  // What the widget would show with this on the side being filled, or nothing if it can't stand there.
+  function fill(kind) {
+    const [first, second] = sides();
+    if (!side) return !kind ? "" : !second || same(kind, second) ? kind : kind + "-" + second;
+    if (!kind) return look.layout === "pair" ? "" : first;
+    return first === "pair" && kind === "them" ? "pair" : same(kind, first) ? "" : first + "-" + kind;
+  }
+  function turn(to) {
+    side = to;
+    for (const [at, button] of [...byId("widget-sides").children].entries()) {
+      button.textContent = (wide ? ["Left", "Right"] : ["Top", "Bottom"])[at];
+      button.setAttribute("aria-pressed", String(at === side));
+    }
+    byId("widget-kinds").setAttribute("aria-label", "What goes " + (wide ? ["on the left", "on the right"] : ["on top", "at the bottom"])[side]);
+    mark();
+  }
   function facts() { return { ...data(), ...extra, look, drawing }; }
   function paint() {
     if (!owner || !group.open) return;
@@ -107,8 +125,19 @@ function createWidget(client, { people, data, settings, go }) {
     canvas.setAttribute("aria-label", "Your widget. " + widgetLabel(now));
     // Signing out empties every picture. One that was still waiting must not bring a photo back.
     const person = owner, small = (button, ...how) => { const picture = button.querySelector("canvas"); whenNear(picture, () => { if (owner && owner === person) drawWidget(picture, ...how); }); };
-    for (const button of byId("widget-layouts").children) small(button, 158, 158, { ...now, look: { ...look, layout: button.dataset.value, foot: "none" } });
+    // A number brings its words along, so those two are drawn with more room.
+    const soon = now.next && now.next.day !== now.today ? { ...now.next, title: "go" } : now.next;
+    for (const button of byId("widget-kinds").children) {
+      const kind = button.dataset.value, size = { count: 158, since: 180 }[kind] ?? 112;
+      if (kind) small(button, size, size, { ...now, next: soon, look: { ...look, layout: kind, foot: "none", title: "" } });
+    }
     for (const [at, [, set]] of widgetSets.entries()) small(byId("widget-sets").children[at], 338, 158, { ...now, look: { ...look, ...set } });
+    for (const button of byId("widget-mine").children) {
+      const one = looks[button.dataset.slot];
+      if (!one) continue;
+      button.toggleAttribute("data-clear", one.ground.includes("-"));
+      small(button, 338, 158, { ...now, look: one });
+    }
     for (const button of byId("widget-styles").children) small(button, 158, 158, { ...now, look: { ...look, style: button.dataset.value } });
     for (const button of byId("widget-buttons").children) small(button, 60, 60, now, button.dataset.kind);
     const [, how] = parts();
@@ -121,52 +150,150 @@ function createWidget(client, { people, data, settings, go }) {
   // The color and how see-through it is are two choices, kept as one word: "dark", "dark-glass" or "dark-clear".
   const parts = () => { const [ground, how = ""] = look.ground.split("-"); return [ground, how]; };
   function mark() {
-    const [ground, veil] = parts(), [layout, beside = ""] = shows(), now = { ...look, ground, veil, layout, beside };
+    const [ground, veil] = parts(), [layout, beside] = shows(), now = { ...look, ground, veil, layout: sides()[side] };
     for (const [key, list] of lists)
       for (const button of byId(list).children) button.setAttribute("aria-pressed", String(button.dataset.value === now[key]));
-    for (const button of byId("widget-besides").children) button.hidden = same(button.dataset.value, layout);
+    // They keep their places, so a finger finds each one again on the other side.
+    for (const button of byId("widget-kinds").children) button.disabled = !fill(button.dataset.value);
     for (const [at, [, set]] of widgetSets.entries()) byId("widget-sets").children[at].setAttribute("aria-pressed", String(Object.keys(set).every((key) => set[key] === look[key])));
     byId("widget-feet").parentNode.hidden = Boolean(beside) || layout === "count" || layout === "since";
     if (document.activeElement !== title) title.value = look.title;
   }
-  async function save() {
-    const person = owner, wanted = { ...look };
+  async function save(slot) {
+    const person = owner, wanted = looks[slot];
+    // Removed again before its turn came.
+    if (!person || !wanted) return;
     message.textContent = "";
     const asked = { p_layout: wanted.layout, p_ground: wanted.ground, p_foot: wanted.foot, p_title: wanted.title };
-    const send = (body) => client.rpc("save_widget_look", body).then((result) => result, (failure) => ({ error: failure }));
+    const send = (body) => call(slot > 1 ? "save_widget_extra" : "save_widget_look", slot > 1 ? { p_slot: slot, ...body } : body);
     let { error } = await send({ ...asked, p_style: wanted.style });
     // Before widget-3.sql has run, the older function still takes the older choices.
-    if (error?.code === "PGRST202") ({ error } = await send(asked));
-    if (person !== owner) return;
+    if (error?.code === "PGRST202" && slot === 1) ({ error } = await send(asked));
     // Something newer was picked meanwhile, so its own save will answer.
-    if (Object.keys(wanted).some((key) => wanted[key] !== look[key])) return;
+    if (person !== owner || looks[slot] !== wanted) return;
     message.textContent = error?.code === "23514" ? "This look needs widget-4.sql. Run it once in your database, then pick it again." : error ? "Didn’t save. Check your connection and pick it again." : "Saved. Your home screen follows soon.";
     if (!error) await sketch().catch(() => {});
   }
-  // Quick taps end up as one save, and saves never overtake each other.
+  const call = (name, body) => client.rpc(name, body).then((result) => result, (failure) => ({ error: failure }));
+  const queue = (task) => { saving = saving.then(task); };
   const change = (key, value) => wear({ [key]: value });
   function wear(picked) {
     if (Object.keys(picked).every((key) => look[key] === picked[key])) return;
-    look = { ...look, ...picked };
+    look = looks[at] = { ...look, ...picked };
+    gone = null;
     mark();
+    offer();
     paint();
     if (!ready) return;
+    // Quick taps end up as one save, and saves never overtake each other.
+    const slot = at;
     clearTimeout(timer);
-    timer = setTimeout(() => { saving = saving.then(save); }, 500);
+    later = () => { clearTimeout(timer); later = null; queue(() => save(slot)); };
+    timer = setTimeout(later, 500);
   }
+
+  /* Up to six widgets, each with a look of its own. They keep their numbers, because the home screen knows them by number. */
+  function shelf() {
+    const box = byId("widget-mine"), slots = Object.keys(looks).map(Number), add = document.createElement("button");
+    box.hidden = !many;
+    add.type = "button";
+    add.id = "widget-more";
+    add.append(document.createElement("i"), Object.assign(document.createElement("span"), { textContent: "Another" }));
+    add.firstChild.innerHTML = icon("plus");
+    add.onclick = () => {
+      const slot = [2, 3, 4, 5, 6].find((one) => !looks[one]), there = Object.values(looks).map((one) => one.layout);
+      // It starts as a ready-made look that isn't there yet, so the new one is easy to tell apart.
+      const [, set] = widgetSets.find(([, one]) => !there.includes(one.layout)) ?? widgetSets[0];
+      feel.play("pop");
+      keep(slot, { ...look, ...set, style: look.style });
+    };
+    box.replaceChildren(...slots.map((slot) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.slot = slot;
+      button.setAttribute("aria-label", "Widget " + slot);
+      button.append(Object.assign(document.createElement("canvas"), { ariaHidden: "true" }), Object.assign(document.createElement("span"), { textContent: slot }));
+      button.onclick = () => { feel.play("tap"); choose(slot); };
+      return button;
+    }), ...(slots.length < 6 ? [add] : []));
+  }
+  function keep(slot, one) {
+    looks[slot] = one;
+    shelf();
+    choose(slot);
+    byId("widget-mine").querySelector('[data-slot="' + slot + '"]').focus({ preventScroll: true });
+    queue(() => save(slot));
+  }
+  function choose(slot) {
+    title.blur();
+    later?.();
+    at = slot;
+    look = looks[at];
+    gone = null;
+    led = false;
+    message.textContent = "";
+    for (const button of byId("widget-mine").children) if (button.dataset.slot) button.setAttribute("aria-pressed", String(Number(button.dataset.slot) === at));
+    turn(0);
+    offer();
+    paint();
+  }
+  // Everything that names the chosen one: how it gets on the phone, and how it goes away.
+  function offer() {
+    const drop = byId("widget-drop"), old = insideAndroidApp && (!native.ownWidgets || at > 1 && !native.atLeast("1.9"));
+    drop.hidden = at === 1 && !gone;
+    drop.textContent = gone ? "Bring widget " + gone[0] + " back" : "Remove widget " + at;
+    byId("widget-number").hidden = at === 1;
+    for (const number of byId("widget-number").querySelectorAll("[data-number]")) number.textContent = at;
+    byId("widget-more-iphone").hidden = byId("widget-more-android").hidden = !many || at > 1;
+    byId("add-widget").href = "us-here://widgets?add=" + (at === 1 ? "pair" : "look-" + at);
+    // An app from before 1.9 only knows the first one, and one from before 1.7 can't add those that show one thing. Both offer the update.
+    byId("add-widget").hidden = old && at > 1;
+    byId("more-widgets").hidden = byId("more-widgets-name").hidden = !native.ownWidgets || many && native.atLeast("1.9");
+    byId("get-widgets").hidden = (insideAndroidApp && !old) || window.US_HERE?.androidApp !== true;
+    if (old) Object.assign(byId("get-widgets"), { textContent: "Update the app", href: native.download() });
+  }
+  byId("widget-drop").onclick = () => {
+    feel.play("tap");
+    if (gone) return void keep(...gone);
+    const slot = at, was = look, person = owner;
+    clearTimeout(timer);
+    later = null;
+    delete looks[slot];
+    shelf();
+    choose(1);
+    gone = [slot, was];
+    offer();
+    message.textContent = "Widget " + slot + " is gone. On your home screen it turns into widget 1.";
+    queue(async () => {
+      if (person !== owner || looks[slot]) return;
+      const { error } = await call("drop_widget_extra", { p_slot: slot });
+      if (!error || person !== owner || looks[slot]) return;
+      looks[slot] = was;
+      gone = null;
+      shelf();
+      choose(at);
+      message.textContent = "Couldn’t remove it. Check your connection and try again.";
+    });
+  };
   for (const [key, list] of lists) {
-    byId(list).replaceChildren(...(key === "beside" ? [["", "Nothing"], ...widgetChoices.layout] : widgetChoices[key]).map(([value, words, more]) => {
+    byId(list).replaceChildren(...widgetChoices[key].map(([value, words, more]) => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.value = value;
       if (key === "layout" || key === "style") button.append(Object.assign(document.createElement("canvas"), { ariaHidden: "true" }));
       if (key === "ground") button.append(document.createElement("i"));
+      if (key === "layout" && !value) button.firstChild.replaceWith(document.createElement("i"));
       button.append(Object.assign(document.createElement("span"), { textContent: words }));
       if (more) button.lastChild.append(Object.assign(document.createElement("small"), { textContent: more }));
       button.onclick = () => {
-        const [ground, veil] = parts(), [layout, beside] = shows();
+        const [ground, veil] = parts();
         feel.play("pick");
-        if (key === "layout") change("layout", beside && !same(value, beside) ? value + "-" + beside : value); else if (key === "beside") change("layout", layout + (value && "-" + value)); else if (key === "ground") change("ground", value + (veil && "-" + veil)); else if (key === "veil") change("ground", ground + (value && "-" + value)); else change(key, value);
+        if (key === "layout") {
+          change("layout", fill(value));
+          // The first pick leads on to the other side. After that it stays where it was put.
+          if (!side && !led && value !== "pair") turn(1);
+          led = true;
+        } else if (key === "ground") change("ground", value + (veil && "-" + veil)); else if (key === "veil") change("ground", ground + (value && "-" + value)); else change(key, value);
       };
       return button;
     }));
@@ -200,7 +327,16 @@ function createWidget(client, { people, data, settings, go }) {
     wide = button.dataset.size === "wide";
     for (const other of byId("widget-size").children) other.setAttribute("aria-pressed", String(other === button));
     feel.play("tap");
+    turn(0);
+    led = false;
     paint();
+  };
+  for (const [at, button] of [...byId("widget-sides").children].entries()) button.onclick = () => { feel.play("tap"); led = true; turn(at); };
+  // A tap on the picture itself picks the side under the finger.
+  canvas.onclick = (event) => {
+    if (byId("widget-editor").hidden) return;
+    const box = canvas.getBoundingClientRect(), at = Number(wide ? event.clientX > box.left + box.width / 2 : event.clientY > box.top + box.height / 2);
+    byId("widget-sides").children[at].click();
   };
 
   /* The iPhone widget is one script. It holds this app's public address and key, never a password. */
@@ -227,6 +363,27 @@ function createWidget(client, { people, data, settings, go }) {
       if (!script) void fetchScript().catch(() => {});
     }
   };
+  /* What this person picked before. Without a connection it is asked for again when the tray opens. */
+  async function known() {
+    const person = owner;
+    unread = false;
+    await saving;
+    const [{ data: rows, error }, others] = await Promise.all([call("widget_look"), call("widget_extra_looks")]);
+    if (owner !== person) return;
+    unread = [error, others.error].some((one) => one && one.code !== "PGRST202");
+    // Without widget-2.sql the editor still shows the plain widget, it just can't be changed.
+    byId("widget-editor").hidden = Boolean(error);
+    if (error) return;
+    const { drawn_of, ...found } = rows?.[0] ?? {};
+    // Without widget-6.sql there is only the first one.
+    many = !others.error;
+    looks = { 1: { ...widgetStart, ...found }, ...Object.fromEntries((others.data ?? []).map(({ slot, ...one }) => [slot, { ...widgetStart, ...one }])) };
+    savedOf = drawn_of ?? null;
+    ready = true;
+    shelf();
+    choose(1);
+    if (drawn()) void sketch().catch(() => {});
+  }
   // What the other layouts show. Read only while this tray is open.
   async function gather() {
     const person = owner, facts = data(), first = facts.today.slice(0, 8) + "01", quiet = (query) => query.then(({ data: rows }) => rows ?? [], () => []);
@@ -256,17 +413,15 @@ function createWidget(client, { people, data, settings, go }) {
   if (insideAndroidApp) byId("widget-buttons-how").textContent = "Tap one to put it on your home screen.";
   byId("set-up-widgets").hidden = !insideAndroidApp;
   byId("get-first").hidden = insideAndroidApp;
-  // An app from before 1.7 can't add the widgets that show one thing, so it offers the update instead.
-  const stale = insideAndroidApp && !native.ownWidgets;
-  byId("more-widgets").hidden = byId("more-widgets-name").hidden = stale;
-  byId("get-widgets").hidden = (insideAndroidApp && !stale) || window.US_HERE?.androidApp !== true;
-  if (stale) Object.assign(byId("get-widgets"), { textContent: "Update the app", href: native.download() });
+  offer();
   trays.prepare(group);
   byId("open-widgets").onclick = () => {
     if (!owner) return;
     copy.hidden = false;
     byId("open-scriptable").hidden = true;
     byId("copy-message").textContent = "";
+    choose(at);
+    if (unread) void known();
     trays.open(group, people().them, "happy");
     paint();
     void document.fonts?.ready.then(paint);
@@ -279,27 +434,19 @@ function createWidget(client, { people, data, settings, go }) {
     async start(userId) {
       if (owner === userId) return;
       owner = userId;
-      const { data: rows, error } = await client.rpc("widget_look").then((result) => result, (failure) => ({ error: failure }));
-      if (owner !== userId) return;
-      // Without widget-2.sql the editor still shows the plain widget, it just can't be changed.
-      byId("widget-editor").hidden = Boolean(error);
-      if (error) return;
-      const { drawn_of, ...found } = rows?.[0] ?? {};
-      look = { ...widgetStart, ...found };
-      savedOf = drawn_of ?? null;
-      ready = true;
-      mark();
-      paint();
-      if (shows().includes("drawn")) void sketch().catch(() => {});
+      await known();
     },
     // New clothes or colors: redraw, and send the new picture only if the widget shows it.
-    dressed() { if (owner && (group.open || look.layout === "drawn")) void sketch().catch(() => {}); },
+    dressed() { if (owner && (group.open || drawn())) void sketch().catch(() => {}); },
     paint,
     clear() {
       clearTimeout(timer);
-      owner = null;
-      ready = false;
-      look = { ...widgetStart };
+      owner = later = gone = null;
+      ready = many = unread = false;
+      at = 1;
+      look = (looks = { 1: { ...widgetStart } })[1];
+      shelf();
+      offer();
       drawing = savedOf = null;
       drawnOf = "";
       extra = {};

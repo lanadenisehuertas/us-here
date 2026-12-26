@@ -375,8 +375,15 @@ def albums(a, b):
     # The widget keeps how it looks.
     a.group("#open-widgets")
     a.p.click("#open-widgets")
+    a.group("#widget-title")
     a.p.fill("#widget-title", "ours")
     a.until("async () => JSON.stringify((await client.rpc('widget_look')).data ?? '').includes('ours')")
+    # A second one, with a look of its own. The first stays as it is, and the home screen gets both.
+    a.p.click("#widget-more")
+    a.p.fill("#widget-title", "two")
+    a.until("async () => { const { data } = await client.rpc('widget_snapshot_all', { p_also: '' }); return data?.look.title === 'ours' && data.looks[2]?.title === 'two'; }")
+    a.p.click("#widget-drop")
+    a.until("async () => { const { data } = await client.rpc('widget_snapshot_all', { p_also: '' }); return data && !data.looks[2]; }")
     a.close("#widget-sheet")
     # The map finds nothing placed and says so.
     a.nav("map")

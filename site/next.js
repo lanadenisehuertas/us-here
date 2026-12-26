@@ -1,5 +1,6 @@
 "use strict";
 // Today shows one thing at a time: what is waiting from them, the most pressing first, and how many come after it.
+// With nothing waiting, Send is the long button and the next date the small one beside it.
 // Each button in the send tray already knows its own state, so this only reads them.
 
 function createNext({ them }) {
@@ -20,11 +21,9 @@ function createNext({ them }) {
     const line = waiting();
     passed = passed.filter((id) => line.some(([one]) => one === id));
     card.hidden = !line.length;
-    // The next date fills the place when nothing waits.
     date.hidden = Boolean(line.length) || !byId("chip-number").textContent;
-    const alone = card.hidden && date.hidden;
-    row.toggleAttribute("data-alone", alone);
-    byId("send-label").textContent = alone ? "Send something" : "Send";
+    row.toggleAttribute("data-free", card.hidden);
+    byId("send-label").textContent = card.hidden ? "Send something" : "Send";
     if (!line.length) return void (top = null);
     const [id, picture, words] = line[0], more = line.length - 1, said = words(byId(id));
     top = id;

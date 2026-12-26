@@ -316,21 +316,20 @@ button.text{display:block;width:max-content;max-width:100%;min-height:44px;margi
 /* With both in there is a third thing to do. */
 [data-pair=both] #take-daily{flex:none;width:66px;padding:0;display:grid;justify-items:center;align-content:center;gap:1px;font-size:.8rem;line-height:1.1;background:var(--glass);color:#2a1140}
 [data-pair=both] #take-daily .icon{width:23px;height:23px}
-/* One thing at a time: what is waiting from them, or the next date. Everything there is to send is behind one button. */
+/* One thing at a time: what is waiting from them, with Send beside it. Or Send, with the next date beside it. */
 .next-row{display:flex;gap:8px;margin-top:12px}
 .next-row button{min-height:60px}
 .next{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px 16px 8px 9px;border-radius:99px;background:var(--card);color:var(--ink);text-align:left;font-size:1rem;font-weight:700;line-height:1.2}
 .next>i{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--them) 20%,#fffaf4);color:#2a1140;font-style:normal;font-weight:800;font-size:1.32rem;font-variant-numeric:tabular-nums}
 .next>i :is(.icon,svg){width:26px;height:26px}
-.next>i[data-long]{font-size:.9rem}
 .next>span{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}
 .next>b{flex:none;padding:3px 9px;border-radius:99px;background:var(--them);color:var(--on-them);font-size:.9rem;font-weight:800}
 .next>b:empty{display:none}
 /* They look over its edge, the way they hold up a tray. */
 #next-thing:before{content:"";position:absolute;left:8px;bottom:100%;width:46px;height:24px;border-radius:23px 23px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 32'%3E%3Cg fill='%23ffeadd'%3E%3Cellipse cx='16' cy='16' rx='13' ry='15'/%3E%3Cellipse cx='44' cy='16' rx='13' ry='15'/%3E%3C/g%3E%3Cg fill='%232a1140'%3E%3Cellipse cx='18' cy='20' rx='5.500' ry='7'/%3E%3Cellipse cx='42' cy='20' rx='5.500' ry='7'/%3E%3C/g%3E%3C/svg%3E") center 3px/30px 16px no-repeat,var(--them)}
-#today-chip{background:color-mix(in srgb,var(--me) 34%,#ffffffd9);color:#2a1140}
-#today-chip>i{background:#fffaf4}
-.next-row[data-alone] #open-send{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:1.12rem;font-weight:800}
+.next-row[data-free] #open-send{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;font-size:1.12rem;font-weight:800}
+#chip-number{display:grid;place-items:center;min-width:29px;height:26px;padding:5px 4px 0;border-radius:8px;background:linear-gradient(var(--them) 6px,#fffaf4 0);color:#2a1140;font-size:1rem;line-height:1;font-variant-numeric:tabular-nums}
+#chip-number[data-long]{font-size:.8rem}
 [data-dark] .next:not(#_){background:var(--field);color:var(--ink)}
 /* The send tray: a picture and a word, three to a row. */
 .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 8px;padding:14px 0 6px}
@@ -689,13 +688,7 @@ p.photo-note.empty{display:none}
 .map-tools .round{background:var(--card);color:var(--ink)}
 .map-tools b{position:absolute;right:-4px;top:-6px;min-width:22px;padding:1px 6px;border-radius:99px;background:var(--me);color:var(--on-me);font-size:.8rem;line-height:1.35rem}
 .map-tools .round{position:relative}
-.map-tools{justify-items:end}
-#map-menu{display:grid;gap:8px;justify-items:end;transform-origin:100% 0;animation:unfold .16s ease-out}
-#map-menu button{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 18px 10px 14px;border-radius:99px;background:var(--card);color:var(--ink);font-weight:700;box-shadow:var(--raise)}
-#map-menu button .icon{width:24px;height:24px}
-.zoom{display:flex;gap:8px}
-#map-menu .zoom button{padding:12px}
-#map-more[aria-expanded=true]{background:var(--chosen);color:var(--on-chosen)}
+@media(max-height:620px){.map-tools :is(#map-in,#map-out){display:none}}
 #map-empty{position:absolute;z-index:4;left:18px;right:18px;bottom:calc(104px + var(--bottom));border-radius:28px;padding:22px}
 #map-empty p{margin:8px 0 16px;font-weight:500}
 .stack-spot{outline-offset:2px}
@@ -748,7 +741,7 @@ p.photo-note.empty{display:none}
 
 /* Putting photos on the map */
 #placer{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none}
-.placing #map-shelf,.placing #map-empty,.placing #map-years,.placing #map-play,.placing .map-tools{visibility:hidden}
+.placing #map-shelf,.placing #map-empty,.placing #map-years,.placing #map-play,.placing #map-place{visibility:hidden}
 .placer-card{position:relative;pointer-events:auto;padding:0 20px calc(20px + var(--bottom));border-radius:36px 36px 0 0;background:var(--card);box-shadow:none}
 .placer-card .tray-head{padding:20px 0 4px;cursor:default}
 .placer-card .tray-head:before{display:none}
@@ -941,17 +934,33 @@ button.row:active{transform:none;opacity:.6}
 }
 /* Behind a see-through widget there is a wallpaper, so what it lets in can be seen. */
 #widget-sheet{--wallpaper:radial-gradient(60% 46% at 78% 26%,#ffe08a 38%,#0000 40%),radial-gradient(90% 60% at 18% 112%,#2f8f83 60%,#0000 61%),radial-gradient(90% 56% at 88% 116%,#f2796b 60%,#0000 61%),linear-gradient(#6fa8f5,#f7c6d8)}
-#widget-sheet[data-clear] :is(.widget-stage,.widget-styles canvas,.widget-layouts canvas,.widget-grounds i,.widget-buttons canvas){background:var(--wallpaper)}
-.widget-sets [data-clear] canvas{background:var(--wallpaper)}
+#widget-sheet[data-clear] :is(.widget-stage,.widget-styles canvas,.widget-kinds canvas,.widget-grounds i,.widget-buttons canvas){background:var(--wallpaper)}
+:is(.widget-sets,.widget-mine) [data-clear] canvas{background:var(--wallpaper)}
 [data-dark] #widget-sheet:not([data-clear]) .widget-stage{background:linear-gradient(150deg,color-mix(in srgb,var(--them) 30%,var(--field)),color-mix(in srgb,var(--me) 30%,var(--field)))}
 [data-dots] #widget-sheet:not([data-clear]) .widget-stage{background:radial-gradient(circle,var(--grain) 1.100px,#0000 1.500px) 0 0/11px 11px,var(--field)}
 #widget-view{display:block;width:100%;max-width:338px;aspect-ratio:338/158;border-radius:28px;box-shadow:0 16px 30px -20px #2a114066}
 #widget-view.small{width:158px;aspect-ratio:1}
-#widget-size{margin-top:10px}
-.widget-layouts,.widget-grounds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
-.widget-layouts{grid-template-columns:repeat(3,minmax(0,1fr))}
-.widget-layouts button,.widget-grounds button{display:grid;justify-items:center;align-content:start;gap:6px;padding:5px 4px 9px;font-size:.8rem;line-height:1.1;border-radius:28px;background:none;box-shadow:none}
-.widget-layouts canvas{width:100%;aspect-ratio:1;border-radius:22px}
+#widget-size{margin-bottom:10px}
+/* Your widgets, each with the number the home screen knows it by. */
+.widget-mine{display:grid;grid-template-columns:repeat(auto-fill,minmax(4.2rem,1fr));gap:4px;margin:0 -6px 12px}
+.widget-mine button{display:grid;justify-items:center;align-content:start;gap:3px;padding:6px 6px 7px;border-radius:16px;background:none;box-shadow:none;font-size:.9rem;font-weight:700;line-height:1.2}
+.widget-mine :is(canvas,i){width:100%;aspect-ratio:338/158;border-radius:10px}
+.widget-mine i{display:grid;place-items:center;border:2px dashed color-mix(in srgb,currentColor 45%,#0000)}
+.widget-mine i .icon{width:24px;height:24px}
+#widget-number{margin:16px 0}
+#widget-number small{display:block;margin-top:6px;font-size:.9rem}
+#widget-sides{margin-top:10px}
+#widget-view{cursor:pointer}
+/* All ten in sight at once: two rows on most phones. */
+.widget-kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(3.8rem,1fr));gap:6px;margin:10px 0}
+.widget-grounds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.widget-kinds button,.widget-grounds button{display:grid;justify-items:center;align-content:start;gap:6px;padding:5px 4px 9px;font-size:.8rem;line-height:1.1;border-radius:28px;background:none;box-shadow:none}
+.widget-kinds button{padding:4px 3px 8px;border-radius:22px}
+.widget-kinds :is(canvas,i){width:100%;aspect-ratio:1;border-radius:16px}
+.widget-kinds i{border:2px dashed currentColor;opacity:.45}
+.widget-kinds span{text-wrap:balance}
+#widget-sheet .fold h3:first-child{margin-top:4px}
+#widget-sheet .fold .widget-sets{margin:0 -12px;padding:0 6px}
 .widget-sets{display:flex;gap:4px;margin:8px -20px 0;padding:0 14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:14px;scrollbar-width:none;overscroll-behavior-x:contain}
 .widget-sets::-webkit-scrollbar{display:none}
 .widget-sets button{flex:none;display:grid;gap:7px;width:196px;padding:6px 6px 11px;border-radius:28px;background:none;box-shadow:none;font-size:.9rem;line-height:1.2;scroll-snap-align:start}
@@ -969,7 +978,7 @@ button.row:active{transform:none;opacity:.6}
 .widget-grounds i:after{content:"";display:block;height:100%;border-radius:50%;background:var(--fill);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 30%,#0000)}
 .widget-feet{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 22px}
 .widget-feet button{flex:1 1 auto}
-:is(.widget-sets,.widget-styles,.widget-layouts,.widget-grounds,.widget-feet) [aria-pressed=true]{background:var(--chosen);color:var(--on-chosen)}
+:is(.widget-mine,.widget-sets,.widget-styles,.widget-kinds,.widget-grounds,.widget-feet) [aria-pressed=true]{background:var(--chosen);color:var(--on-chosen)}
 [data-dots] .stage h1:not(#_),[data-dots] .view-head h1:not(#_),[data-dots] #chip-number{font-family:Doto,Gabarito,monospace;font-weight:900;letter-spacing:-.02em;-webkit-text-stroke:.03em currentColor}
 [data-dots] .stage h1{font-size:clamp(1.9rem,9.2vw,2.4rem);line-height:1.06}
 #storage-meter{height:8px;margin:2px 0 8px 46px;border-radius:99px;overflow:hidden;background:var(--glass)}

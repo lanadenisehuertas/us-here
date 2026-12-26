@@ -88,6 +88,27 @@ final class Store {
         }
     }
 
+    /**
+     * Which of the looks made in the app each widget on the home screen wears. Only numbers, no word of what they show, so they stay
+     * when someone signs out: after signing in again every widget is what it was.
+     */
+    private SharedPreferences worn() { return context.getSharedPreferences("worn", Context.MODE_PRIVATE); }
+    int slot(int widget) { return worn().getInt("" + widget, 1); }
+    void wear(int widget, int slot) { worn().edit().putInt("" + widget, slot).apply(); }
+    void forget(int[] widgets) {
+        SharedPreferences.Editor edit = worn().edit();
+        for (int widget : widgets) edit.remove("" + widget);
+        edit.apply();
+    }
+    /** The look the next new widget is for. A home screen that doesn't say which widget it just placed is helped by this, for five minutes. */
+    void expect(int slot) { worn().edit().putInt("next", slot).putLong("since", System.currentTimeMillis()).apply(); }
+    void arrived(int widget) {
+        SharedPreferences worn = worn();
+        if (worn.contains("" + widget)) return;
+        long age = System.currentTimeMillis() - worn.getLong("since", 0);
+        worn.edit().putInt("" + widget, age >= 0 && age < 300000 ? worn.getInt("next", 1) : 1).remove("next").remove("since").apply();
+    }
+
     boolean showPhotos() { return saved.getBoolean("photos", false); }
     void showPhotos(boolean show) {
         synchronized (Store.class) {

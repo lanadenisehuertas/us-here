@@ -145,10 +145,10 @@
             <button id="take-daily" class="bold" type="button" data-icon="camera"><span id="take-label">Take yours</span></button>
             <button id="pick-daily" class="square" type="button" data-icon="image"><span>Photos</span></button>
           </div>
-          <div id="next-row" class="next-row" data-alone>
+          <div id="next-row" class="next-row" data-free>
             <button id="next-thing" class="next" type="button" hidden><i id="next-picture"></i><span id="next-words"></span><b id="next-more"></b></button>
-            <button id="today-chip" class="next" type="button" hidden><i id="chip-number"></i><span id="chip-label"></span></button>
             <button id="open-send" class="square" type="button" data-icon="send"><span id="send-label">Send something</span></button>
+            <button id="today-chip" class="square" type="button" hidden><b id="chip-number"></b><span id="chip-label"></span></button>
           </div>
         </div>
         <input id="daily-camera" type="file" accept="image/*" capture="user" hidden>
@@ -225,13 +225,11 @@
           <div id="map-years" role="group" aria-label="Which year" hidden></div>
           <div class="map-tools" role="group" aria-label="Map">
             <button id="map-add" type="button" class="round" data-icon="addPhoto" aria-label="Add photos to the map"></button>
-            <button id="map-more" type="button" class="round" data-icon="more" aria-label="More for the map" aria-expanded="false" aria-controls="map-menu"><b id="map-place-count" hidden></b></button>
-            <div id="map-menu" hidden>
-              <button id="map-place" type="button" data-icon="pin" hidden><span id="map-place-words"></span></button>
-              <button id="map-grid" type="button" data-icon="gallery" hidden>See as a gallery</button>
-              <button id="map-all" type="button" data-icon="grow">Show everything</button>
-              <div class="zoom"><button id="map-out" type="button" data-icon="minus" aria-label="Zoom out"></button><button id="map-in" type="button" data-icon="plus" aria-label="Zoom in"></button></div>
-            </div>
+            <button id="map-place" type="button" class="round" data-icon="pin" aria-label="Put photos on the map" hidden><b id="map-place-count" aria-hidden="true"></b></button>
+            <button id="map-all" type="button" class="round" data-icon="grow" aria-label="Show everything"></button>
+            <button id="map-grid" type="button" class="round" data-icon="gallery" aria-label="See the photos here as a gallery" hidden></button>
+            <button id="map-in" type="button" class="round" data-icon="plus" aria-label="Zoom in"></button>
+            <button id="map-out" type="button" class="round" data-icon="minus" aria-label="Zoom out"></button>
           </div>
           <div id="map-empty" class="card" hidden>
             <h2>Every photo gets a spot.</h2>
@@ -832,17 +830,25 @@
     <div class="tray-body">
       <div class="tray-head"><h2 id="widget-title-head">Widgets</h2><button class="close round small" type="button" data-icon="close" aria-label="Close"></button></div>
       <div class="widget-live">
-      <div class="widget-stage"><canvas id="widget-view" role="img" aria-label="Your widget"></canvas></div>
+      <div id="widget-mine" class="widget-mine" role="group" aria-label="Your widgets" hidden></div>
       <div id="widget-size" class="switch" role="group" aria-label="Widget size"><button type="button" data-size="wide" aria-pressed="true">Wide</button><button type="button" data-size="small" aria-pressed="false">Small</button></div>
+      <div class="widget-stage"><canvas id="widget-view" role="img" aria-label="Your widget"></canvas></div>
       <div id="widget-editor">
-        <h3 id="widget-set-name">Ready-made</h3>
+        <div id="widget-sides" class="switch" role="group" aria-label="Which side"><button type="button" aria-pressed="true">Left</button><button type="button" aria-pressed="false">Right</button></div>
+        <div id="widget-kinds" class="widget-kinds" role="group" aria-label="What the left side shows"></div>
+        <p id="widget-message" class="feedback" role="status"></p>
+        <button id="widget-drop" type="button" class="text" hidden></button>
+        <details class="fold">
+        <summary class="row"><i data-icon="grid"></i><strong id="widget-set-name">Ready-made</strong></summary>
+        <div>
         <div id="widget-sets" class="widget-sets" role="group" aria-labelledby="widget-set-name"></div>
+        </div>
+        </details>
+        <details class="fold">
+        <summary class="row"><i data-icon="half"></i><strong>Style and color</strong></summary>
+        <div>
         <h3 id="widget-style-name">Style</h3>
         <div id="widget-styles" class="widget-styles" role="group" aria-labelledby="widget-style-name"></div>
-        <h3 id="widget-layout-name">What it shows</h3>
-        <div id="widget-layouts" class="widget-layouts" role="group" aria-labelledby="widget-layout-name"></div>
-        <h3 id="widget-beside-name">Next to it</h3>
-        <div id="widget-besides" class="widget-feet" role="group" aria-labelledby="widget-beside-name"></div>
         <h3 id="widget-ground-name">Color</h3>
         <div id="widget-grounds" class="widget-grounds" role="group" aria-labelledby="widget-ground-name"></div>
         <h3 id="widget-veil-name">See-through</h3>
@@ -850,16 +856,22 @@
         <p id="widget-veil-how" class="quiet" hidden>On an iPhone, open Scriptable and tap the script once. It asks for your wallpaper.</p>
         <div><h3 id="widget-foot-name">Bottom line</h3><div id="widget-feet" class="widget-feet" role="group" aria-labelledby="widget-foot-name"></div></div>
         <label>Name on it<input id="widget-title" type="text" maxlength="14" autocomplete="off" placeholder="No name"></label>
+        </div>
+        </details>
       </div>
-      <p id="widget-message" class="feedback" role="status"></p>
       <label class="check"><input type="checkbox" id="hide-photos" checked>Hide photos in this preview</label>
       </div>
-      <h3>One tap</h3>
+      <details class="fold">
+      <summary class="row"><i data-icon="plus"></i><strong>One-tap buttons</strong></summary>
+      <div>
       <p id="widget-buttons-how" class="quiet">Tap one to try it.</p>
       <div id="widget-buttons" class="widget-buttons" role="group" aria-label="One-tap widgets"></div>
+      </div>
+      </details>
       <h3>Put it on your phone</h3>
       <div id="widget-phone" class="switch" role="group" aria-label="Which phone"><button type="button" data-phone="iphone" aria-pressed="true">iPhone</button><button type="button" data-phone="android" aria-pressed="false">Android</button></div>
       <div id="phone-iphone">
+        <p id="widget-number" class="card" hidden>This one is widget <b data-number></b>. Hold a Scriptable widget on your home screen, tap <b>Edit Widget</b> and type <b data-number></b> in <b>Parameter</b>.<small>If the script on your iPhone is older, copy it once more.</small></p>
         <ol class="how">
           <li><i>1</i><span>Get <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener noreferrer">Scriptable</a><small>A free app that runs the widget.</small></span></li>
           <li><i>2</i><span>Copy the widget, open Scriptable, paste it<small>Tap + there if the page isn’t empty.</small></span></li>
@@ -870,13 +882,14 @@
         <button id="copy-iphone" type="button" class="primary">Copy the widget</button>
         <a id="open-scriptable" class="primary" href="scriptable:///add" hidden>Open Scriptable</a>
         <p id="copy-message" class="feedback" role="status"></p>
-        <p class="quiet">More than one? Add another, tap <b>Edit Widget</b> and type one word in <b>Parameter</b>: them, countdown, together, month, letter, record or promise.</p>
+        <p id="widget-more-iphone" class="quiet">More than one? Tap <b>+</b> at the top to make another.</p>
         <p class="quiet">iPhones choose when a widget refreshes, often every 15 to 60 minutes. For a button that does it at once, run the script and tap <b>Add a refresh button</b>.</p>
         <p class="quiet">A tap on it opens Safari. iPhones don’t let a widget open a home screen app, so sign in there once, too.</p>
       </div>
       <div id="phone-android" hidden>
         <div id="set-up-widgets" class="set-up" hidden>
-          <a class="primary" href="us-here://widgets?add=pair">Add this widget</a>
+          <a id="add-widget" class="primary" href="us-here://widgets?add=pair">Add this widget</a>
+          <p id="widget-more-android" class="quiet">More than one? Tap <b>+</b> at the top to make another. To swap one, hold it on your home screen and tap its pencil.</p>
           <a class="wide" href="us-here://widgets?add=buttons">Add all five buttons</a>
           <p id="more-widgets-name" class="quiet">Or one that shows one thing. Add as many as you like.</p>
           <div id="more-widgets" class="more-widgets" role="group" aria-labelledby="more-widgets-name">
