@@ -1288,10 +1288,10 @@ function songLine(share, sheet, when) {
   disc.dataset.song = share.id;
   disc.setAttribute("aria-label", "Play a bit of " + songTitle(share));
   const anchor = element("a", "", "music-link");
-  anchor.href = link.url;
+  anchor.href = songAddress(link, songWords(share));
   anchor.target = "_blank";
   anchor.rel = "noopener noreferrer";
-  anchor.append(element("strong", songTitle(share)), element("span", (when ? (mine ? "You" : people.them.name || "Them") + ", " + when : "From " + (mine ? "you" : people.them.name || "them")) + ", opens " + link.service));
+  anchor.append(element("strong", songTitle(share)), element("span", (when ? (mine ? "You" : people.them.name || "Them") + ", " + when : "From " + (mine ? "you" : people.them.name || "them")) + ", opens " + opensIn(link, songWords(share))));
   const item = element("li", "", "song");
   item.append(disc, anchor);
   if (mine) {
@@ -1435,6 +1435,10 @@ for (const kind of ["touch", "sound"]) {
   $("feel-" + kind).checked = feel.on[kind];
   $("feel-" + kind).onchange = (event) => feel.set(kind, event.currentTarget.checked, !sample);
 }
+for (const input of document.querySelectorAll('#song-app [name="song-app"]')) {
+  input.checked = input.value === (preference("song-app", "") === "apple" ? "apple" : "");
+  input.onchange = () => { remember("song-app", input.value); feel.play("tap"); if (onDeck) drawPlayer(); };
+}
 for (const input of document.querySelectorAll('#app-size [name="size"]')) {
   input.checked = input.value === (comfort.size() || "");
   input.onchange = () => { remember("size", input.value); comfort.resize(input.value); feel.play("tap"); repaintMaps(); };
@@ -1529,8 +1533,9 @@ function openWhere(path, problem = "") {
 }
 async function allowPlaces(path) {
   const found = await hereNow();
-  $("map-mine").checked = !found.problem || found.problem === "rough";
-  remember("map-mine", $("map-mine").checked ? "yes" : "no");
+  // Without the phone's position, photos still land where they were taken: "photos" keeps that and asks no more.
+  remember("map-mine", !found.problem || found.problem === "rough" ? "yes" : "photos");
+  $("map-mine").checked = true;
   if (found.at && path) await client.rpc("place_shot", { p_path: path, p_latitude: found.at[0], p_longitude: found.at[1] }).then(() => {}, () => {});
   return found;
 }
@@ -1545,8 +1550,13 @@ $("where-yes").onclick = async () => {
   trays.close(whereSheet);
   toast.show(placing ? "Pinned on your map." : "Your photos will land on the map.");
 };
-$("where-no").onclick = () => { if (!preference("map-mine", "")) remember("map-mine", "no"); trays.close(whereSheet); };
-$("map-mine").checked = preference("map-mine", "") === "yes";
+$("where-no").onclick = () => { if (!preference("map-mine", "")) remember("map-mine", "photos"); trays.close(whereSheet); };
+// Before photos kept their own place by themselves, "Not now" saved "no" too. Once, that becomes "photos".
+if (preference("map-places", "") !== "own") {
+  if (preference("map-mine", "") === "no") remember("map-mine", "photos");
+  remember("map-places", "own");
+}
+$("map-mine").checked = preference("map-mine", "") !== "no";
 $("map-mine").onchange = async (event) => {
   $("map-mine-message").textContent = "";
   if (!event.currentTarget.checked) return remember("map-mine", "no");
@@ -1609,7 +1619,8 @@ async function postDailyPhoto(file, draft, fresh = false, spot = null, still = f
     }
     if (user?.id !== viewer) return;
     notices.posted(path);
-    if (preference("map-mine", "") === "yes") void placeShot(file, path, draft.spot);
+    // A photo that carries its own place lands there unless the map was switched off. Where the phone is waits for a yes.
+    if (preference("map-mine", "") !== "no") void placeShot(file, path, draft.spot);
     await landed;
     if (user?.id !== viewer) return;
     feel.play("send");
@@ -1707,8 +1718,18 @@ function offerPhoto(file) {
 /* Songs. The record on Today opens this tray and plays what's on top of the pile. */
 const discs = { today: makeRecord(document.querySelector("#open-song .record")), tray: makeRecord(document.querySelector("#player-disc .record")) };
 const musicField = $("music-link"), musicFinds = $("music-finds");
-let onDeck = null, justSent = "", found = [], picked = null, findTimer = 0, findRun = 0;
+let onDeck = null, justSent = "", found = [], picked = null, findTimer = 0, findRun = 0, foundExact = false;
 const songTitle = (share) => share.title || share.label || (readMusicLink(share.link)?.service ?? "") + " song";
+// Songs open in the app this phone picked in Us: Spotify, unless Apple Music. A song sent from another service opens there as a search for its name,
+// which both apps take straight into the app. Without a name it opens where it came from.
+function songApp() { return preference("song-app", "") === "apple" ? "Apple Music" : "Spotify"; }
+function songAddress(link, words = "") {
+  const want = songApp(), name = words.replace(/ by /, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!link || link.service === want || !name) return link?.url ?? "";
+  return want === "Spotify" ? "https://open.spotify.com/search/" + encodeURIComponent(name) : "https://music.apple.com/search?term=" + encodeURIComponent(name);
+}
+function songWords(share) { const known = records.song(share.id); return known ? known.title + " " + known.artist : share.title || ""; }
+function opensIn(link, words) { return songAddress(link, words) === link.url ? link.service : songApp(); }
 const records = createRecords({ changed: drawPlayer });
 const topSong = () => day.songs.find((song) => readMusicLink(song.link));
 function cover(node, song) {
@@ -1739,8 +1760,8 @@ function drawPlayer() {
     $("player-by").textContent = (known ? known.artist + ", from " : "From ") + from;
     $("player-note").textContent = known || onDeck.title ? onDeck.label : "";
     $("player-message").textContent = on && problem || (onDeck.id === justSent ? "Sent to " + (people.them.name || "them") + "." : "");
-    $("player-link").href = link.url;
-    $("player-link").textContent = "Open in " + link.service.replace(" Music", "");
+    $("player-link").href = songAddress(link, songWords(onDeck));
+    $("player-link").textContent = "Open in " + opensIn(link, songWords(onDeck)).replace(" Music", "");
     $("player-play").innerHTML = icon(on && playing ? "pause" : "play");
     $("player-play").append(on && loading ? "Loading" : on && playing ? "Pause" : "Play");
     $("player-disc").setAttribute("aria-label", (on && (playing || loading) ? "Pause " : "Play a bit of ") + songTitle(onDeck));
@@ -1771,8 +1792,10 @@ $("player-play").onclick = $("player-disc").onclick = () => { if (onDeck) record
 // Someone types a name or pastes a link. The songs it could be come back with a clip each, and the sender picks.
 function clearFinds() {
   clearTimeout(findTimer);
+  waitingFind = false;
   findRun += 1;
   found = [];
+  foundExact = false;
   picked = null;
   if (String(records.state.id).startsWith("find-")) records.stop();
   musicFinds.removeAttribute("data-stale");
@@ -1797,19 +1820,38 @@ function drawFinds() {
     return row;
   }));
 }
+let waitingFind = false, lastKey = 0, keyGap = 300, burst = 0;
 async function findSongs() {
+  waitingFind = false;
   const text = musicField.value.trim(), run = ++findRun, link = readMusicLink(text);
   if (!link && (/^https?:/i.test(text) || text.length < 3)) return;
   $("music-message").textContent = "Looking…";
-  let songs = [], failed = false;
-  try { songs = link ? await records.match(link) : await records.search(text); } catch { failed = true; }
-  if (run !== findRun || !user) return;
+  let songs = [], failed = "";
+  try { songs = link ? await records.match(link) : await records.search(text); } catch (error) { failed = error.message; }
+  // Newer words came while Apple answered. Its songs may already fit them, and then Apple waits until typing pauses.
+  if (run !== findRun || !user) {
+    if (user && !link && failed !== "skipped" && showNear() >= 2 && waitingFind) { clearTimeout(findTimer); findTimer = setTimeout(findSongs, 650); }
+    return;
+  }
+  if (failed === "skipped") return;
   found = songs;
+  foundExact = true;
   // An Apple Music link says exactly which song it is.
   picked = link?.service === "Apple Music" ? songs[0] ?? null : null;
   drawFinds();
   $("music-message").textContent = songs.length ? (link && !picked ? "Pick the right one, or just send the link." : "")
-    : link ? "Link ready. It opens in " + link.service + "." : failed ? "Couldn’t search. Check your connection, or paste a link." : "Nothing by that name. Try the artist too, or paste a link.";
+    : link ? "Link ready. It opens in " + link.service + "." : failed === "busy" ? "Apple’s search needs a minute. Paste a link, or try again soon."
+    : failed ? "Couldn’t search. Check your connection, or paste a link." : "Nothing by that name. Try the artist too, or paste a link.";
+}
+// Songs found earlier that fit the words typed so far stand in, undimmed, until Apple's answer for these words is in.
+function showNear() {
+  const text = musicField.value.trim(), near = text.length >= 3 && !readMusicLink(text) ? records.near(text) : [];
+  if (!near.length || foundExact && !musicFinds.hasAttribute("data-stale")) return near.length;
+  found = near;
+  foundExact = false;
+  drawFinds();
+  $("music-message").textContent = "";
+  return near.length;
 }
 // The field rises to the top of the tray, so the songs it finds land above the keyboard.
 musicField.addEventListener("focus", () => setTimeout(() => musicField.scrollIntoView({ block: "start", behavior: calmMotion.matches ? "auto" : "smooth" }), 300));
@@ -1825,7 +1867,15 @@ musicField.oninput = () => {
   for (const row of musicFinds.children) row.setAttribute("aria-pressed", "false");
   musicFinds.toggleAttribute("data-stale", musicFinds.childElementCount > 0);
   $("music-message").textContent = "Looking…";
-  findTimer = setTimeout(findSongs, link ? 0 : 260);
+  // Apple is asked when typing pauses, measured by this person's own speed, and later still when songs that fit already show.
+  // Someone who keeps typing still gets an answer about once a second, so songs show up before the name is finished.
+  const near = link ? 0 : showNear(), now = performance.now(), gap = now - lastKey;
+  if (gap < 1500) keyGap = keyGap * .6 + gap * .4;
+  lastKey = now;
+  if (!waitingFind) burst = now;
+  const pause = near >= 2 ? 700 : Math.min(480, Math.max(180, keyGap * 1.3));
+  findTimer = setTimeout(findSongs, link ? 0 : Math.max(0, Math.min(pause, burst + (near >= 2 ? 1600 : 900) - now)));
+  waitingFind = true;
 };
 $("paste-music").onclick = async () => {
   try {
@@ -1845,7 +1895,7 @@ $("music-form").addEventListener("submit", async (event) => {
   if (!user || postingMusic) return;
   // The keyboard's Search key looks the song up at once, and one clear answer is picked for you.
   if (!picked && !readMusicLink(musicField.value) && musicField.value.trim().length >= 3) {
-    if (!found.length || musicFinds.hasAttribute("data-stale")) { clearTimeout(findTimer); await findSongs(); }
+    if (!found.length || !foundExact || musicFinds.hasAttribute("data-stale")) { clearTimeout(findTimer); await findSongs(); }
     if (found.length === 1) { picked = found[0]; drawFinds(); }
     if (!picked) return;
     if (!user || postingMusic) return;
@@ -2093,7 +2143,9 @@ $("files").onchange = async () => {
   if (spot && !selectedPin) { pinTool.place(spot); filled.push("place on the map"); }
   if (filled.length) $("files-hint").textContent = "The " + filled.join(" and the ") + " came from your photos.";
   // Without a place of their own the photos would never show on the map, so say how to give them one.
-  else if ($("photo-places").checked && !spot && !selectedPin) $("files-hint").textContent = "No place in these photos. Pin one below.";
+  else if ($("photo-places").checked && !spot && !selectedPin) $("files-hint").textContent = /iPhone|iPad/.test(navigator.userAgent)
+    ? "No place in these photos. Pin one below, or next time tap Options, then Location, while picking."
+    : "No place in these photos. Pin one below.";
 };
 const editorSearch = createPlaceSearch(editorForm.elements.place, { near: pinTool.near, pick: pinTool.place, openLink: pinTool.openLink, empty: pinTool.drop });
 // A day that is still ahead belongs with the plans. What was typed comes along.
@@ -2180,6 +2232,10 @@ function heicToJpeg(file) {
 }
 
 async function jpegPreview(blob, full = false, edge = 900, quality = full ? .96 : .83) {
+  return (await jpegSizes(blob, [[full, edge, quality]]))[0];
+}
+// One decode of a photo, drawn at each size asked for: [whole, longest edge, quality]. Decoding is the slow part on a phone, so it happens once.
+async function jpegSizes(blob, sizes) {
   const source = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -2200,15 +2256,20 @@ async function jpegPreview(blob, full = false, edge = 900, quality = full ? .96 
         image.src=data;
       });
     }
-    const scale = full ? 1 : Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = element("canvas");
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const context = canvas.getContext("2d");
-    context.fillStyle = "#fffdf9";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    const drawn = [];
+    for (const [full = false, edge = 900, quality = full ? .96 : .83] of sizes) {
+      const scale = full ? 1 : Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = element("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fffdf9";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      drawn.push(await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality)));
+      canvas.width = canvas.height = 0;
+    }
+    return drawn;
   } finally {
     URL.revokeObjectURL(source);
   }
@@ -2216,15 +2277,25 @@ async function jpegPreview(blob, full = false, edge = 900, quality = full ? .96 
 
 // A JPEG of any photo this phone can open. iPhone files that the browser itself can't read go through the decoder first.
 async function redraw(file, type, ...size) {
+  return (await redrawSizes(file, type, [size]))[0];
+}
+// Only one photo is decoded at a time, so three uploads at once never hold three whole photos in memory. The uploads themselves overlap.
+let drawing = Promise.resolve();
+function redrawSizes(file, type, sizes) {
+  const run = drawing.then(() => decodeSizes(file, type, sizes));
+  drawing = run.catch(() => {});
+  return run;
+}
+async function decodeSizes(file, type, sizes) {
   try {
-    return await jpegPreview(file, ...size);
+    return await jpegSizes(file, sizes);
   } catch (unread) {
     if (type !== "image/heic" && type !== "image/heif") throw unread;
-    return jpegPreview(await heicToJpeg(file), ...size);
+    return jpegSizes(await heicToJpeg(file), sizes);
   }
 }
 
-async function addPhoto(file, memoryId, quality, owner, id, mapped, note = "") {
+async function addPhoto(file, memoryId, quality, owner, id, mapped, note = "", before = null) {
   if(user!==owner)throw new Error("Session changed");
   // Read before anything is re-drawn, because a re-drawn photo has forgotten.
   const place = mapped ? await placeOf(file) : null;
@@ -2232,23 +2303,29 @@ async function addPhoto(file, memoryId, quality, owner, id, mapped, note = "") {
   if (!type) throw new Error("Unsupported format");
   if (file.size < 1 || file.size > 50000000) throw new Error("Choose a file under 50 MB");
   // Phone size is sharp on any phone, even zoomed in, at a fraction of the space. Both redrawn kinds leave the location behind.
+  // The small copy is drawn from the same decode.
+  let preview = null;
   if (quality !== "original") {
     let cleaned;
-    try { cleaned = await redraw(file, type, ...(quality === "fit" ? [false, 2560, .85] : [true])); } catch {}
+    try { [cleaned, preview] = await redrawSizes(file, type, [quality === "fit" ? [false, 2560, .85] : [true], [false]]); } catch {}
     if (!cleaned || cleaned.size > 50000000) throw new Error("Couldn’t redraw this one. Choose “Exact file” instead.");
     file=new File([cleaned],file.name.replace(/\.[^.]+$/,"").slice(0,240)+".jpg",{type:"image/jpeg"});
     type=file.type;
-  }
-  const preview = await redraw(file, type).catch(() => null);
+  } else preview = await redraw(file, type).catch(() => null);
   if(user!==owner)throw new Error("Session changed");
-  const prefix = owner.id + "/" + memoryId + "/" + id;
-  let thumbnail = null;
-  const original = await originals.keep(owner.id, memoryId, id, file, type);
-  if (preview) {
-    const path = prefix + "-preview.jpg";
-    const result = await bucket.upload(path, preview, { contentType: "image/jpeg" });
-    if (!result.error || String(result.error.statusCode)==="409") thumbnail = path;
+  const prefix = owner.id + "/" + memoryId + "/" + id, small = prefix + "-preview.jpg";
+  // The original and its small copy travel together. If the original doesn't arrive, its small copy goes again, so nothing is left behind.
+  const [kept, copied] = await Promise.allSettled([
+    originals.keep(owner.id, memoryId, id, file, type),
+    preview ? bucket.upload(small, preview, { contentType: "image/jpeg" }).then((result) => !result.error || String(result.error.statusCode) === "409" ? small : null, () => null) : null,
+  ]);
+  if (kept.status === "rejected") {
+    if (copied.value) await bucket.remove([small]).catch(() => {});
+    throw kept.reason;
   }
+  const original = kept.value, thumbnail = copied.value ?? null;
+  // Photos travel together but are written down in the order they were picked, which is the order the album shows.
+  if (before) await before;
   const { error } = await client.from("photos").insert({
     id, memory_id: memoryId, uploaded_by: owner.id, rendition: quality === "original" ? "original" : "clean",
     original_path: original, preview_path: thumbnail, filename: file.name.slice(0, 255), note,
@@ -2301,12 +2378,17 @@ editorForm.addEventListener("submit", async (event) => {
       }
     }
     if(owner!==user)return;
-    for (const [index, file] of files.entries()) {
-      if(owner!==user)return;
+    // Three at a time: a phone decodes one while the others are on their way.
+    let next = 0, done = 0;
+    const turns = files.map(() => { let finish; const over = new Promise((resolve) => { finish = resolve; }); return { over, finish }; });
+    const count = () => { $("editor-message").textContent = files.length > 1 ? "Uploading " + (done + 1 > files.length ? files.length : done + 1) + " of " + files.length + "…" : "Uploading…"; };
+    count();
+    const lane = async () => { for (let index = next++; index < files.length; index = next++) {
+      const file = files[index];
+      if(owner!==user){ for (const turn of turns) turn.finish(); return; }
       const uploadId=crypto.randomUUID();
-      $("editor-message").textContent = "Uploading photo " + (index + 1) + " of " + files.length + "…";
       try {
-        if (!await addPhoto(file,id,quality,owner,uploadId,mapped,notes[index])) noPreview += 1;
+        if (!await addPhoto(file,id,quality,owner,uploadId,mapped,notes[index],index ? turns[index - 1].over : null)) noPreview += 1;
       } catch (error) {
         const retry=element("button","Retry "+file.name+". "+error.message);
         retry.onclick=async()=>{
@@ -2321,8 +2403,13 @@ editorForm.addEventListener("submit", async (event) => {
           }catch{retry.disabled=false;}
         };
         failures.push(retry);
+      } finally {
+        turns[index].finish();
       }
-    }
+      done += 1;
+      count();
+    } };
+    await Promise.all([lane(), lane(), lane()]);
     if(user!==owner)return;
     if (failures.length < files.length) notices.tell({ news: "album", ref: id });
     editorDraft.done();
@@ -2785,11 +2872,12 @@ async function start(demo = false) {
   notices = createNotices(client, { key: settings?.pushKey, preview: previewing, open: openNotice,
     asked: (now) => now === undefined ? preference("notices-asked", "") === "yes" : remember("notices-asked", now ? "yes" : "") });
   widget = createWidget(client, { people: () => people, data: widgetFacts, settings: previewing ? null : settings, go: openNotice });
-  // Once a day, the first Android app says that the new one is out: it saves straight to the gallery and needs no Chrome.
-  if (!previewing && oldAndroidApp && preference("app-update", "") !== coupleDay()) setTimeout(() => {
+  // The pages update by themselves on both phones. The Android app around them only changes when it is installed again, so once a day
+  // an app older than the one on the site says that a new one is ready.
+  if (!previewing && behindApp() && preference("app-update", "") !== coupleDay()) setTimeout(() => {
     if (!user) return;
     remember("app-update", coupleDay());
-    toast.show("The Android app has a new version.", "Get it", () => { location.href = "./us-here.apk"; });
+    toast.show("A new version of the app is ready.", "Get it", () => { location.href = native.download(); });
   }, 6000);
   questions = createQuestions(client, { people: () => people, today: coupleDay, notify: (body) => notices.tell(body), seen: (key) => preference(key, ""), remember, changed: () => { past?.changed(); matches?.check(); } });
   asks = createAsks(client, {
@@ -2891,3 +2979,13 @@ setInterval(() => {
   applyHour();
   if (user && renderedDay !== coupleDay()) void refreshToday();
 }, 60000);
+
+// True when this Android app is older than the one the site offers. The first app, inside Chrome, always is.
+function behindApp() {
+  if (oldAndroidApp) return true;
+  const newest = window.US_HERE?.androidVersion;
+  if (!newest || !native.here) return false;
+  const parts = (text) => String(text).split(".").map((part) => parseInt(part, 10) || 0), mine = parts(native.version() || "0"), theirs = parts(newest);
+  for (let at = 0; at < Math.max(mine.length, theirs.length); at += 1) if ((mine[at] ?? 0) !== (theirs[at] ?? 0)) return (mine[at] ?? 0) < (theirs[at] ?? 0);
+  return false;
+}

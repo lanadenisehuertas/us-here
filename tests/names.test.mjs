@@ -48,3 +48,15 @@ test("every icon the page asks for is drawn", () => {
   assert.ok(drawn.length > 1000);
   assert.deepEqual([...new Set(lost)], []);
 });
+
+// The page's scripts share one scope. A function named twice silently becomes the later one: a photo's own day was once read by a database lookup.
+test("no two scripts give the page the same name", () => {
+  const owner = new Map(), twice = [];
+  for (const file of files.filter((one) => one !== "preview.js")) {
+    for (const [, name] of bare(readFileSync(join(site, file), "utf8")).matchAll(/^(?:async\s+)?(?:function\*?|class|const|let|var)\s+([\w$]+)/gm)) {
+      if (owner.has(name) && owner.get(name) !== file) twice.push(name + ": " + owner.get(name) + " and " + file);
+      owner.set(name, file);
+    }
+  }
+  assert.deepEqual(twice, []);
+});

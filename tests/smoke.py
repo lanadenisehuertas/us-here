@@ -934,6 +934,33 @@ def notes(browser):
     expect(p.locator("#memory-dialog")).to_be_hidden()
     expect(p.locator("#toast")).to_contain_text("deleted")
     it.end()
+    # A photo's own day and place fill a new date. They are read on the phone, from the photo itself.
+    from PIL import Image
+    import tempfile
+    shot = Path(tempfile.mkdtemp()) / "taken.jpg"
+    notes = Image.Exif()
+    notes.get_ifd(0x8769)[0x9003] = "2025:07:14 18:30:00"
+    notes.get_ifd(0x8825).update({1: "N", 2: (48.0, 51.0, 29.0), 3: "E", 4: (2.0, 17.0, 40.0)})
+    Image.new("RGB", (64, 48), (200, 120, 80)).save(shot, exif=notes)
+    it = Preview(browser, 390, 850)
+    p = it.page
+    it.nav("gallery")
+    p.click("#new-memory")
+    p.set_input_files("#files", [shot])
+    expect(p.locator('#editor [name="date"]')).to_have_value("2025-07-14")
+    expect(p.locator("#files-hint")).to_contain_text("The day and the place on the map came from your photos.")
+    it.end()
+    # From Today too: a photo from the gallery lands where it was taken, with no switch touched.
+    it = Preview(browser, 390, 850)
+    p = it.page
+    assert p.is_checked("#map-mine")
+    p.set_input_files("#daily-file", shot)
+    expect(p.locator("#print")).to_be_hidden()
+    it.until("""() => {
+      client.from("daily_photos").select("*").then(({ data }) => { window.placed = data; }, () => {});
+      return (window.placed ?? []).some((row) => Math.abs(row.latitude - 48.858) < .01 && Math.abs(row.longitude - 2.294) < .01);
+    }""")
+    it.end()
 
 
 def offline(browser):

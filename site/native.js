@@ -61,6 +61,11 @@ const native = (() => {
     here: Boolean(shell),
     // 1.7 and later: widgets that each show one thing, and the camera straight from the photo button.
     ownWidgets: Boolean(shell && typeof shell.version === "function"),
+    // The app's own version, from 1.7 on. Older ones say nothing.
+    version() { try { return typeof shell?.version === "function" ? String(shell.version() || "") : ""; } catch { return ""; } },
+    // The app keeps only the site's https addresses for itself and sends the rest to the phone's browser, which downloads the new app.
+    // The plain http address of the same file is one of the rest, and the site moves it to https on the way.
+    download() { return shell ? "http://" + location.host + new URL("./us-here.apk", location.href).pathname : "./us-here.apk"; },
     save,
     takeShare,
     push,

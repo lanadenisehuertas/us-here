@@ -7,6 +7,8 @@
     <!-- "Use my location" for the map and the plans. The phone asks first, and only the site's own page can ask. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Lets a photo picked from the gallery keep where it was taken. It reads no photo by itself. -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Saving into the gallery on Android 9 and older. Newer phones need no permission for that. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Nothing here is ever backed up or moved to another phone. -->
