@@ -63,6 +63,12 @@ const native = (() => {
     ownWidgets: Boolean(shell && typeof shell.version === "function"),
     // The app's own version, from 1.7 on. Older ones say nothing.
     version() { try { return typeof shell?.version === "function" ? String(shell.version() || "") : ""; } catch { return ""; } },
+    // True when this app is that version or newer.
+    atLeast(wanted) {
+      const parts = (text) => String(text).split(".").map((part) => parseInt(part, 10) || 0), mine = parts(this.version() || "0"), theirs = parts(wanted);
+      for (let at = 0; at < Math.max(mine.length, theirs.length); at += 1) if ((mine[at] ?? 0) !== (theirs[at] ?? 0)) return (mine[at] ?? 0) > (theirs[at] ?? 0);
+      return true;
+    },
     // The app keeps only the site's https addresses for itself and sends the rest to the phone's browser, which downloads the new app.
     // The plain http address of the same file is one of the rest, and the site moves it to https on the way.
     download() { return shell ? "http://" + location.host + new URL("./us-here.apk", location.href).pathname : "./us-here.apk"; },

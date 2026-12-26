@@ -50,6 +50,8 @@ const paths = {
   lock:'<rect x="5" y="11" width="14" height="9.500" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   bell:'<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15Z"/><path d="M10 21.500h4"/>',
   map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  send:'<path d="M20.500 3.500 3.500 10l6.500 4 4 6.500ZM20.500 3.500 10 14"/>',
+  calendar:'<rect x="3.500" y="5" width="17" height="15.500" rx="3.500"/><path d="M8 3v4M16 3v4M3.500 10.500h17"/>',
   half:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/>'
 };
 // Navigation glyphs are filled shapes built from the same circles as the characters.

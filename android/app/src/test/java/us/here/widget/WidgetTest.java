@@ -396,7 +396,7 @@ public class WidgetTest {
         assertEquals("days-note", PairWidget.alsoShown(context));
         asked.clear();
         assertEquals(Backend.Result.FRESH, backend.refresh());
-        assertTrue(asked.toString(), asked.contains("/rest/v1/rpc/widget_snapshot_with {\"p_also\":\"days-note\"}"));
+        assertTrue(asked.toString(), asked.contains("/rest/v1/rpc/widget_snapshot_all {\"p_also\":\"days-note\"}"));
         assertFalse(asked.toString(), asked.stream().anyMatch(line -> line.startsWith("/rest/v1/rpc/widget_snapshot ")));
         JSONObject held = store.snapshot();
         assertEquals("note", Painter.shows(PairWidget.showing(held, "note")).get(0));
@@ -408,9 +408,9 @@ public class WidgetTest {
         PairWidget.show(context);
         for (Class<? extends PairWidget> kind : PairWidget.ALL)
             for (int[] size : new int[][] {{110, 110}, {328, 160}, {328, 360}})
-                assertNotNull(PairWidget.build(context, store, new Painter(context), size[0], size[1], PairWidget.OWN.get(kind)).apply(context, null));
+                assertNotNull(PairWidget.build(context, store, new Painter(context), size[0], size[1], PairWidget.showing(held, PairWidget.OWN.get(kind))).apply(context, null));
         // A project without widget-5.sql: the plain snapshot, and those widgets show what the app picked instead of an empty note.
-        replies.put("/rest/v1/rpc/widget_snapshot_with", new Object[] {404, "{\"code\":\"PGRST202\"}"});
+        for (String newer : new String[] {"_with", "_all"}) replies.put("/rest/v1/rpc/widget_snapshot" + newer, new Object[] {404, "{\"code\":\"PGRST202\"}"});
         asked.clear();
         assertEquals(Backend.Result.FRESH, backend.refresh());
         assertTrue(asked.toString(), asked.stream().anyMatch(line -> line.startsWith("/rest/v1/rpc/widget_snapshot ")));
@@ -418,6 +418,61 @@ public class WidgetTest {
         // The site's other names still only open the page.
         for (String name : new String[] {"show-", "show-pair", "show-drawn", "shows-note"}) assertNull(name, MainActivity.wantedBy(asking("us-here://widgets?add=" + name)));
     }
+    /** Several widgets made in the app, each with a look of its own, and each one on the home screen wears one of them. */
+    @Test public void everyWidgetWearsTheLookItWasPlacedWith() throws Exception {
+        AppWidgetManager home = AppWidgetManager.getInstance(context);
+        Shadows.shadowOf(home).setRequestPinAppWidgetSupported(true);
+        backend.signIn("a@example.com", "secret-word");
+        assertEquals("pair", worn(store.snapshot(), 2));
+        // Two more were made in the app since this phone last asked. Adding one fetches them first.
+        JSONObject looks = new JSONObject().put("2", new JSONObject("{\"layout\":\"them-count\",\"ground\":\"paper\",\"foot\":\"none\",\"title\":\"two\",\"style\":\"soft\"}"))
+            .put("4", new JSONObject("{\"layout\":\"note\",\"ground\":\"mine-clear\",\"foot\":\"since\",\"title\":\"\",\"style\":\"dots\"}"));
+        replies.put("/rest/v1/rpc/widget_snapshot_all", new Object[] {200, snapshot(Store.today().toString(), true).put("looks", looks).put("note", "Your jacket is here").put("since", "2025-08-06").toString()});
+        add("look-2");
+        int second = home.getAppWidgetIds(new ComponentName(context, PairWidget.class))[0];
+        assertEquals("them-count", worn(store.snapshot(), 2));
+        // The home screen says which widget it made. One that says nothing is recognized because it comes right after.
+        new PairWidget().onUpdate(context, home, new int[] {second});
+        assertEquals(2, store.slot(second));
+        new PairWidget().onReceive(context, new Intent(context, PairWidget.class).setAction(PairWidget.PLACED).putExtra("slot", 4).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, second));
+        assertEquals(4, store.slot(second));
+        new PairWidget().onUpdate(context, home, new int[] {second});
+        assertEquals("An update changes nothing", 4, store.slot(second));
+        // One added from the home screen's own list is the first look.
+        new PairWidget().onUpdate(context, home, new int[] {900});
+        assertEquals(1, store.slot(900));
+        // Removed in the app, or a number nobody knows: the first look, never an empty widget.
+        assertEquals("pair", worn(store.snapshot(), 3));
+        for (int slot : new int[] {1, 2, 3, 4}) for (int[] size : new int[][] {{110, 110}, {328, 160}, {328, 360}})
+            assertNotNull(PairWidget.build(context, store, new Painter(context), size[0], size[1], PairWidget.wearing(store.snapshot(), slot)).apply(context, null));
+        // Held on the home screen: the page shows all three, marks the one it wears, and a tap swaps it.
+        MainActivity page = Robolectric.buildActivity(MainActivity.class, new Intent(context, MainActivity.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, second)).setup().get();
+        Backend.LINE.submit(() -> {}).get(10, TimeUnit.SECONDS);
+        ShadowLooper.idleMainLooper();
+        ViewGroup list = page.findViewById(R.id.looks);
+        assertEquals(3, list.getChildCount());
+        assertEquals("Which one goes here?", ((TextView) page.findViewById(R.id.which)).getText().toString());
+        assertTrue(list.getChildAt(2).isSelected());
+        assertFalse(list.getChildAt(0).isSelected());
+        save("page-which", page);
+        list.getChildAt(1).performClick();
+        assertEquals(2, store.slot(second));
+        assertTrue(page.isFinishing());
+        // Signing out forgets every look, but not which widget is which.
+        store.clear();
+        assertEquals("pair", worn(store.snapshot(), 2));
+        assertEquals(2, store.slot(second));
+        new PairWidget().onDeleted(context, new int[] {second});
+        assertEquals(1, store.slot(second));
+        for (String name : new String[] {"look-1", "look-7", "look-", "look-22"}) assertNull(name, MainActivity.wantedBy(asking("us-here://widgets?add=" + name)));
+    }
+    private void add(String name) throws Exception {
+        Robolectric.buildActivity(MainActivity.class, asking("us-here://widgets?add=" + name)).setup();
+        ShadowLooper.idleMainLooper();
+        Backend.LINE.submit(() -> {}).get(10, TimeUnit.SECONDS);
+        ShadowLooper.idleMainLooper();
+    }
+    private static String worn(JSONObject snapshot, int slot) { return String.join("-", Painter.shows(PairWidget.wearing(snapshot, slot))); }
     private Intent asking(String link) { return new Intent(Intent.ACTION_VIEW, Uri.parse(link)); }
     private int placed(AppWidgetManager home, Class<?> widget) { return home.getAppWidgetIds(new ComponentName(context, widget)).length; }
 

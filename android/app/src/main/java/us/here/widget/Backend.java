@@ -108,10 +108,12 @@ final class Backend {
                 if (!store.renew(session, started)) return Result.SIGNED_OUT;
             }
             String token = session.getString("access");
-            // Widgets that show one thing of their own need it in the snapshot too. A project without widget-5.sql doesn't know that yet.
+            // Every look made in the app and what it shows, and what the widgets with one thing of their own need.
             String also = PairWidget.alsoShown(context);
-            Reply reply = also.isEmpty() ? null : send("/rest/v1/rpc/widget_snapshot_with", token, new JSONObject().put("p_also", also), 262144);
-            boolean asked = reply != null && reply.status != 404;
+            Reply reply = send("/rest/v1/rpc/widget_snapshot_all", token, new JSONObject().put("p_also", also), 262144);
+            // A project without widget-6.sql has only the first look, and one without widget-5.sql only sends what that one shows.
+            if (reply.status == 404 && !also.isEmpty()) reply = send("/rest/v1/rpc/widget_snapshot_with", token, new JSONObject().put("p_also", also), 262144);
+            boolean asked = reply.status != 404;
             if (!asked) reply = send("/rest/v1/rpc/widget_snapshot", token, new JSONObject(), 262144);
             if (!reply.ok()) return reply.json().optString("message").equals("Invite required") ? end(started) : Result.OFFLINE;
             JSONObject snapshot = reply.json();

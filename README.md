@@ -10,7 +10,7 @@ Serve the static app from this checkout.
 python -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, keep the day, and try **Us → Dots dark**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Once Supabase is configured, the same preview opens with the word **PEEK** in place of a code, under **I have a code**, or with `/#peek` at the end of the address. It has made-up people and photos, asks the project nothing, and keeps nothing on the phone. A reload or **Us → Exit preview** leads back to the real sign-in.
+Open [localhost:8000](http://localhost:8000) and select **Explore the preview**. Use a sample photo, keep the day, and try **Us → How it looks → Dots dark**. This unconfigured build has an in-memory example partner and gallery. A reload clears preview content. Theme choices stay local. Map tiles and the optional HEIC decoder require internet access. Once Supabase is configured, the same preview opens with the word **PEEK** in place of a code, under **I have a code**, or with `/#peek` at the end of the address. It has made-up people and photos, asks the project nothing, and keeps nothing on the phone. A reload or **Us → Exit preview** leads back to the real sign-in.
 
 ## Connect your private pair
 
@@ -48,6 +48,7 @@ Use a dedicated [Supabase](https://supabase.com/dashboard) project. Keep persona
    29. [widget-4.sql](widget-4.sql) lets a widget show two things at once.
    30. [notices-4.sql](notices-4.sql) tells the other phone about each song, plan, promise, answer, note, outfit and photo.
    31. [widget-5.sql](widget-5.sql) lets each widget on a phone show one thing of its own. Without it, those widgets show what the app picked.
+   32. [widget-6.sql](widget-6.sql) lets each of you have up to six widgets, each with its own two sides, colors and name. Without it there is one.
 2. Open Authentication in the Supabase dashboard and set up who may come in.
    1. Under Sign In / Providers, keep email and password on and allow new users to sign up.
    2. Under Hooks, add a **Before User Created** hook with the Postgres function `public.guard_signups`. An account can then only be made while a code of yours is waiting.
@@ -78,7 +79,7 @@ Once two people are in, no code works any more. If the code is lost before that,
 
 ### Email, password and leaving
 
-**Us → Email and password** changes either one, signs out your other phones and deletes your account. Each of them asks for the password, because an unlocked phone in the wrong hands is not enough. If a phone is lost, sign in on another one, sign out your other phones there and change the password.
+**Us → Account → Email and password** changes either one, signs out your other phones and deletes your account. Each of them asks for the password, because an unlocked phone in the wrong hands is not enough. If a phone is lost, sign in on another one, sign out your other phones there and change the password.
 
 Whoever deletes their account chooses what happens to what they sent: leave it for the other person, or erase it first. Dates, plans and promises belong to both and always stay. The other person keeps the app and can make a new code. Coming back with it takes the old place again, with everything that was left. Originals in an extra photo store are erased too, if the `photo-store` function there is the current one.
 
@@ -191,13 +192,13 @@ A real iPhone app needs a paid Apple developer account. This doesn't: **Share �
 The widget runs in [Scriptable](https://apps.apple.com/app/scriptable/id1405459188), a free app.
 
 1. Install Scriptable on the iPhone.
-2. In the app, open **Us → Widgets**, pick how it looks, and tap **Copy the widget**.
+2. In the app, open **Us → Widgets and app → Widgets**, pick what goes on the left and what goes on the right, and tap **Copy the widget**. A small widget has a top and a bottom instead. Colors and ready-made looks are folded below. Want more than one? Tap **+** at the top. Each has a number and a look of its own.
 3. In Scriptable tap +, paste, and tap play. Sign in once. It keeps the session in the phone's Keychain, never the password.
-4. The script then shows a menu. **Choose what it shows** sets each size from a list: the whole widget, one button or all five. Nothing has to be typed.
+4. The script then shows a menu. **Choose what it shows** sets each size from a list: one of your widgets, one button or all five. Nothing has to be typed.
 5. Hold the Home Screen, add a Scriptable widget, hold it, tap **Edit Widget** and choose the script.
 6. A see-through widget needs a picture of your wallpaper, because iPhones don't let widgets look behind themselves. Until then it stays solid and says so. Open the script once and it asks, or tap **See-through: set your wallpaper** in the same menu. It asks where the widget sits. The picture stays on the phone.
 
-Play the script again for the same menu. Only two small widgets that show different things need a word typed in Parameter: `photo`, `note`, `song`, `date` or `ask`.
+Play the script again for the same menu. Only two widgets of the same size that differ need something typed in **Parameter**: the widget's number, like `2`, or one of the words `photo`, `note`, `song`, `date` and `ask` for a button. A script copied before widgets had numbers has to be copied once more.
 
 Tapping an iPhone widget opens the site in Safari, not the icon on the home screen. iOS gives widgets no way to open a site that was added there. Signing in once in Safari makes the tap land in the right place.
 
@@ -213,8 +214,8 @@ One small app holds the whole site, full screen, and the home-screen widgets. It
 2. Fill in `android/us-here.properties` as above. `siteUrl` has to be the final address.
 3. In the `android` folder run `gradlew.bat assembleRelease` on Windows or `./gradlew assembleRelease` elsewhere.
 4. Run `node tools/stage.mjs ../us-here-live/site` again and put the folder online. It now holds `us-here.apk` and `.well-known/assetlinks.json`, which tells the phone that the app and the site belong together. Set `ANDROID_HOME` and `JAVA_HOME` first if it can't find them. Check that `https://YOUR-SITE/.well-known/assetlinks.json` opens in a browser. Without it the app shows an address bar at the top.
-5. On the Android phone, open the site and tap **Us → Get the app → Download for Android**. Open the file. Android asks once whether the browser may install apps.
-6. Open **Us, Here** and sign in. For a widget, open **Us → Widgets**, pick one and tap **Add this widget**. Android asks where to put it. The first time, sign in there too. The widget keeps its own sign-in, so signing out of one doesn't sign out the other. Holding the home screen and choosing Widgets works as well. Each comes solid, a little see-through or very see-through. Add as many as you like. Under the two big buttons, each name adds a widget that shows only that one thing, whatever the app picked: their photo, the next date, days together, this month, their note, the song or a promise. On an iPhone, type one word in a widget's **Parameter** instead: them, countdown, together, month, letter, record or promise. The photo button opens the camera straight away in the Android app 1.7 and later.
+5. On the Android phone, open the site and tap **Us → Widgets and app → Get the app → Download for Android**. Open the file. Android asks once whether the browser may install apps.
+6. Open **Us, Here** and sign in. For a widget, open **Us → Widgets and app → Widgets**, pick one and tap **Add this widget**. Android asks where to put it. The first time, sign in there too. The widget keeps its own sign-in, so signing out of one doesn't sign out the other. Holding the home screen and choosing Widgets works as well. Each comes solid, a little see-through or very see-through. For several that differ, tap **+** at the top, pick what the new one shows and tap **Add this widget** again. To swap one that is already there, hold it on the home screen, tap its pencil and pick another. That needs the Android app 1.9. Without widget-6.sql, or in an older app, each name under the two big buttons adds a widget that shows only that one thing. The photo button opens the camera straight away in the Android app 1.7 and later.
 
 Photos stay off the widget, and off the phone, until **Show the photos** is on. Signing out there erases everything it saved. The widget asks for news about every half hour, and Android may stretch that to save battery.
 
@@ -224,7 +225,7 @@ Build updates on the same computer, because the phone only accepts an update sig
 
 ### Your copy
 
-**Us → Your photos and copy → Download everything** makes one zip on the phone with every photo and all the words. Do this now and then, and always before running SQL on an existing project. The free storage holds 1 GB. Set `storageGb` in `android/us-here.properties` if yours is larger, or add stores as above.
+**Us → Photos → Download everything** makes one zip on the phone with every photo and all the words. Do this now and then, and always before running SQL on an existing project. The free storage holds 1 GB. Set `storageGb` in `android/us-here.properties` if yours is larger, or add stores as above.
 
 ### The page about the app
 
@@ -238,13 +239,13 @@ That folder is a site of its own. Put it online under its own address, never ove
 
 ### Existing installations
 
-Back up the database and Storage files first. Keep the project, members and URL. Skip scripts already installed. If you have the supplied Promises starter with all three initial scripts, run save-day.sql, together.sql, avatars.sql, plans.sql, notices.sql, widget.sql, storage.sql, avatars-2.sql, promises-2.sql, notices-2.sql, places.sql, notices-3.sql, asks.sql, widget-2.sql, storage-2.sql, notes.sql, since.sql, widget-3.sql, link.sql, questions.sql, room.sql, glass.sql, shots.sql, link-2.sql, account.sql and widget-4.sql, in that order, before deploying the new site. The new migration adds fields, restricts writes to daily pointers and removes client deletion rights for daily images. It never deletes an image or renames a legacy path. If an upgrade fails, restore the previous static deployment with the same config. Leave additive database changes and saved content in place. Older clients can still post daily photos through the existing RPC.
+Back up the database and Storage files first. Keep the project, members and URL. Skip scripts already installed. If you have the supplied Promises starter with all three initial scripts, run save-day.sql, together.sql, avatars.sql, plans.sql, notices.sql, widget.sql, storage.sql, avatars-2.sql, promises-2.sql, notices-2.sql, places.sql, notices-3.sql, asks.sql, widget-2.sql, storage-2.sql, notes.sql, since.sql, widget-3.sql, link.sql, questions.sql, room.sql, glass.sql, shots.sql, link-2.sql, account.sql, widget-4.sql, notices-4.sql, notices-5.sql, widget-5.sql and widget-6.sql, in that order, before deploying the new site. The new migration adds fields, restricts writes to daily pointers and removes client deletion rights for daily images. It never deletes an image or renames a legacy path. If an upgrade fails, restore the previous static deployment with the same config. Leave additive database changes and saved content in place. Older clients can still post daily photos through the existing RPC.
 
 ## On your phones
 
 - **iPhone** — In Safari, Share → Add to Home Screen. Enable Open as Web App when offered. Open the icon and sign in.
 - **Android** — Download the app from the site, as above. Without it, open the menu in Chrome and choose Install app or Add to Home screen.
-- **Us** — **How it looks** has Light, Dark, Dots light and Dots dark, and **Match my phone** goes light or dark together with the phone. All of it is per device. Names and colors belong to each person and show on both phones. The whole place follows the pair: the sky takes your partner's color and the ground takes yours, at every hour of the day. Tap **Dress them** to dress your partner's avatar. Only you can. The interactive widget preview hides pictures by default. **Size** makes everything on this phone smaller or larger, on top of the size set in the phone itself. **Keep the background still** stops the moving scenery. A slow phone gets that by itself, and the switch turns it back.
+- **Us** — the settings are folded into six groups: How it looks, Reminders, Widgets and app, Photos, Sounds and songs, and Account. **How it looks** has Light, Dark, Dots light and Dots dark, and **Match my phone** goes light or dark together with the phone. All of it is per device. Names and colors belong to each person and show on both phones. The whole place follows the pair: the sky takes your partner's color and the ground takes yours, at every hour of the day. Tap **Dress them** to dress your partner's avatar. Only you can. The interactive widget preview hides pictures by default. **Size** makes everything on this phone smaller or larger, on top of the size set in the phone itself. **Keep the background still** stops the moving scenery. A slow phone gets that by itself, and the switch turns it back.
 
 ### The welcome
 
@@ -252,15 +253,15 @@ Before signing in, a few pages show what the app does and lead to a new account,
 
 ### Today
 
-Their photo stays blurred until you send yours. That is a per-phone choice in **Us → Sound, touch and surprise**, not a lock: the photo is already on the phone. When yours is in and theirs isn't, tap their empty tile to nudge them once that day.
+Their photo stays blurred until you send yours. That is a per-phone choice in **Us → Photos**, not a lock: the photo is already on the phone. When yours is in and theirs isn't, tap their empty tile to nudge them once that day.
 
-No photo in you? The smile button sends a drawing of your avatar in one of six moods. It counts as that day's photo. On Android, sharing a picture to Us, Here offers it as today's photo. Holding the app icon has a **Take today's photo** shortcut.
+No photo in you? **Send → Mood** sends a drawing of your avatar in one of six moods. It counts as that day's photo. On Android, sharing a picture to Us, Here offers it as today's photo. Holding the app icon has a **Take today's photo** shortcut.
 
 Take or choose a photo, and then another whenever you like, up to twelve a day. The newest one is on top, and a number says how many there are. Tap it to go through them, to put another one on top, to write on one or to delete it. You are always on the left. Photos open uncropped. The day is assigned on picker acceptance in Manila time, including retries that complete after midnight. Daily photos are resized JPEGs, up to 900 pixels on the long edge. The backend accepts today and yesterday to allow a pending upload to finish. Reloading discards unsent photo drafts.
 
-Five round buttons sit under the photos: an ask, the question of the day, a note, a song and the next date. A question has the same 90 questions on both phones, one a day, and neither answer shows until both are in.
+Under the photos stands one thing at a time: what is waiting from your partner, with a number for how many come after it. Something you open and leave goes to the back of the line. With nothing waiting, **Send something** takes the place and the days to your next date stand beside it. **Send** has everything you can send: an ask, a note, a song, an answer to the question of the day, a date or a mood. A question has the same 90 questions on both phones, one a day, and neither answer shows until both are in.
 
-Search for a song or paste a Spotify, Apple Music or YouTube Music link. The record on Today plays a 30-second preview from Apple, if Apple has that song. The song's title and artist are sent to Apple to find it. A song opens in Spotify, or in Apple Music if you choose that in **Us → Every day → Songs**. A link from the other service opens as a search for the same title and artist. Give it a title or a note if you like. On supported installed Android browsers, share to Us, Here from the music app. Incoming shares fill a draft. Tap **Send** to publish. On iPhone use Copy link → Paste link → Send. Recent songs show the latest eight shares.
+Search for a song or paste a Spotify, Apple Music or YouTube Music link. The record in the song tray plays a 30-second preview from Apple, if Apple has that song. The song's title and artist are sent to Apple to find it. A song opens in Spotify, or in Apple Music if you choose that in **Us → Sounds and songs → Songs**. A link from the other service opens as a search for the same title and artist. Give it a title or a note if you like. On supported installed Android browsers, share to Us, Here from the music app. Incoming shares fill a draft. Tap **Send** to publish. On iPhone use Copy link → Paste link → Send. Recent songs show the latest eight shares.
 
 When both photos are in, tap **Keep today**. Add a caption or one of today's songs if you like. The first successful save wins. Every photo of that day goes into the album, and ones sent later join it. A saved song is a link and label, not an audio download. Edit the title, note or pin from the album.
 
@@ -271,7 +272,7 @@ When both photos are in, tap **Keep today**. Add a caption or one of today's son
 - The 50 MB per-file limit is subject to lower project limits. Three photos upload at once, and the album keeps the order you picked them in. Use Wi-Fi for larger files. HEIC files without a preview remain downloadable. Failed files have individual retries while the album is open.
 - In both date forms, type a place to search for it, paste a map link, use where you are, or tap the map. The search sends the words you typed and a rough area of about 10 km to [Photon](https://photon.komoot.io/), a free service over OpenStreetMap, and to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) if that is down. A photo's own place never leaves your phones for a search.
 - Adding photos to a date fills in its day and its place from the photos, if they carry them. A date with a day still ahead becomes a plan. A plan you did earlier than planned asks when you went.
-- No background tracking. After the first photo taken in the app, it asks once whether to use your location, and the phone asks too. Then each photo you take lands where you are, as exactly as the phone knows. **Us → Put my photos on the map** changes that. Photos taken with location on carry their own place into the map. A date photo keeps its exact place, unless you untick that in the date’s form. A daily photo keeps the exact place too, unless that switch is off in Us. "Not now" only skips where the phone is: a photo's own place still counts. Only the two of you can read it. The Android app 1.8 picks photos through the phone's files and asks once whether it may read where photos were taken, so their place comes along. On an iPhone, tap **Options** at the top of the photo picker and turn on **Location**; without it the iPhone leaves the place out. Photos without a place can be dropped on the map by hand. Tap a pile to open it, or browse the shelf below the map. **Our story** plays all of it as a short film, and **Save video** records that film on the phone. Recording takes as long as the film, up to about 40 seconds, and the app has to stay open. The tile provider receives requests for the visible map area.
+- No background tracking. After the first photo taken in the app, it asks once whether to use your location, and the phone asks too. Then each photo you take lands where you are, as exactly as the phone knows. **Us → Photos → Photos on the map** changes that. Photos taken with location on carry their own place into the map. A date photo keeps its exact place, unless you untick that in the date’s form. A daily photo keeps the exact place too, unless that switch is off in Us. "Not now" only skips where the phone is: a photo's own place still counts. Only the two of you can read it. The Android app 1.8 picks photos through the phone's files and asks once whether it may read where photos were taken, so their place comes along. On an iPhone, tap **Options** at the top of the photo picker and turn on **Location**; without it the iPhone leaves the place out. Photos without a place can be dropped on the map by hand. Tap a pile to open it, or browse the shelf below the map. **Our story** plays all of it as a short film, and **Save video** records that film on the phone. Recording takes as long as the film, up to about 40 seconds, and the app has to stay open. The tile provider receives requests for the visible map area.
 
 When the two of you send the same or nearly the same note, answer, ask or song, a small screen puts both next to each other. Notes have two days to meet, songs a week, asks half a day, and answers have to be to the same question. The phone compares them itself, and each match is shown once.
 

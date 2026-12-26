@@ -16,7 +16,7 @@ grant usage on schema public,auth,storage to authenticated,anon; grant select,in
 create publication supabase_realtime;
 -- As on Supabase: everything new in public starts out open to the API roles, and each file has to close it again.
 create role supabase_auth_admin; alter default privileges in schema public grant all on tables to anon,authenticated,service_role; alter default privileges in schema public grant all on functions to anon,authenticated,service_role;`);
-for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4','notices-4','notices-5','widget-5']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
+for(const f of ['private-gallery','today-and-music','promises','save-day','together','avatars','plans','notices','widget','storage','avatars-2','promises-2','notices-2','places','notices-3','asks','widget-2','storage-2','notes','since','widget-3','link','questions','room','glass','shots','link-2','account','widget-4','notices-4','notices-5','widget-5','widget-6']) { try{await db.exec(fs.readFileSync(`${R}/${f}.sql`,'utf8'));}catch(e){console.log('MIGRATION FAIL',f,e.message);process.exit(1)} }
 console.log('migrations ok');
 await db.exec(`insert into auth.users values('${A}'),('${B}'),('${C}'); insert into gallery_members values('${A}'),('${B}');`);
 const day=(await db.query(`select (now() at time zone 'Asia/Manila')::date::text d`)).rows[0].d;
@@ -342,6 +342,20 @@ r=await as(B,`select widget_snapshot_with(null) s`);ok('nothing asked, nothing e
 r=await as(B,`select widget_snapshot_with('drop table asks; note') s`);ok('odd words match nothing',r[0]?.s.note===null&&r[0].s.month===null,r);
 r=await as(A,`select widget_snapshot_with('note') s`);ok('never my own note back here either',r[0]?.s.note===null,r);
 r=await as(C,`select widget_snapshot_with('note')`);ok('outsider refused the second widget too',/Invite required/.test(r),r);
+// widget-6: several widgets, each with a look of its own.
+r=await as(B,`select widget_snapshot_all('') s`);ok('one widget to start with',JSON.stringify(r[0]?.s.looks)==='{}'&&r[0].s.look.layout==='pair'&&r[0].s.note===null,r);
+await as(B,`select save_widget_extra(2,'them-note','paper','none',' ours ','soft')`);await as(B,`select save_widget_extra(3,'days','mine-clear','since','','dots')`);
+r=await as(B,`select * from widget_extra_looks()`);ok('two more, each with its own look',r.length===2&&r[0].slot===2&&r[0].title==='ours'&&r[1].ground==='mine-clear'&&r[1].style==='dots',r);
+r=await as(B,`select widget_snapshot_all('') s`);ok('the snapshot brings what all of them show',r[0]?.s.look.layout==='pair'&&r[0].s.looks['2'].layout==='them-note'&&r[0].s.looks['3'].foot==='since'&&r[0].s.note==='Your jacket is here'&&/^[kbmtn]+$/.test(r[0].s.month)&&r[0].s.since==='2025-08-06'&&r[0].s.song===null,r);
+r=await as(B,`select widget_snapshot_all('song') s`);ok('and what the phone asks for on top',r[0]?.s.song?.title==='A tune by Someone'&&r[0].s.note==='Your jacket is here',r);
+r=await as(B,`select widget_snapshot() s`);ok('an older widget goes on as before',r[0]?.s.look.layout==='pair'&&r[0].s.note===null&&r[0].s.looks===undefined,r);
+r=await as(A,`select * from widget_extra_looks()`);ok('mine are not theirs',r.length===0,r);
+await as(B,`select save_widget_extra(2,'song','paper','none','ours','soft')`);r=await as(B,`select * from widget_extra_looks()`);ok('changed in place',r.length===2&&r[0].layout==='song',r);
+for(const [odd,why] of [[`1,'pair','dark','date','x','soft'`,'the first one lives elsewhere'],[`7,'pair','dark','date','x','soft'`,'six at most'],[`2,'note-note','dark','date','x','soft'`,'not twice the same'],[`2,'pair','dark-thick','date','x','soft'`,'known grounds'],[`2,'pair','dark','huge','x','soft'`,'known bottom lines'],[`2,'pair','dark','date','${'x'.repeat(15)}','soft'`,'a short name'],[`2,'pair','dark','date','x','neon'`,'known styles']]){r=await as(B,`select save_widget_extra(${odd})`);ok('another widget: '+why,/check/.test(r),r);}
+await as(B,`select drop_widget_extra(2)`);r=await as(B,`select * from widget_extra_looks()`);ok('removing one leaves the others their number',r.length===1&&r[0].slot===3,r);
+r=await as(B,`select * from widget_extras`);ok('other looks are unreadable directly',/denied/.test(r),r);
+for(const call of [`widget_extra_looks()`,`save_widget_extra(2,'pair','dark','date','x','soft')`,`drop_widget_extra(3)`,`widget_snapshot_all('')`]){r=await as(C,`select ${call}`);ok('outsider refused: '+call.split('(')[0],/Invite required/.test(r),r);}
+await db.exec(`reset role; begin; delete from public.widget_looks where user_id='${B}';`);r=(await db.query(`select count(*)::int n from public.widget_extras`)).rows[0].n;await db.exec('rollback;');ok('erasing the first look takes the others along',r===0,r);
 r=await as(C,`select widget_snapshot()`);ok('outsider still refused',/Invite required/.test(r),r);
 await db.exec('reset role');r=await db.query(`insert into gallery_members values('${C}')`).then(()=>[],e=>'ERR '+e.message);ok('a third person is refused',/two people/.test(r),r);
 r=await db.query(`insert into gallery_members values('${A}'),('${B}') on conflict do nothing`).then(()=>[],e=>'ERR '+e.message);ok('adding the same two again is fine',Array.isArray(r),r);

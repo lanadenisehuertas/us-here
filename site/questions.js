@@ -426,6 +426,7 @@ function createQuestions(client, { people, today, notify, seen, remember, change
   function render() {
     if (!owner) return;
     const now = pick(rows, today()), { mine, theirs } = now, both = mine && theirs, fresh = theirs && !mine || both && seen("answers-seen") !== now.day;
+    chip.toggleAttribute("data-both", Boolean(both));
     chip.dataset.state = fresh ? "new" : "idle";
     byId("question-chip").textContent = both ? "Answers" : mine ? "Answered" : "Question";
     chip.setAttribute("aria-label", both ? "Read today’s answers" : theirs ? them() + " answered today’s question. Your turn." : mine ? "You answered. Waiting for " + (people().them.name || "them") + "." : "Answer today’s question");

@@ -98,8 +98,8 @@ test("the iPhone script makes every widget, with and without a connection", asyn
       ...(at ? { Date: class extends Date { constructor(...given) { super(...(given.length ? given : [at])); } static now() { return at; } } } : {}),
       console, JSON, Intl, Promise, config: { runsInApp: false, runsInWidget: !/^accessory/.test(family), runsInAccessoryWidget: /^accessory/.test(family), widgetFamily: family }, args: { widgetParameter: wanted },
       Keychain: { contains: (key) => held.has(key), get: (key) => held.get(key), set: (key, value) => held.set(key, value), remove: (key) => held.delete(key) },
-      // A project from before widget-5.sql answers 404 for the snapshot with more in it.
-      Request: class { constructor(url) { this.url = url; this.response = { statusCode: !reply ? 500 : reply.older && /_with$/.test(url) ? 404 : 200 }; } async loadString() { seen.asked.push(this.url.replace("https://db.test", "") + " " + (this.body ?? "")); if (!reply) throw new Error("offline"); return JSON.stringify(reply); } async loadImage() { return thing(); } },
+      // A project from before widget-6.sql answers 404 for the snapshot of all of them, and one from before widget-5.sql for the one with more in it too.
+      Request: class { constructor(url) { this.url = url; this.response = { statusCode: !reply ? 500 : reply.older?.test(url) ? 404 : 200 }; } async loadString() { seen.asked.push(this.url.replace("https://db.test", "") + " " + (this.body ?? "")); if (!reply) throw new Error("offline"); return JSON.stringify(reply); } async loadImage() { return thing(); } },
       Script: { setWidget() { seen.set = true; }, complete() {} },
       ...Object.fromEntries(["ListWidget", "DrawContext", "Size", "Rect", "Point", "Path", "Color", "Font", "Image", "Data", "SFSymbol", "Device", "DateFormatter", "Alert", "LinearGradient", "Safari", "Pasteboard", "URLScheme"].map((name) => [name, thing()]))
     });
@@ -147,17 +147,31 @@ test("the iPhone script makes every widget, with and without a connection", asyn
   // Several widgets of one size: a word on each one picks what it shows, and the project sends what that needs.
   const plain = { ...reply, look: { ...reply.look, layout: "pair" } }, asked = (seen) => seen.asked.filter((line) => line.startsWith("/rest/"));
   for (const [word, also] of [["month", "days"], ["Letter", "note"], ["countdown", "count"], ["together", "since"], ["record", "song"], ["promise", "promise"], ["them", "them"], ["both", "pair"]]) {
-    for (const family of ["small", "medium", "large"]) assert.deepEqual(asked(await run(family, word, session, plain)), ['/rest/v1/rpc/widget_snapshot_with {"p_also":"' + also + '"}'], word);
+    for (const family of ["small", "medium", "large"]) assert.deepEqual(asked(await run(family, word, session, plain)), ['/rest/v1/rpc/widget_snapshot_all {"p_also":"' + also + '"}'], word);
   }
   assert.ok((await run("medium", "letter", session, plain)).words.includes("Hello you"));
   assert.ok(!(await run("medium", "", session, plain)).words.includes("Hello you"));
-  assert.deepEqual(asked(await run("small", "", { ...session, "us-here-sizes": JSON.stringify({ small: "month" }) }, plain)), ['/rest/v1/rpc/widget_snapshot_with {"p_also":"days"}']);
+  assert.deepEqual(asked(await run("small", "", { ...session, "us-here-sizes": JSON.stringify({ small: "month" }) }, plain)), ['/rest/v1/rpc/widget_snapshot_all {"p_also":"days"}']);
   // "their photo" is the photo of them, not the photo button.
   assert.deepEqual((await run("small", "them photo", session, plain)).urls, ["https://app.test/"]);
   // Without widget-5.sql it shows what the app picked, never an empty note.
-  const older = await run("medium", "letter", session, { ...plain, older: true });
-  assert.deepEqual(asked(older), ['/rest/v1/rpc/widget_snapshot_with {"p_also":"note"}', "/rest/v1/rpc/widget_snapshot {}"]);
+  const older = await run("medium", "letter", session, { ...plain, older: /_(with|all)$/ });
+  assert.deepEqual(asked(older), ['/rest/v1/rpc/widget_snapshot_all {"p_also":"note"}', '/rest/v1/rpc/widget_snapshot_with {"p_also":"note"}', "/rest/v1/rpc/widget_snapshot {}"]);
   assert.ok(!older.words.some((words) => /No note/.test(words)));
+  // Between the two, it still asks for the one thing.
+  assert.ok((await run("medium", "letter", session, { ...plain, older: /_all$/ })).words.includes("Hello you"));
+  // Several widgets with looks of their own: the number says which one. A number that isn't there, or no longer, is the first one.
+  const several = { ...plain, looks: { 2: { layout: "note", ground: "paper", foot: "none", title: "two", style: "soft" }, 3: { layout: "song-note", ground: "mine", foot: "none", title: "three", style: "soft" } }, song: { title: "A tune", mine: false } };
+  for (const family of ["small", "medium", "large"]) {
+    assert.ok((await run(family, "2", session, several)).words.join(" ").includes("Hello you"), family);
+    assert.ok(!(await run(family, "", session, several)).words.join(" ").includes("Hello you"), family);
+    assert.ok(!(await run(family, "5", session, several)).words.join(" ").includes("Hello you"), family);
+  }
+  assert.ok((await run("large", "2 bottom", session, several)).words.includes("two"));
+  assert.ok((await run("medium", "", { ...session, "us-here-sizes": JSON.stringify({ medium: "3 top" }) }, several)).words.includes("three"));
+  // It knows its number without a connection too, from what was kept, and on a project that has only one.
+  assert.ok((await run("medium", "2", { ...session, "us-here-last": JSON.stringify(several) }, null)).words.includes("two"));
+  await run("medium", "2", session, { ...plain, older: /_(with|all)$/ });
   // Offline it still draws, from what it kept.
   await run("medium", "month", session, null);
 });
