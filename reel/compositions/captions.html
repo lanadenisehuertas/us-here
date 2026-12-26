@@ -1,0 +1,59 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: Gabarito, sans-serif; }
+    .cap { position: absolute; left: 90px; width: 900px; top: 184px; text-align: center; }
+    .cap p { font-size: 74px; font-weight: 800; line-height: 1.36; letter-spacing: -0.025em; color: #2a1140; text-wrap: balance; }
+    .cap span { padding: 6px 28px 12px; border-radius: 26px; background: #fffaf4; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    .cap.head { top: 190px; }
+    .cap.head p { font-size: 60px; }
+    .cap.head span { background: #2a1140; color: #fffaf4; }
+    .cap.step { top: 292px; }
+    .cap.step p { font-size: 62px; }
+    .cap.title, .cap.sub, .cap.tiny { left: 60px; width: 960px; }
+    .cap.title span, .cap.sub span, .cap.tiny span { background: none; padding: 0; }
+    .cap.title p { font-size: 196px; line-height: 1; letter-spacing: -0.055em; color: #fffaf4; }
+    .cap.sub { top: 412px; }
+    .cap.sub p { font-size: 64px; line-height: 1.1; font-weight: 700; color: var(--her-light); }
+    .cap.tiny { top: 506px; }
+    .cap.tiny p { font-size: 36px; line-height: 1.1; font-weight: 600; letter-spacing: 0; color: #d6c8ff; }
+  </style>
+  <div id="root" data-composition-id="captions" data-width="1080" data-height="1920">
+    <div id="cap-lazy" class="clip cap " data-start="0" data-duration="2.8" data-track-index="1"><p><span data-var-text="lazy">since we're both kinda lazy...</span></p></div>
+    <div id="cap-many" class="clip cap " data-start="3.0" data-duration="2.9" data-track-index="1"><p><span data-var-text="many">and we have way too many couple apps</span></p></div>
+    <div id="cap-reason" class="clip cap " data-start="6.0" data-duration="1.45" data-track-index="1"><p><span data-var-text="reason">i did the most reasonable thing possible</span></p></div>
+    <div id="cap-another" class="clip cap " data-start="7.8" data-duration="1.15" data-track-index="1"><p><span data-var-text="another">i made another one.</span></p></div>
+    <div id="cap-wait" class="clip cap " data-start="9.0" data-duration="1.15" data-track-index="1"><p><span data-var-text="wait">WAIT let me explain 😭</span></p></div>
+    <div id="cap-replaces" class="clip cap " data-start="10.2" data-duration="2.3" data-track-index="1"><p><span data-var-text="replaces">this one replaces all of them</span></p></div>
+    <div id="cap-photos" class="clip cap " data-start="13.2" data-duration="2.36" data-track-index="1"><p><span data-var-text="photos">our daily photos</span></p></div>
+    <div id="cap-notes" class="clip cap " data-start="15.6" data-duration="1.76" data-track-index="1"><p><span data-var-text="notes">little love notes</span></p></div>
+    <div id="cap-songs" class="clip cap " data-start="17.4" data-duration="1.16" data-track-index="1"><p><span data-var-text="songs">songs we send each other</span></p></div>
+    <div id="cap-dates" class="clip cap " data-start="18.6" data-duration="1.76" data-track-index="1"><p><span data-var-text="dates">and our upcoming dates</span></p></div>
+    <div id="cap-favorite" class="clip cap " data-start="20.4" data-duration="1.75" data-track-index="1"><p><span data-var-text="favorite">but here's my favorite part</span></p></div>
+    <div id="cap-barely" class="clip cap " data-start="22.2" data-duration="4.1" data-track-index="1"><p><span data-var-text="barely">we barely have to open it.</span></p></div>
+    <div id="cap-picture" class="clip cap " data-start="26.4" data-duration="1.75" data-track-index="1"><p><span data-var-text="picture">too lazy to take a picture?</span></p></div>
+    <div id="cap-guy" class="clip cap " data-start="28.2" data-duration="2.9" data-track-index="1"><p><span data-var-text="guy">send this little guy instead</span></p></div>
+    <div id="cap-how" class="clip cap head" data-start="31.2" data-duration="4.7" data-track-index="2"><p><span data-var-text="how">how to join me:</span></p></div>
+    <div id="cap-one" class="clip cap step" data-start="31.25" data-duration="1.42" data-track-index="1"><p><span data-var-text="one">1. open the invite i sent you</span></p></div>
+    <div id="cap-two" class="clip cap step" data-start="32.7" data-duration="1.47" data-track-index="1"><p><span data-var-text="two">2. link our accounts</span></p></div>
+    <div id="cap-three" class="clip cap step" data-start="34.2" data-duration="1.7" data-track-index="1"><p><span data-var-text="three">3. add your favorite widget</span></p></div>
+    <div id="cap-thats" class="clip cap " data-start="36.15" data-duration="2.15" data-track-index="1"><p><span data-var-text="thats">that's it. we can go back to being lazy now</span></p></div>
+    <div id="cap-title" class="clip cap title" data-start="38.6" data-duration="2.2" data-track-index="1"><p><span data-var-text="title">us, here.</span></p></div>
+    <div id="cap-made" class="clip cap sub" data-start="39.05" data-duration="1.75" data-track-index="2"><p><span data-var-text="made">made for you, by me ♡</span></p></div>
+    <div id="cap-users" class="clip cap tiny" data-start="39.5" data-duration="1.3" data-track-index="3"><p><span data-var-text="users">maximum users: 2</span></p></div>
+  </div>
+  <script>
+    {
+      // Every line lands within five frames and then holds still until it is gone.
+      const tl = gsap.timeline({ paused: true });
+      for (const cap of document.querySelectorAll(".cap")) {
+        const at = Number(cap.dataset.start), line = cap.firstElementChild, end = cap.matches(".title,.sub,.tiny");
+        if (cap.id === "cap-lazy") continue; // Already there in the very first frame.
+        tl.fromTo(line, end ? { opacity: 0, y: 26 } : { scale: 0.82, y: 18 }, end ? { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" } : { scale: 1, y: 0, duration: 0.26, ease: "back.out(2.4)" }, at);
+      }
+      tl.fromTo("#cap-wait p", { rotation: -2.5 }, { rotation: 2.5, duration: 0.09, ease: "sine.inOut", repeat: 5, yoyo: true }, 9.12);
+      tl.set({}, {}, 40.8);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["captions"] = tl;
+    }
+  </script>
+</template>

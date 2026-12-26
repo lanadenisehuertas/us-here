@@ -1,0 +1,7 @@
+.hyperframes/
+.check.*
+renders/
+snapshots/
+node_modules/
+capture/__pycache__/
+.waveform-cache/

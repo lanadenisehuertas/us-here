@@ -1,0 +1,29 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #3a2c7d; }
+  </style>
+  <div id="root" data-composition-id="night" data-width="1080" data-height="1920">
+    <div id="night-stage" class="stage" data-layout-ignore>
+      <div id="night-lens" class="stage"></div>
+      <div id="night-flip" style="position:absolute;left:0;top:0;width:820px;height:1600px;border-radius:92px;background:#2a1140;opacity:0"></div>
+    </div>
+  </div>
+  <script>
+    {
+      const { seg, mix, ease } = Film, lens = document.getElementById("night-lens"), flip = document.getElementById("night-flip"), draw = nightScene(lens, { long: 3 });
+      Film.scene("night", 3, (t) => {
+        draw(t);
+        // Into his phone: it comes up, turns around and becomes the screen of the next scene.
+        const go = seg(t, 2.46, .5, ease.in), push = seg(t, 0, 2.5, ease.both) * .035 + go * .75;
+        lens.style.transformOrigin = "334px 1232px";
+        lens.style.transform = "translateY(" + (go * -40).toFixed(1) + "px) scale(" + (1 + push).toFixed(4) + ")";
+        const k = seg(t, 2.6, .4, ease.both), turn = Math.max(.05, Math.abs(Math.cos(k * Math.PI)));
+        flip.style.opacity = k > 0 ? 1 : 0;
+        draw.hisPhone.querySelector(".phone").setAttribute("visibility", k > 0 ? "hidden" : "inherit");
+        flip.style.background = k < .5 ? "#c7a4ef" : "#b9a6ef";
+        flip.style.boxShadow = "inset 0 0 0 " + mix(22, 14, k).toFixed(1) + "px #2a1140";
+        flip.style.transform = "translate(" + mix(334 - 410, 540 - 410, k).toFixed(1) + "px," + mix(1232 - 800, 640, k).toFixed(1) + "px) scale(" + (mix(.2, 1, k) * turn).toFixed(4) + "," + mix(.19, 1, k).toFixed(4) + ")";
+      });
+    }
+  </script>
+</template>

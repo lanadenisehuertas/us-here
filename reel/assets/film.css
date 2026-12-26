@@ -1,0 +1,22 @@
+/* The hills are the app's own drawings. These are its own rules for them, standing still, because the film moves them itself. */
+@font-face{font-family:Gabarito;src:url(fonts/gabarito.woff2) format("woff2");font-weight:400 900}
+.stage{position:absolute;inset:0;overflow:hidden;font-family:Gabarito,sans-serif;color:#2a1140}
+.stage svg{display:block}
+.stage>svg,.land .sky{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:visible}
+.land{position:absolute;inset:0;overflow:hidden;background:linear-gradient(var(--sky),var(--page) 72%,var(--low))}
+.hills{position:absolute;left:0;right:0;height:760px;transform-origin:50% 100%}
+.ridge{position:absolute;left:0;bottom:0;width:300%;height:430px}
+.ridge.far{height:640px}.ridge.near{height:300px}
+.crest{stop-color:var(--mid)}.far .crest{stop-color:var(--far)}.near .crest{stop-color:color-mix(in srgb,var(--land) 80%,var(--tree))}
+.ridge .foot{stop-color:color-mix(in srgb,var(--mid) 45%,var(--page))}.ridge.far .foot{stop-color:var(--low)}.ridge.near .foot{stop-color:var(--land)}
+.tree{fill:var(--tree)}.stem{fill:none;stroke:var(--tree);stroke-width:2.6;stroke-linecap:round}
+.dark{fill:var(--dark);opacity:.2}.far .dark{opacity:.09}
+.mid .tree{fill:color-mix(in srgb,var(--tree) 52%,var(--mid))}
+.mist{display:none}
+.bulb{fill:#fff3c4}.glow{fill:#ffd873;opacity:.34}
+/* The app's screen, flat, the way someone holds it up. */
+.screen{position:absolute;left:0;top:0;width:390px;height:760px;transform-origin:0 0}
+.pane{position:absolute;left:0;top:0;overflow:hidden;background:#2a1140;box-shadow:0 0 0 14px #2a1140}
+.glass{position:absolute;inset:0}
+.glass video,.glass img.full{position:absolute;left:0;top:0;width:390px;height:760px;object-fit:cover}
+.touch{position:absolute;left:-19px;top:-19px;width:38px;height:38px;border-radius:50%;background:#ffeaddd9;box-shadow:0 0 0 3px #2a1140;opacity:0}
